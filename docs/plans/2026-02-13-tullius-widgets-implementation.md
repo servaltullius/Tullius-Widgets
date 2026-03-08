@@ -21,7 +21,7 @@
 **Step 1: Git 저장소 초기화**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git init
 ```
 
@@ -50,7 +50,7 @@ Thumbs.db
 **Step 3: example-skse-plugin 템플릿에서 필요한 파일 가져오기**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git clone --recurse-submodules https://github.com/PrismaUI-SKSE/example-skse-plugin.git _template
 cp -r _template/lib ./lib
 cp -r _template/src/pch.h ./src/pch.h
@@ -80,7 +80,7 @@ git commit -m "chore: initialize project from PrismaUI example template"
 **Step 1: Vite + React + TypeScript 프로젝트 생성**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 npm create vite@latest view -- --template react-ts
 ```
 
@@ -126,7 +126,7 @@ Vite가 생성한 기본 파일 중 불필요한 것을 정리:
 **Step 5: 의존성 설치 & 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npm install
 npm run build
 ```
@@ -136,7 +136,7 @@ Expected: `view/dist/` 에 `index.html`, `assets/` 생성
 **Step 6: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/
 git commit -m "chore: set up React + TypeScript + Vite frontend"
 ```
@@ -297,7 +297,7 @@ export const defaultSettings: WidgetSettings = {
 **Step 5: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/types/ view/src/data/
 git commit -m "feat: add TypeScript type definitions and mock data"
 ```
@@ -356,7 +356,7 @@ export function StatWidget({ icon, value, unit = '', visible, cap }: StatWidgetP
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit
 ```
 
@@ -365,7 +365,7 @@ Expected: 타입 에러 없음
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/components/StatWidget.tsx
 git commit -m "feat: add StatWidget component with cap/negative highlighting"
 ```
@@ -405,14 +405,14 @@ export function WidgetGroup({ children }: WidgetGroupProps) {
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit
 ```
 
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/components/WidgetGroup.tsx
 git commit -m "feat: add WidgetGroup component"
 ```
@@ -479,14 +479,14 @@ export function WidgetContainer({ children, position, opacity, size, visible }: 
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit
 ```
 
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/components/WidgetContainer.tsx
 git commit -m "feat: add WidgetContainer with position/opacity/size support"
 ```
@@ -540,14 +540,14 @@ export function useGameStats(): CombatStats {
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit
 ```
 
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/hooks/useGameStats.ts
 git commit -m "feat: add useGameStats hook with C++ bridge and dev mode"
 ```
@@ -619,14 +619,14 @@ export function useSettings() {
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit
 ```
 
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/hooks/useSettings.ts
 git commit -m "feat: add useSettings hook with C++ bridge and path-based updates"
 ```
@@ -752,14 +752,14 @@ export function SettingsPanel({ settings, open, onClose, onUpdate }: SettingsPan
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit
 ```
 
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/components/SettingsPanel.tsx
 git commit -m "feat: add SettingsPanel component with all widget toggles"
 ```
@@ -854,7 +854,7 @@ createRoot(document.getElementById('root')!).render(
 **Step 3: 빌드 + 브라우저에서 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npx tsc --noEmit && npm run build
 ```
 
@@ -863,7 +863,7 @@ Expected: 빌드 성공. `npm run dev`로 로컬 브라우저에서 모크 데�
 **Step 4: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/src/App.tsx view/src/main.tsx
 git commit -m "feat: wire up App with all widgets, settings, and game stats"
 ```
@@ -914,7 +914,7 @@ target("TulliusWidgets")
 **Step 2: 빌드 확인 (Windows PowerShell 경유)**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 powershell.exe -Command "cd '$(wslpath -w .)'; xmake build 2>&1"
 ```
 
@@ -923,7 +923,7 @@ Expected: CommonLib-NG 의존성 빌드 시작 (시간이 걸릴 수 있음). ma
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add xmake.lua
 git commit -m "chore: add xmake build configuration for SKSE plugin"
 ```
@@ -1057,7 +1057,7 @@ std::string StatsCollector::CollectStats() {
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add src/StatsCollector.h src/StatsCollector.cpp
 git commit -m "feat: add StatsCollector for combat stats collection"
 ```
@@ -1232,7 +1232,7 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 **Step 2: 빌드 확인**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 powershell.exe -Command "cd '$(wslpath -w .)'; xmake build 2>&1"
 ```
 
@@ -1241,7 +1241,7 @@ Expected: 컴파일 성공 → `build/` 에 `TulliusWidgets.dll` 생성
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add src/main.cpp
 git commit -m "feat: add SKSE plugin entry point with Prisma UI, events, and key handlers"
 ```
@@ -1276,7 +1276,7 @@ export default defineConfig({
 **Step 2: 빌드 실행**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npm run build
 ```
 
@@ -1285,7 +1285,7 @@ Expected: `dist/PrismaUI/views/TulliusWidgets/` 에 `index.html` + `assets/` 생
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add view/vite.config.ts
 git commit -m "chore: configure Vite output for Prisma UI directory structure"
 ```
@@ -1326,13 +1326,13 @@ echo "Copy contents of $DIST_DIR/ into Skyrim/Data/ to install."
 **Step 2: 실행 권한 부여**
 
 ```bash
-chmod +x "/home/user/projects/Tullius Widgets/scripts/package.sh"
+chmod +x "$(git rev-parse --show-toplevel)/scripts/package.sh"
 ```
 
 **Step 3: 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add scripts/package.sh
 git commit -m "chore: add packaging script for distribution"
 ```
@@ -1344,7 +1344,7 @@ git commit -m "chore: add packaging script for distribution"
 **Step 1: React 개발 서버 실행**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets/view"
+cd "$(git rev-parse --show-toplevel)/view"
 npm run dev
 ```
 
@@ -1375,7 +1375,7 @@ Expected:
 **Step 3: 최종 커밋**
 
 ```bash
-cd "/home/user/projects/Tullius Widgets"
+cd "$(git rev-parse --show-toplevel)"
 git add -A
 git commit -m "feat: complete Tullius Widgets v0.1.0 - React frontend + SKSE plugin"
 ```
