@@ -43,7 +43,54 @@ export interface WidgetItemLayout {
   viewportHeight?: number;
 }
 
-export interface LayoutSlot {
+export type CompactLayout = 'cluster' | 'free';
+export type ClusterId = 'clusterMain' | 'clusterEffects';
+export type ClusterPart = 'health' | 'magicka' | 'stamina' | 'level' | 'rightHand' | 'leftHand'
+  | 'voice' | 'potion' | 'gold' | 'carryWeight' | 'gameTime' | 'realTime' | 'weather' | 'playtime'
+  | 'daysPassed' | 'armorRating' | 'damageReduction' | 'resistMagic' | 'resistFire' | 'resistFrost'
+  | 'resistShock' | 'resistPoison' | 'resistDisease' | 'crit' | 'speed' | 'effects';
+
+export interface ClusterLayoutRow {
+  corner: CompactAnchor;
+  dx: number;
+  dy: number;
+  scale: number;
+  locked: boolean;
+  zIndex: number;
+}
+
+export type ClusterLayouts = Partial<Record<ClusterId, ClusterLayoutRow>>;
+
+export interface ClusterPreferences {
+  anchor: CompactAnchor;
+  size: WidgetSize;
+  contextRow: 'auto' | 'both';
+  switchOnWeaponDrawn: boolean;
+  holdSeconds: number;
+  foldNeutral: boolean;
+  effectsPlacement: 'attached' | 'free';
+  effectsLayout: TimedEffectListLayout;
+  effectsGrowDirection: TimedEffectGrowDirection;
+  parts: Record<ClusterPart, boolean>;
+}
+
+export interface ClusterSettings extends ClusterPreferences {
+  noticeState: 'pending' | 'dismissed' | 'switched';
+  /** Dismissing a card before switching and undoing after switching both leave it dismissed. */
+  partsInitialized: boolean;
+}
+
+export interface ClusterLayoutSlot {
+  savedAt: number;
+  hudStyle: 'compact';
+  compactLayout: 'cluster';
+  cluster: ClusterPreferences;
+  clusterLayouts: ClusterLayouts;
+  effectsGrowDirection?: never;
+}
+
+export interface FreeLayoutSlot {
+  compactLayout?: 'free';
   savedAt: number;
   hudStyle: HudStyle;
   compactAnchor: CompactAnchor;
@@ -53,6 +100,8 @@ export interface LayoutSlot {
   effectsGrowDirection?: TimedEffectGrowDirection;
   itemLayouts: Record<string, WidgetItemLayout>;
 }
+
+export type LayoutSlot = FreeLayoutSlot | ClusterLayoutSlot;
 
 export const LAYOUT_SLOT_COUNT = 3;
 
@@ -75,6 +124,8 @@ export interface WidgetSettings {
     /** Folder name of a user icon pack drawn over `iconTheme` in the compact HUD ('' = none). */
     iconPack: string;
     hudStyle: HudStyle;
+    compactLayout: CompactLayout;
+    freeLayoutTheme: IconTheme;
     compactAnchor: CompactAnchor;
     /** DirectInput scan codes for the settings panel and show/hide-all hotkeys. */
     settingsHotkey: number;
@@ -83,6 +134,8 @@ export interface WidgetSettings {
     accentColor: string;  // '' = auto from HUD, otherwise hex color
     transparentBg: boolean;  // hide widget group background
   };
+  cluster: ClusterSettings;
+  clusterLayouts: ClusterLayouts;
   resistances: {
     magic: boolean;
     fire: boolean;
@@ -153,6 +206,7 @@ export interface WidgetSettings {
 
 export interface UpdateSettingOptions {
   persist?: boolean;
+  fromLayoutSlot?: boolean;
 }
 
 export type UpdateSettingFn = (

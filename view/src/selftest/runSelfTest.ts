@@ -91,13 +91,13 @@ async function remountApp(): Promise<void> {
 
 function createContext(measurements: Record<string, unknown>): ScenarioContext {
   return {
-    async openHud(settings) {
+    async openHud(settings, { expectWidgets = true } = {}) {
       await remountApp();
       heldCalls = [];
-      sendSettingsPayload(settings);
+      if (settings !== undefined) sendSettingsPayload(settings);
       // In the game nothing is drawn until the first stats arrive.
       window.updateStats?.(JSON.stringify({ timedEffects: [] }));
-      await waitFor('the HUD to draw', () => document.querySelector('[data-widget-item-id]'));
+      if (expectWidgets) await waitFor('the HUD to draw', () => document.querySelector('[data-widget-item-id]'));
       await nextFrame();
     },
     sendStats(stats) {

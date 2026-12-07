@@ -170,6 +170,7 @@ describe('SettingsPanel', () => {
   it('opens opposite a compact HUD anchored on either side', async () => {
     const settings = cloneSettings();
     settings.general.hudStyle = 'compact';
+    settings.general.compactLayout = 'free';
     settings.general.compactAnchor = 'bottomLeft';
     await renderPanel({ settings });
     expect(panelShell().dataset.dock).toBe('right');
@@ -177,6 +178,7 @@ describe('SettingsPanel', () => {
     await act(async () => root?.unmount());
     const rightAnchored = cloneSettings();
     rightAnchored.general.hudStyle = 'compact';
+    rightAnchored.general.compactLayout = 'free';
     rightAnchored.general.compactAnchor = 'topRight';
     await renderPanel({ settings: rightAnchored });
     expect(panelShell().dataset.dock).toBe('left');
@@ -325,6 +327,7 @@ describe('SettingsPanel', () => {
 
   it('cancels layout mode on Esc by restoring the arrangement from when it started', async () => {
     const before = cloneSettings();
+    before.general.compactLayout = 'free';
     before.itemLayouts = { 'player.level': { visible: true, x: 10, y: 20, scale: 1, locked: false, zIndex: 1 } };
     const onUpdate = vi.fn();
     const onLayoutCheckpoint = vi.fn();

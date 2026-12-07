@@ -8,14 +8,7 @@ import type { WidgetSettings } from '../types/settings';
 import { useSettingsSync } from './useSettingsSync';
 import { NO_LOADED_SETTINGS_FILE, type LoadedSettingsFile } from './settingsShared';
 
-interface SyncHarnessValue {
-  lastSettingsSyncOk: boolean | null;
-  settingsSyncState: string;
-  notifySettingsChanged: (settings: WidgetSettings, explicitRevision?: number) => void;
-  rememberQueuedSettings: (settings: WidgetSettings, explicitRevision?: number) => void;
-  retryPersistedSettings: (currentSettings: WidgetSettings) => boolean;
-  handleSettingsSyncResult: (success: boolean, revision?: number) => void;
-}
+type SyncHarnessValue = ReturnType<typeof useSettingsSync>;
 
 function readRevisionFromPayload(payload: unknown): number {
   const parsed = JSON.parse(String(payload)) as { rev?: number };
@@ -25,7 +18,8 @@ function readRevisionFromPayload(payload: unknown): number {
 function SyncHarness({ onReady }: { onReady: (value: SyncHarnessValue) => void }) {
   const settingsRevisionRef = useRef(0);
   const loadedSettingsFileRef = useRef<LoadedSettingsFile>(NO_LOADED_SETTINGS_FILE);
-  const sync = useSettingsSync({ settingsRevisionRef, loadedSettingsFileRef });
+  const settingsRef = useRef(defaultSettings);
+  const sync = useSettingsSync({ settingsRef, settingsRevisionRef, loadedSettingsFileRef });
 
   useEffect(() => {
     onReady(sync);
@@ -54,6 +48,81 @@ describe('useSettingsSync', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     delete window.onSettingsChanged;
+  });
+
+  async function mountSync() {
+    vi.useFakeTimers();
+    let api: SyncHarnessValue;
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<SyncHarness onReady={value => { api = value; }} />);
+    });
+    // Read the current hook result after each render.
+    return () => api;
+  }
+
+  it('ignores a revisionless result without an outstanding dispatch', async () => {
+    const api = await mountSync();
+    await act(async () => api().handleSettingsSyncResult(false));
+    expect(api().lastSettingsSyncOk).toBeNull();
+    expect(api().settingsSyncState).toBe('idle');
+  });
+
+  it('releases the pending save silently if no native bridge is installed', async () => {
+    const api = await mountSync();
+    await act(async () => {
+      api().notifySettingsChanged(defaultSettings);
+      vi.advanceTimersByTime(200);
+    });
+    expect(api().hasPendingLocalSave()).toBe(false);
+    expect(api().lastSettingsSyncOk).toBeNull();
+    expect(api().settingsSyncState).toBe('idle');
+  });
+
+  it('keeps the latest echo pending until its acknowledgement and clears replaced revisions', async () => {
+    const api = await mountSync();
+    const save = vi.fn<(json: string) => void>();
+    window.onSettingsChanged = save;
+    for (const revision of [1, 2]) {
+      await act(async () => {
+        api().notifySettingsChanged(defaultSettings, revision);
+        vi.advanceTimersByTime(200);
+      });
+    }
+    const latest = save.mock.lastCall![0];
+    expect(api().isOwnWrite(2, latest)).toBe(true);
+    api().noteRejectedFile(latest);
+    expect(api().hasPendingLocalSave()).toBe(true);
+    await act(async () => api().handleSettingsSyncResult(true));
+    expect(api().isOwnWrite(1, save.mock.calls[0][0])).toBe(false);
+    expect(api().hasPendingLocalSave()).toBe(false);
+    expect(api().settingsSyncState).toBe('saved');
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('can queue the same revision and payload manually after an automatic save is cancelled', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    window.onSettingsChanged = save;
+    let api: SyncHarnessValue;
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<SyncHarness onReady={value => { api = value; }} />);
+    });
+    await act(async () => {
+      api.notifySettingsChanged(defaultSettings, 1, true);
+      api.cancelAutomaticSave();
+      vi.advanceTimersByTime(250);
+    });
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => {
+      api.notifySettingsChanged(defaultSettings, 1);
+      expect(api.hasPendingLocalSave()).toBe(true);
+      api.cancelAutomaticSave();
+      vi.advanceTimersByTime(250);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it('retries the last dispatched payload once after sync failure', async () => {

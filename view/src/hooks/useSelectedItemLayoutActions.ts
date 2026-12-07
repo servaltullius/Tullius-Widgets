@@ -1,4 +1,8 @@
+import { CLUSTER_IDS, isClusterId, resolveClusterRow, usesCluster } from '../data/clusterRegistry';
+import { nudgeCluster, reorderCluster, resetClusterPosition, scaleCluster, setClusterRow } from '../utils/clusterLayoutEditing';
+import type { ClusterId, ClusterLayouts, ClusterLayoutRow } from '../types/settings';
 import {
+  sortItemIdsByZIndex,
   bringVisibleItemForward,
   nudgeItemLayout,
   resetItemToDefaultPlacement,
@@ -20,6 +24,8 @@ export interface SelectedItemLayoutActionsParams {
 }
 
 export interface SelectedItemLayoutActions {
+  canBringForward?: boolean;
+  canSendBackward?: boolean;
   setSelectedItemVisible: (nextVisible: boolean) => boolean;
   setSelectedItemScale: (nextScale: number) => boolean;
   setSelectedItemLocked: (nextLocked: boolean) => boolean;
@@ -42,14 +48,51 @@ function commitCanonicalItemLayouts(
   return true;
 }
 
-export function createSelectedItemLayoutActions({
-  selectedItemId,
-  itemLayouts,
-  settings,
-  viewportWidth,
-  viewportHeight,
-  updateSetting,
-}: SelectedItemLayoutActionsParams): SelectedItemLayoutActions {
+function clusterSelectionActions(
+  id: ClusterId | null,
+  { settings, viewportWidth, viewportHeight, updateSetting }: SelectedItemLayoutActionsParams,
+): SelectedItemLayoutActions {
+  function edit(change: (id: ClusterId) => ClusterLayouts): boolean {
+    if (!id) return false;
+    const layouts = change(id);
+    const edits: Array<[string, ClusterLayoutRow[keyof ClusterLayoutRow]]> = [];
+    for (const target of CLUSTER_IDS) {
+      const next = layouts[target];
+      if (!next || next === settings.clusterLayouts[target]) continue;
+      const current = resolveClusterRow(settings, target);
+      for (const field of Object.keys(next) as Array<keyof ClusterLayoutRow>) {
+        if (next[field] !== current[field]) edits.push([`clusterLayouts.${target}.${field}`, next[field]]);
+      }
+    }
+    edits.forEach(([path, value], index) => updateSetting(path, value, { persist: index === edits.length - 1 }));
+    return edits.length > 0;
+  }
+  return {
+    canBringForward: !!id && reorderCluster(settings, id, true) !== settings.clusterLayouts,
+    canSendBackward: !!id && reorderCluster(settings, id, false) !== settings.clusterLayouts,
+    setSelectedItemVisible: () => false,
+    setSelectedItemLocked: locked => edit(target => setClusterRow(settings, target, { locked })),
+    setSelectedItemScale: scale => edit(target => scaleCluster(settings, target, scale, viewportHeight)),
+    resetSelectedItemPosition: () => edit(target => resetClusterPosition(settings, target)),
+    nudgeSelectedItem: (dx, dy) => edit(target => nudgeCluster(settings, target, dx, dy, viewportWidth, viewportHeight)),
+    bringSelectedItemForward: () => edit(target => reorderCluster(settings, target, true)),
+    sendSelectedItemBackward: () => edit(target => reorderCluster(settings, target, false)),
+  };
+}
+
+export function createSelectedItemLayoutActions(params: SelectedItemLayoutActionsParams): SelectedItemLayoutActions {
+  if (usesCluster(params.settings)) {
+    const id = params.selectedItemId;
+    return clusterSelectionActions(id && isClusterId(id) ? id : null, params);
+  }
+  const {
+    selectedItemId,
+    itemLayouts,
+    settings,
+    viewportWidth,
+    viewportHeight,
+    updateSetting,
+  } = params;
   const selectedLayout = selectedItemId ? itemLayouts[selectedItemId] : null;
 
   const commitSelectedItemLeaf = (
@@ -64,7 +107,11 @@ export function createSelectedItemLayoutActions({
     return true;
   };
 
+  const visibleIds = selectedLayout?.visible ? sortItemIdsByZIndex(itemLayouts).filter(id => itemLayouts[id]?.visible) : [];
+  const selectedIndex = selectedItemId ? visibleIds.indexOf(selectedItemId) : -1;
   return {
+    canBringForward: selectedIndex >= 0 && selectedIndex < visibleIds.length - 1,
+    canSendBackward: selectedIndex > 0,
     setSelectedItemVisible(nextVisible: boolean): boolean {
       return commitSelectedItemLeaf('visible', nextVisible);
     },

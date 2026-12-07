@@ -12,12 +12,12 @@ import type { CSSProperties } from 'react';
  * than its content can wrap to (`min-content`), as the browser's own sizing of a fixed box does.
  * The room counts the shell's padding and border too (`border-box`).
  */
-export function wrapRoomStyle(x: number, scale: number): CSSProperties {
+export function wrapRoomStyle(x: number, scale: number, right = false): CSSProperties {
   if (!Number.isFinite(x) || !Number.isFinite(scale) || scale <= 0) return {};
   return {
     boxSizing: 'border-box',
     width: 'max-content',
     minWidth: 'min-content',
-    maxWidth: `calc((100vw - ${x}px) / ${scale})`,
+    maxWidth: right ? `${x / scale}px` : `calc((100vw - ${x}px) / ${scale})`,
   };
 }

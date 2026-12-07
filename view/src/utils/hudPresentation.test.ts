@@ -285,13 +285,13 @@ describe('hudPresentation', () => {
       nextLevelTotalXp: 495,
       expectedLevelThreshold: 495,
     };
-    expect(resolveExperienceProgress(pending)).toEqual({ currentXp: 565, totalXpForNextLevel: 495 });
+    expect(resolveExperienceProgress(pending)).toEqual({ levelUpPending: true, currentXp: 565, totalXpForNextLevel: 495 });
 
     const normal: PlayerInfo = { ...pending, experience: 447, expToNextLevel: 48 };
-    expect(resolveExperienceProgress(normal)).toEqual({ currentXp: 447, totalXpForNextLevel: 495 });
+    expect(resolveExperienceProgress(normal)).toEqual({ levelUpPending: false, currentXp: 447, totalXpForNextLevel: 495 });
 
     const noTotal: PlayerInfo = { ...pending, experience: 100, expToNextLevel: 300, nextLevelTotalXp: 0 };
-    expect(resolveExperienceProgress(noTotal)).toEqual({ currentXp: 100, totalXpForNextLevel: 400 });
+    expect(resolveExperienceProgress(noTotal)).toEqual({ levelUpPending: false, currentXp: 100, totalXpForNextLevel: 400 });
   });
 
   it('maps runtime and settings sync warnings to translated text', () => {

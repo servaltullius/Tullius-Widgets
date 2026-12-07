@@ -172,7 +172,11 @@ export async function clickAt(point: Point, expected: Element, label: string): P
   await nextFrame();
 }
 
-export function click(element: Element, label: string): Promise<void> {
+export async function click(element: Element, label: string): Promise<void> {
+  if (element.closest('.tw-p-body')) {
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    await nextFrame();
+  }
   return clickAt(centerOf(element), element, label);
 }
 

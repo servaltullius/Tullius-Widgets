@@ -1,6 +1,7 @@
 // The browser tests in view/e2e, rewritten to run inside the page so the same checks can run in
 // the game's engine. Each scenario names the e2e test it follows; keep the two in step.
 
+import { CLUSTER_PART_ITEMS } from '../data/clusterRegistry';
 import {
   boxOf,
   byTestId,
@@ -25,8 +26,8 @@ import {
 } from './driver';
 
 export interface ScenarioContext {
-  /** A fresh app given these saved settings (or this raw text), then a first stats update. */
-  openHud(settings: object | string): Promise<void>;
+  /** A fresh app, optionally given a settings file, then a first stats update. */
+  openHud(settings?: object | string, options?: { expectWidgets?: boolean }): Promise<void>;
   sendStats(stats: object): void;
   /** Opens the settings window on a category (its `data-category`). */
   openSettings(category: string): Promise<void>;
@@ -42,7 +43,8 @@ export interface Scenario {
   run(context: ScenarioContext): Promise<void>;
 }
 
-const COMPACT = { general: { onboardingSeen: true, hudStyle: 'compact', iconTheme: 'standard', language: 'ko' } };
+const COMPACT = { general: { onboardingSeen: true, hudStyle: 'compact', compactLayout: 'free', iconTheme: 'standard', language: 'ko' } };
+const CLUSTER = { general: { ...COMPACT.general, compactLayout: 'cluster' } };
 const EFFECTS = 'effects';
 
 /** Timed effects as the plugin reports them; only the first one is harmful. */
@@ -320,7 +322,7 @@ function defaultSpotScenario(iconTheme: 'standard' | 'dororong'): Scenario {
     name: `the default spot climbs clear of the level widget (${iconTheme})`,
     async run(context) {
       await context.openHud({
-        general: { onboardingSeen: true, hudStyle: 'compact', iconTheme, language: 'ko' },
+        general: { ...COMPACT.general, iconTheme },
         playerInfo: { level: true },
         timedEffects: { growDirection: 'up', maxVisible: 12 },
       });
@@ -479,7 +481,7 @@ function daysPassedScenario(layout: { id: string; name: string; hudStyle: string
     name: `days passed shows whole days clear of the play time (${layout.name})`,
     async run(context) {
       await context.openHud({
-        general: { onboardingSeen: true, hudStyle: layout.hudStyle, iconTheme: layout.iconTheme, language: 'ko' },
+        general: { ...COMPACT.general, hudStyle: layout.hudStyle, iconTheme: layout.iconTheme },
         time: { daysPassed: true, playtime: true },
       });
       context.sendStats({ time: { daysPassed: 41 }, playerInfo: { playtimeHours: 1234.9 } });
@@ -533,7 +535,7 @@ const dropdownKeyboard: Scenario = {
   id: 'dropdown/keyboard',
   name: 'a dropdown opens with the arrow key and Enter picks the highlighted option',
   async run(context) {
-    await context.openHud({ general: { onboardingSeen: true, hudStyle: 'compact', fontPreset: 'default', language: 'ko' } });
+    await context.openHud({ general: { ...COMPACT.general, fontPreset: 'default' } });
     await context.openSettings('display');
 
     const trigger = await waitFor('the font preset dropdown', () => byTestId('font-preset-select'));
@@ -565,6 +567,92 @@ const dropdownKeyboard: Scenario = {
     await press('Escape', { target: document.activeElement ?? trigger });
     await waitFor('the menu to close on Esc', () => !isShown(query('[data-select-menu="font-preset-select"]')));
     check(isShown(query('.tw-w-nav-item')), 'Esc closed the settings window too');
+  },
+};
+
+const freshCluster: Scenario = {
+  id: 'cluster/fresh-install',
+  name: 'no settings file starts with the level ring and equipment cross',
+  async run(context) {
+    await context.openHud();
+    await shownWidget('clusterMain');
+    check(isShown(query('.cluster-level')), 'the level ring is missing');
+    check(isShown(query('.cluster-equipment[data-cross="true"]')), 'the equipment cross is missing');
+    check(!query('.cluster-resources, [data-part="realTime"]'), 'resources or real time appeared in the fresh layout');
+    check(context.saves().length === 0, 'the fresh install saved before any action');
+    await context.openSettings('combat');
+    check(!byTestId('cluster-notice'), 'the migration notice appeared on a fresh install');
+  },
+};
+
+const clusterMigration: Scenario = {
+  id: 'cluster/v7-notice-undo',
+  name: 'the v7 notice switches to cluster and undo survives a reload',
+  async run(context) {
+    const { hudStyle, iconTheme, language, onboardingSeen } = COMPACT.general;
+    await context.openHud({ schemaVersion: 7, general: { hudStyle, iconTheme, language, onboardingSeen } });
+    const free = await shownWidget('experience.progress');
+    const before = boxOf(free);
+    await context.openSettings('hotkeys');
+    const switchButton = await waitFor('the migration notice', () => byTestId('cluster-notice-switch'));
+    await click(switchButton, 'switch to cluster');
+    await shownWidget('clusterMain');
+    const undoButton = await waitFor('the undo button', () => byTestId('cluster-notice-undo'));
+    const savedNotice = (state: 'switched' | 'dismissed') => context.saves().find(save => {
+      const cluster = save.cluster as { noticeState?: string } | undefined;
+      return cluster?.noticeState === state;
+    });
+    await waitFor('the switch to save', () => savedNotice('switched'));
+    await click(undoButton, 'undo the switch');
+    const saved = await waitFor('the undo to save', () => savedNotice('dismissed'));
+    check(!byTestId('cluster-notice'), 'the notice remained after undo');
+    await context.openHud(saved);
+    const after = boxOf(await shownWidget('experience.progress'));
+    checkClose(after.left, before.left, 'free layout x after reload');
+    checkClose(after.top, before.top, 'free layout y after reload');
+    await context.openSettings('hotkeys');
+    check(!byTestId('cluster-notice'), 'the dismissed notice returned after reload');
+    context.record('freeLayout', roundBox(after));
+  },
+};
+
+const savedCluster: Scenario = {
+  id: 'cluster/v8-layout',
+  name: 'the saved v8 cluster keeps its parts and right corner',
+  async run(context) {
+    await context.openHud({
+      ...CLUSTER,
+      cluster: { anchor: 'topRight', parts: { health: true, voice: false, potion: false } },
+      clusterLayouts: { clusterMain: { corner: 'topRight', dx: 96, dy: 120, scale: 1 } },
+    });
+    const root = await shownWidget('clusterMain');
+    const band = query('.cluster-band');
+    check(isShown(band), 'the saved band is missing');
+    check(isShown(query('.cluster-resources [data-part="health"]')), 'the saved health bar is missing');
+    check(!query('[data-slot="voice"], [data-slot="potion"]'), 'a disabled slot appeared');
+    check(!widget('experience.progress'), 'the compact cluster rendered a free widget');
+    const box = boxOf(band);
+    const ratio = window.innerHeight / 1080;
+    checkClose(box.right, window.innerWidth - 96 * ratio, 'band right edge');
+    checkClose(box.top, 120 * ratio, 'band top edge');
+    context.record('bounds', roundBox(boxOf(root)));
+  },
+};
+
+const emptyCluster: Scenario = {
+  id: 'cluster/empty-layout',
+  name: 'a cluster with no enabled parts only shows a placeholder while editing',
+  async run(context) {
+    const parts = Object.fromEntries(Object.keys(CLUSTER_PART_ITEMS).map(part => [part, false]));
+    await context.openHud({ ...CLUSTER, cluster: { parts } }, { expectWidgets: false });
+    check(!query('[data-widget-item-id]'), 'an empty cluster drew a HUD wrapper');
+    await context.openSettings('progression');
+    const placeholder = await waitFor('the empty edit placeholder', () => query('.cluster-main[data-empty="true"]'));
+    check(isShown(placeholder), 'the empty edit placeholder is hidden');
+    const close = query('[data-panel-close]');
+    check(close !== null, 'the settings close button is missing');
+    await click(close, 'close settings');
+    check(!query('[data-widget-item-id]'), 'the empty cluster stayed on screen after editing');
   },
 };
 
@@ -637,4 +725,8 @@ export const SCENARIOS: readonly Scenario[] = [
   daysPassedScenario({ id: 'classic', name: 'classic', hudStyle: 'classic', iconTheme: 'standard', text: /41일/ }),
   unreadableSettingsFile,
   dropdownKeyboard,
+  freshCluster,
+  clusterMigration,
+  savedCluster,
+  emptyCluster,
 ];

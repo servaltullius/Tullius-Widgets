@@ -1,4 +1,7 @@
 import { useContext, useMemo, type ComponentProps, type ReactNode } from 'react';
+import { ClusterHud } from './cluster/ClusterHud';
+import { usesCluster } from '../data/clusterRegistry';
+import type { ClusterPresentation } from '../utils/clusterPresentation';
 import { EditableWidgetItem } from './EditableWidgetItem';
 import { ExperienceWidget } from './ExperienceWidget';
 import { ResistanceWidget } from './ResistanceWidget';
@@ -131,7 +134,8 @@ function resolveResistanceDisplay(
   }
 }
 
-interface HudWidgetItemsProps {
+export interface HudWidgetItemsProps {
+  clusterModel?: ClusterPresentation;
   shouldShow: boolean;
   stats: CombatStats;
   settings: WidgetSettings;
@@ -139,7 +143,7 @@ interface HudWidgetItemsProps {
   lang: Language;
   itemLayouts: Record<string, WidgetItemLayout>;
   itemPresence?: ItemPresenceContext;
-  visibility?: Pick<HudVisibility, 'itemMask' | 'bypassShowWhen'>;
+  visibility?: Pick<HudVisibility, 'itemMask' | 'bypassShowWhen'> & Partial<Pick<HudVisibility, 'opacity'>>;
   accentColor: string;
   editable?: boolean;
   selectedItemId?: string | null;
@@ -224,7 +228,11 @@ function renderItemShell(
   );
 }
 
-export function HudWidgetItems({
+export function HudWidgetItems(props: HudWidgetItemsProps) {
+  return usesCluster(props.settings) ? <ClusterHud {...props} /> : <FreeHudWidgetItems {...props} />;
+}
+
+function FreeHudWidgetItems({
   shouldShow,
   stats,
   settings,

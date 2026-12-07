@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { prepareFreeLayout } from '../../hooks/freeLayoutMigration';
+import { usesCluster } from '../../data/clusterRegistry';
 import { BRIDGE_CALLBACKS } from '../../constants/bridge';
 import { callNative } from '../../utils/nativeCalls';
 import type { Language, WidgetSettings } from '../../types/settings';
@@ -10,7 +12,7 @@ interface PresetSectionProps {
 }
 
 function buildPresetExportPayload(settings: WidgetSettings): string {
-  const presetSettings: Partial<WidgetSettings> = { ...settings };
+  const presetSettings: Partial<WidgetSettings> = { ...(usesCluster(settings) ? prepareFreeLayout(settings) : settings) };
   delete presetSettings.positions;
   delete presetSettings.layouts;
   delete presetSettings.groupScales;
@@ -20,11 +22,14 @@ function buildPresetExportPayload(settings: WidgetSettings): string {
   delete general.settingsHotkey;
   delete general.visibilityHotkey;
   presetSettings.general = general as WidgetSettings['general'];
-  return JSON.stringify(presetSettings);
+  const cluster: Partial<WidgetSettings['cluster']> = { ...settings.cluster };
+  delete cluster.noticeState;
+  return JSON.stringify({ ...presetSettings, cluster });
 }
 
 export function PresetSection({ lang, settings }: PresetSectionProps) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<'exportDone' | 'importDone' | 'importFail' | null>(null);
+  const [confirmImport, setConfirmImport] = useState(false);
   const messageTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -40,12 +45,12 @@ export function PresetSection({ lang, settings }: PresetSectionProps) {
 
     window[BRIDGE_CALLBACKS.onExportResult] = (success: boolean) => {
       if (success) {
-        setMessage(t(lang, 'exportDone'));
+        setMessage('exportDone');
         scheduleMessageClear();
       }
     };
     window[BRIDGE_CALLBACKS.onImportResult] = (success: boolean) => {
-      setMessage(t(lang, success ? 'importDone' : 'importFail'));
+      setMessage(success ? 'importDone' : 'importFail');
       scheduleMessageClear();
     };
     return () => {
@@ -56,7 +61,7 @@ export function PresetSection({ lang, settings }: PresetSectionProps) {
         messageTimerRef.current = null;
       }
     };
-  }, [lang]);
+  }, []);
 
   return (
     <>
@@ -64,12 +69,26 @@ export function PresetSection({ lang, settings }: PresetSectionProps) {
         <button type="button" className="tw-p-btn" style={{ flex: 1 }} onClick={() => callNative(BRIDGE_CALLBACKS.onExportSettings, buildPresetExportPayload(settings))}>
           {t(lang, 'exportPreset')}
         </button>
-        <button type="button" className="tw-p-btn" style={{ flex: 1 }} onClick={() => callNative(BRIDGE_CALLBACKS.onImportSettings, '')}>
+        <button type="button" className="tw-p-btn" style={{ flex: 1 }} onClick={() => setConfirmImport(true)}>
           {t(lang, 'importPreset')}
         </button>
       </div>
+      {confirmImport && (
+        <>
+          <p className="tw-p-note">{t(lang, 'presetImportConfirm')}</p>
+          <div className="tw-p-button-row">
+            <button type="button" className="tw-p-btn is-primary" data-testid="confirm-preset-import" onClick={() => {
+              setConfirmImport(false);
+              callNative(BRIDGE_CALLBACKS.onImportSettings, '');
+            }}>
+              {t(lang, 'importPreset')}
+            </button>
+            <button type="button" className="tw-p-btn" onClick={() => setConfirmImport(false)}>{t(lang, 'layoutModeCancel')}</button>
+          </div>
+        </>
+      )}
       {message && (
-        <p className={`tw-p-note tw-p-help ${message === t(lang, 'importFail') ? 'is-warn' : 'is-good'}`} role="status">{message}</p>
+        <p className={`tw-p-note tw-p-help ${message === 'importFail' ? 'is-warn' : 'is-good'}`} role="status">{t(lang, message)}</p>
       )}
       <p className="tw-p-note">{t(lang, 'presetHint')}</p>
     </>

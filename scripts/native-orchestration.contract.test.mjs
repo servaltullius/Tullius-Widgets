@@ -111,7 +111,7 @@ test('settings saves keep the old file first and the view can report a failed lo
   const storageText = readFileSync(new URL('../src/NativeStorage.cpp', import.meta.url), 'utf8');
   // Copies come first; a save they refuse is not written, and a failed write is retried alone.
   assert.match(storageText, /auto prepared = KeepCopiesBeforeSave\(gameRootPath, jsonData\);\s*if \(prepared\.mustNotReplace\) \{[\s\S]*?prepared = KeepCopiesBeforeSave\(gameRootPath, jsonData\);\s*if \(prepared\.mustNotReplace\) return false;/);
-  assert.match(storageText, /if \(!WriteSettingsFile\(gameRootPath, jsonData\)\) \{[\s\S]*?if \(!WriteSettingsFile\(gameRootPath, jsonData\)\) \{[\s\S]*?return false;[\s\S]*?RecordWrittenSave\(prepared\);/);
+  assert.match(storageText, /attempt < 2;[\s\S]*?CompareSaveRevision\([\s\S]*?RevisionDecision::Conflict[\s\S]*?return false;[\s\S]*?if \(WriteSettingsFile\(gameRootPath, jsonData\)\) \{\s*RecordWrittenSave\(prepared\);/);
   assert.match(storageText, /SettingsBackups::PrepareForSave\([\s\S]*?lastWrittenRevision\)/);
   // The notice is queued only once the file was really replaced.
   assert.match(storageText, /void RecordWrittenSave\([^)]*\)\s*\{[\s\S]*?g_lastWrittenRevision = prepared\.incomingRevision;[\s\S]*?g_pendingBackupNotice = prepared\.unloadedBackup->filename\(\)\.string\(\);/);
@@ -132,9 +132,21 @@ test('settings saves keep the old file first and the view can report a failed lo
   assert.match(jsListenersText, /RegisterJSListener\(view, TulliusWidgets::WidgetInteropContracts::kOnSettingsLoadFailed,[\s\S]*?logger::warn\(\s*"The view could not apply the saved settings: \{\}"/);
 });
 
+test('settings recovery uses load failures known at request receipt and keeps the backup guard', () => {
+  const storage = readFileSync(new URL('../src/NativeStorage.cpp', import.meta.url), 'utf8');
+  assert.match(mainText, /if \(TulliusWidgets::NativeStorage::SettingsFileExists\([^\n]+\) \{\s*TulliusWidgets::NativeStorage::NoteViewLoadFailed\(\);[\s\S]*?kShowSettingsLoadFailureScript/);
+  assert.match(jsListenersText, /kOnSettingsLoadFailed,[^{]+\{\s*TulliusWidgets::NativeStorage::NoteViewLoadFailed\(\);/);
+  assert.match(jsListenersText, /viewLoadFailed = TulliusWidgets::NativeStorage::CaptureViewLoadFailureForSave\(payloadView\);[\s\S]*?DispatchToGameThread\(\[[^\]]*viewLoadFailed\][\s\S]*?SaveSettingsAsync\(\s*ResolveStorageBasePath\(\),\s*payload,\s*viewLoadFailed,/);
+  assert.match(storage, /if \(SettingsBackups::ReadLoadedFile\(jsonData\)\.taken\) \{\s*g_viewLoadFailed\.store\(false\)/);
+  assert.match(storage, /g_pendingSettingsWrite = PendingSettingsWrite\{\s*gameRootPath, std::string\(jsonData\), viewLoadFailed,/);
+  assert.match(storage, /SaveSettingsSync\(write\.gameRootPath, write\.jsonData, write\.viewLoadFailed\)/);
+  assert.match(storage, /if \(prepared\.mustNotReplace\) return false;[\s\S]*?CompareSaveRevision\(\s*prepared\.incomingRevision, diskRevision, jsonData, existing, viewLoadFailed\);/);
+});
+
 test('settings sync bridge result includes optional revision-aware ack support', () => {
   assert.match(interopContractsText, /kOnSettingsSyncResult\[] = "onSettingsSyncResult"/);
   assert.match(jsListenersText, /TryReadUIntMember\(payloadView, \{ "rev" \}\)/);
+  assert.match(jsListenersText, /if \(!IsPayloadWithinLimit\(payloadView, "Settings update"\)\) \{\s*NotifySettingsSyncResult\(false, revision\)/);
   assert.match(jsListenersText, /NotifySettingsSyncResult\(saved, revision\)/);
 });
 

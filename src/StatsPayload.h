@@ -1,14 +1,17 @@
 #pragma once
 
-#include "CriticalChanceEvaluator.h"
-#include "ResistanceEvaluator.h"
 #include <cstdint>
 #include <string>
 #include <vector>
 
+// The evaluator headers only need declarations of the game types.
 namespace RE {
+enum class ActorValue;
 class PlayerCharacter;
 }
+
+#include "CriticalChanceEvaluator.h"
+#include "ResistanceEvaluator.h"
 
 namespace TulliusWidgets::StatsCollectorInternal {
 
@@ -112,6 +115,9 @@ struct PlayerInfoSnapshot {
     float magicka{0.0f};
     float stamina{0.0f};
     double playtimeHours{0.0};  // total time played on this character
+    float healthMax{0.0f};
+    float magickaMax{0.0f};
+    float staminaMax{0.0f};
 };
 
 struct AlertDataSnapshot {

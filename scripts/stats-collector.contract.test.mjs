@@ -33,11 +33,28 @@ test('stats collector writer still emits core payload contract sections', () => 
   assert.match(statsWriterText, /\\"potionCount\\"/);
   assert.match(statsWriterText, /\\"voiceWordsUnlocked\\"/);
   assert.match(statsWriterText, /\\"playtimeHours\\"/);
+  assert.match(statsWriterText, /\\"healthMax\\"/);
+  assert.match(statsWriterText, /\\"magickaMax\\"/);
+  assert.match(statsWriterText, /\\"staminaMax\\"/);
   assert.match(statsWriterText, /\\"daysPassed\\"/);
   assert.match(statsWriterText, /\\"rightHandPoisonCount\\"/);
   assert.match(statsWriterText, /\\"leftHandPoisonCount\\"/);
   assert.match(statsWriterText, /\\"ammoCount\\"/);
   assert.match(statsWriterText, /\\"rightHandChargePct\\"/);
+});
+
+test('stats collector assigns each resource maximum by name after initializing player info', () => {
+  const playerInfoAssignments = statsCollectorText.match(
+    /snapshot\.playerInfo = PlayerInfoSnapshot\{[^}]*\};([^]*?)snapshot\.alertData =/,
+  )?.[1];
+  assert.ok(playerInfoAssignments);
+  for (const [field, engineMax] of [
+    ['healthMax', 'maxHP'],
+    ['magickaMax', 'maxMP'],
+    ['staminaMax', 'maxSP'],
+  ]) {
+    assert.match(playerInfoAssignments, new RegExp(`snapshot\\.playerInfo\\.${field} = [^;]*\\b${engineMax}\\b[^;]*;`));
+  }
 });
 
 test('health, magicka and stamina use the current value over the engine maximum', () => {

@@ -250,11 +250,12 @@ export function snapWidgetMove({
  * works on top edges, so the bottom edge becomes a top edge for it and back again afterwards.
  */
 export function snapWidgetMoveWithAnchor(
-  params: SnapWidgetMoveParams & { anchorBottom: boolean },
+  params: SnapWidgetMoveParams & { anchorBottom: boolean; anchorRight?: boolean },
 ): { position: { x: number; y: number }; guides: AlignmentGuide[] } {
-  const { anchorBottom, ...snapParams } = params;
+  const { anchorBottom, anchorRight, ...snapParams } = params;
   const height = anchorBottom ? params.boundsById[params.activeId]?.height ?? 0 : 0;
-  const snapped = snapWidgetMove({ ...snapParams, rawY: params.rawY - height });
-  if (height === 0) return snapped;
-  return { ...snapped, position: { x: snapped.position.x, y: Number((snapped.position.y + height).toFixed(3)) } };
+  const width = anchorRight ? params.boundsById[params.activeId]?.width ?? 0 : 0;
+  const snapped = snapWidgetMove({ ...snapParams, rawX: params.rawX - width, rawY: params.rawY - height });
+  if (height === 0 && width === 0) return snapped;
+  return { ...snapped, position: { x: Number((snapped.position.x + width).toFixed(3)), y: Number((snapped.position.y + height).toFixed(3)) } };
 }
