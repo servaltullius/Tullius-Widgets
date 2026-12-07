@@ -14,10 +14,13 @@ import {
 } from '../data/widgetItemRegistry';
 import type { RuntimeDiagnostics } from '../types/runtime';
 import type { SettingsFileNotice } from '../types/settingsFileNotice';
+import type { SettingsStateMessage } from '../types/settingsSync';
 import { isPlainObject, readNumber } from '../utils/normalize';
-import { SETTINGS_SCHEMA_VERSION, NO_LOADED_SETTINGS_FILE, readRevision, updateValueByPath, type LoadedSettingsFile } from './settingsShared';
 import {
-  acceptIncomingSettingsRevision,
+  SETTINGS_SCHEMA_VERSION, NO_LOADED_SETTINGS_FILE, isNewerSettingsRevision,
+  isSettingsRevision, readRevision, updateValueByPath, type LoadedSettingsFile,
+} from './settingsShared';
+import {
   mergeWithDefaults,
   warnFutureSettingsSchemaVersion,
 } from './settingsSchema';
@@ -114,109 +117,80 @@ export function useSettings() {
   );
   const settingsRevisionRef = useRef(0);
   const loadedSettingsFileRef = useRef<LoadedSettingsFile>(NO_LOADED_SETTINGS_FILE);
+  const retainedSettings = useRef(false);
+  const deferredOnboarding = useRef(false);
   const warnedFutureSettingsSchemaRef = useRef(false);
   const settingsRef = useRef(settings);
-  const [allowAutomaticSave, automaticSaveRef, setAllowAutomaticSave] = useCurrentFlag(true);
+  const [allowNoticeActions, noticeActionsRef, setAllowNoticeActions] = useCurrentFlag(true);
   const [onboardingBlocked, onboardingBlockedRef, setOnboardingBlocked] = useCurrentFlag(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [noticeUndo, noticeUndoRef, setNoticeUndo] = useCurrentFlag(false);
   const [layoutSession, resetLayoutSession] = useReducer((version: number) => version + 1, 0);
   const unsavedChangeRef = useRef(false);
+  const baseGen = useRef<number | null>(null);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [settingsReadRetrying, setSettingsReadRetrying] = useState(false);
+  const automaticSaveAllowed = useCallback(() => (
+    noticeActionsRef.current && !onboardingBlockedRef.current
+  ), [noticeActionsRef, onboardingBlockedRef]);
+  const noteSavedSettings = useCallback((saved: WidgetSettings, automatic: boolean) => {
+    retainedSettings.current = true;
+    if (saved.general.onboardingSeen) deferredOnboarding.current = false;
+    if (!automatic) {
+      setAllowNoticeActions(true);
+      setOnboardingBlocked(false);
+    }
+  }, [setAllowNoticeActions, setOnboardingBlocked]);
+
   const {
-    lastAppliedSettingsRevisionRef,
-    hadSuccessfulSave,
-    isOwnWrite,
-    noteRejectedFile,
-    lastSettingsSyncOk,
     settingsSyncState,
-    hasPendingLocalSave,
-    cancelAutomaticSave,
     notifySettingsChanged,
-    rememberQueuedSettings,
     handleSettingsSyncResult,
-    retryPersistedSettings,
-  } = useSettingsSync({ settingsRef, settingsRevisionRef, loadedSettingsFileRef });
+    discardPendingSave,
+    cancelQueuedAutomaticSave,
+    hasLocalSave,
+    resumeAutomaticSave,
+    retryFailedSave,
+    recoverSave,
+    recoverFailedSave,
+    noteAdoption,
+    requestSettings,
+  } = useSettingsSync({
+    baseGen, settingsRevisionRef, loadedSettingsFileRef, automaticSaveAllowed, onSave: noteSavedSettings,
+  });
 
   const showSettingsLoadFailure = useCallback(() => {
-    if (loadedSettingsFileRef.current.taken) {
-      cancelAutomaticSave(true);
-      setOnboardingBlocked(true);
-      return;
-    }
-    cancelAutomaticSave();
-    setAllowAutomaticSave(false);
-    setSettingsFileNotice(current => current ?? { kind: 'loadFailed' });
-  }, [cancelAutomaticSave, setAllowAutomaticSave, setOnboardingBlocked]);
+    const retained = retainedSettings.current;
+    setOnboardingBlocked(true);
+    if (!retained) setAllowNoticeActions(false);
+    setSettingsFileNotice(retained ? { kind: 'loadFailed', retained } : { kind: 'loadFailed' });
+  }, [setAllowNoticeActions, setOnboardingBlocked]);
 
   const applyIncomingSettings = useCallback((jsonString: string, persist: boolean): boolean => {
-    // The saved file (not an imported preset, which reports its own result) could not be taken
-    // in: the plugin logs why, so the next occurrence can be traced.
-    const reportLoadFailure = (reason: string) => {
-      if (persist) return;
-      // Only news while nothing was read yet: a copy that fails later leaves the settings in use.
-      showSettingsLoadFailure();
-      try {
-        callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, `${reason} (${jsonString.length} chars)`);
-      } catch (error) {
-        console.error('[TulliusWidgets] Failed to report a settings load failure:', error);
-      }
-    };
-    // Restored when the settings are not applied after all, so a file that failed is not counted
-    // as taken in (and a good copy of it that follows is not turned away as stale).
-    let revisionsBeforeAccept: { lastApplied: number | null; settings: number } | null = null;
+    if (baseGen.current === null) return false;
     try {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(jsonString);
-      } catch (e) {
-        console.error('Failed to parse settings JSON:', e);
-        reportLoadFailure(`JSON parse error: ${e instanceof Error ? e.message : String(e)}`);
-        return false;
-      }
-      if (!isPlainObject(parsed)) {
-        console.error('Failed to apply settings: payload is not an object');
-        reportLoadFailure('payload is not an object');
-        return false;
-      }
-
-      const incomingRev = readRevision(parsed.rev);
-      if (!persist) {
-        const loaded = loadedSettingsFileRef.current;
-        const repeatsFile = incomingRev === loaded.rev || incomingRev === lastAppliedSettingsRevisionRef.current;
-        const protectsEdit = repeatsFile && (hasPendingLocalSave() || unsavedChangeRef.current);
-        const olderUnversionedFile = incomingRev === null && hadSuccessfulSave.current;
-        if (isOwnWrite(incomingRev, jsonString) || (loaded.taken && (protectsEdit || olderUnversionedFile))) {
-          noteRejectedFile(jsonString);
-          return true;
-        }
-      }
+      const parsed: unknown = JSON.parse(jsonString);
+      if (!isPlainObject(parsed)) throw new Error('payload is not an object');
+      const incomingRev = isSettingsRevision(parsed.rev) ? parsed.rev : null;
       const future = (readRevision(parsed.schemaVersion) ?? 0) > SETTINGS_SCHEMA_VERSION;
       warnFutureSettingsSchemaVersion(parsed, warnedFutureSettingsSchemaRef);
-      revisionsBeforeAccept = {
-        lastApplied: lastAppliedSettingsRevisionRef.current,
-        settings: settingsRevisionRef.current,
-      };
-      if (!acceptIncomingSettingsRevision(parsed, lastAppliedSettingsRevisionRef, settingsRevisionRef)) {
-        if (!persist) noteRejectedFile(jsonString);
-        return true;
-      }
-
       const mergedWithDefaults = mergeWithDefaults(parsed, {
         allowLegacyStandaloneLevelFallback: persist,
         preset: persist,
       });
       if (persist) {
-        // Imported presets never rebind the player's keys or replace their saved layout slots.
         mergedWithDefaults.general.settingsHotkey = settingsRef.current.general.settingsHotkey;
         mergedWithDefaults.general.visibilityHotkey = settingsRef.current.general.visibilityHotkey;
         mergedWithDefaults.layoutSlots = settingsRef.current.layoutSlots;
         const history = settingsRef.current.cluster.noticeState;
         mergedWithDefaults.cluster.noticeState = history === 'pending' && usesCluster(mergedWithDefaults) ? 'switched' : history;
       }
-      const merged = usesCluster(mergedWithDefaults)
+      const prepared = usesCluster(mergedWithDefaults)
         ? mergedWithDefaults
         : prepareFreeLayout(mergedWithDefaults);
-      const shouldPersistStampedLayouts = !persist && !future && merged !== mergedWithDefaults;
+      const resumeOnboarding = !persist && !future && deferredOnboarding.current && !prepared.general.onboardingSeen;
+      const merged = resumeOnboarding ? updateValueByPath(prepared, 'general.onboardingSeen', true) : prepared;
+      const shouldPersistStampedLayouts = !persist && !future && prepared !== mergedWithDefaults;
       if (persist || merged.general.compactLayout !== settingsRef.current.general.compactLayout
         || merged.general.hudStyle !== settingsRef.current.general.hudStyle || future) {
         setNoticeUndo(false);
@@ -227,26 +201,98 @@ export function useSettings() {
       setSettings(merged);
       dispatchVisibleOverride({ type: 'reset' });
       if (!persist) {
-        setAllowAutomaticSave(!future);
+        settingsRevisionRef.current = incomingRev ?? 0;
+        setAllowNoticeActions(!future);
         setOnboardingBlocked(false);
         loadedSettingsFileRef.current = { taken: true, rev: incomingRev };
-        // A later copy of the saved file was read after all; only a kept backup is still news.
-        setSettingsFileNotice(current => (current?.kind === 'loadFailed' ? null : current));
+        retainedSettings.current = !future;
+        if (prepared.general.onboardingSeen) deferredOnboarding.current = false;
+        setSettingsFileNotice(current => current?.kind === 'backup' ? current : null);
       }
-
-      rememberQueuedSettings(merged, settingsRevisionRef.current);
-      if (persist || shouldPersistStampedLayouts) notifySettingsChanged(merged, undefined, !persist);
+      if (persist || shouldPersistStampedLayouts || resumeOnboarding) notifySettingsChanged(merged, !persist);
       return true;
-    } catch (e) {
-      console.error('Failed to apply settings:', e);
-      if (revisionsBeforeAccept) {
-        lastAppliedSettingsRevisionRef.current = revisionsBeforeAccept.lastApplied;
-        settingsRevisionRef.current = revisionsBeforeAccept.settings;
+    } catch (error) {
+      console.error('Failed to apply settings:', error);
+      if (!persist) {
+        showSettingsLoadFailure();
+        callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({
+          gen: baseGen.current, reason: `${error instanceof SyntaxError ? 'JSON parse error: ' : ''}${error instanceof Error ? error.message : String(error)} (${jsonString.length} chars)`,
+        }));
       }
-      reportLoadFailure(`apply error: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
-  }, [hadSuccessfulSave, isOwnWrite, noteRejectedFile, setOnboardingBlocked, hasPendingLocalSave, lastAppliedSettingsRevisionRef, notifySettingsChanged, rememberQueuedSettings, showSettingsLoadFailure, setAllowAutomaticSave, setNoticeUndo]);
+  }, [notifySettingsChanged, showSettingsLoadFailure, setAllowNoticeActions, setOnboardingBlocked, setNoticeUndo]);
+
+  const receiveSettingsState = useCallback((message: SettingsStateMessage) => {
+    const first = baseGen.current === null;
+    if (message.kind === 'unreadable') {
+      if (first && message.gen === 0) setSettingsReadRetrying(true);
+      return;
+    }
+    if (baseGen.current !== null && message.gen < baseGen.current) return;
+    if (message.gen === baseGen.current) {
+      const recoveredFailure = recoverFailedSave(message.lastCommit);
+      const loaded = loadedSettingsFileRef.current;
+      if (message.kind === 'file' && loaded.taken && noticeActionsRef.current) {
+        setOnboardingBlocked(false);
+      }
+      const unseenCommit = message.lastCommit !== undefined
+        && (loaded.rev === null || isNewerSettingsRevision(message.lastCommit, loaded.rev));
+      if (message.kind === 'file' && message.body !== undefined && unseenCommit
+        && !hasLocalSave() && !unsavedChangeRef.current && applyIncomingSettings(message.body, false)) {
+        if (!recoveredFailure) noteAdoption();
+      }
+      recoverSave(message.lastWrite);
+      resumeAutomaticSave(settingsRef.current);
+      return;
+    }
+    discardPendingSave(message.lastWrite);
+    loadedSettingsFileRef.current = NO_LOADED_SETTINGS_FILE;
+    baseGen.current = message.gen;
+    setSettingsReadRetrying(false);
+    setSettingsReady(true);
+    callNative(BRIDGE_CALLBACKS.onSettingsReceived, String(message.gen));
+    const failedRevision = first && message.lastWrite?.result === 'failed' ? message.lastWrite.rev : undefined;
+    if (message.kind === 'file') {
+      if (message.body !== undefined && applyIncomingSettings(message.body, false)) {
+        if (failedRevision === undefined) noteAdoption();
+        if (message.external && message.lastCommit === undefined) setSettingsFileNotice({ kind: 'external' });
+      }
+    } else if (message.kind === 'missing') {
+      if (failedRevision === undefined) noteAdoption();
+      settingsRef.current = defaultSettings;
+      setSettings(defaultSettings);
+      setAllowNoticeActions(true);
+      setOnboardingBlocked(false);
+      setOnboardingDismissed(false);
+      retainedSettings.current = false;
+      deferredOnboarding.current = false;
+      unsavedChangeRef.current = false;
+      setNoticeUndo(false);
+      resetLayoutSession();
+      dispatchVisibleOverride({ type: 'reset' });
+      setSettingsFileNotice(message.external ? { kind: 'external' } : null);
+    } else {
+      showSettingsLoadFailure();
+      callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({ gen: message.gen, reason: message.kind }));
+    }
+    if (failedRevision !== undefined) noteAdoption(failedRevision);
+  }, [applyIncomingSettings, noticeActionsRef, discardPendingSave, hasLocalSave, noteAdoption, recoverFailedSave, recoverSave, resumeAutomaticSave, setAllowNoticeActions, setNoticeUndo, setOnboardingBlocked, showSettingsLoadFailure]);
+
+  const updateSettings = useCallback((body: string) => {
+    receiveSettingsState({ gen: 0, kind: 'file', body, external: false });
+  }, [receiveSettingsState]);
+
+  const legacyLoadFailure = useCallback(() => {
+    cancelQueuedAutomaticSave();
+    if (baseGen.current === null) {
+      receiveSettingsState({ gen: 0, kind: 'unreadable', external: false });
+    } else if (retainedSettings.current) {
+      setOnboardingBlocked(true);
+    } else {
+      showSettingsLoadFailure();
+    }
+  }, [cancelQueuedAutomaticSave, receiveSettingsState, setOnboardingBlocked, showSettingsLoadFailure]);
 
   const showSettingsBackupNotice = useCallback((fileName: string) => {
     if (typeof fileName !== 'string' || fileName.trim() === '') return;
@@ -281,6 +327,8 @@ export function useSettings() {
 
   useSettingsBridge({
     applyIncomingSettings,
+    receiveSettingsState,
+    updateSettings,
     setRuntimeDiagnostics,
     toggleSettings,
     toggleWidgetsVisibility,
@@ -288,8 +336,25 @@ export function useSettings() {
     setHUDColor,
     handleSettingsSyncResult,
     showSettingsBackupNotice,
-    showSettingsLoadFailure,
+    showSettingsLoadFailure: legacyLoadFailure,
   });
+
+  useEffect(() => {
+    if (settingsReady) return;
+    const tryRequest = () => {
+      if (baseGen.current !== null) return;
+      const sent = requestSettings();
+      if (!sent && import.meta.env.DEV && import.meta.env.MODE === 'development') {
+        receiveSettingsState({ gen: 1, kind: 'missing', external: false });
+      }
+    };
+    const first = window.setTimeout(tryRequest, 0);
+    const retry = window.setInterval(tryRequest, 1_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(retry);
+    };
+  }, [receiveSettingsState, requestSettings, settingsReady]);
 
   // ESC key closes settings and requests unfocus.
   useEffect(() => {
@@ -311,16 +376,17 @@ export function useSettings() {
   // update turns out to change nothing (a drag that kept its Y, the same option picked again),
   // the waiting change is saved anyway instead of being lost on restart.
   const applyLocalChange = useCallback((next: WidgetSettings, persist = true, automatic = false) => {
+    if (baseGen.current === null) return;
     const current = settingsRef.current;
     if (next === current && !unsavedChangeRef.current) {
-      if (persist) retryPersistedSettings(current);
+      if (persist) retryFailedSave(current);
       return;
     }
     settingsRef.current = next;
     setSettings(next);
-    if (persist) notifySettingsChanged(next, undefined, automatic && !unsavedChangeRef.current ? 'onboarding' : false);
+    if (persist) notifySettingsChanged(next, automatic && !unsavedChangeRef.current);
     unsavedChangeRef.current = !persist;
-  }, [notifySettingsChanged, retryPersistedSettings]);
+  }, [notifySettingsChanged, retryFailedSave]);
 
   const switchCompactLayout = useCallback((mode: CompactLayout) => {
     setNoticeUndo(false);
@@ -329,7 +395,7 @@ export function useSettings() {
   }, [applyLocalChange, setNoticeUndo]);
 
   const handleClusterNotice = (action: 'switch' | 'dismiss' | 'undo') => {
-    if (!automaticSaveRef.current || !openRef.current) return;
+    if (baseGen.current === null || !noticeActionsRef.current || !openRef.current) return;
     const next = clusterNoticeAction(settingsRef.current, action, noticeUndoRef.current);
     if (next === settingsRef.current) return;
     setNoticeUndo(action === 'switch');
@@ -338,9 +404,13 @@ export function useSettings() {
   };
 
   const updateSetting = useCallback<UpdateSettingFn>((path, value, options) => {
+    if (baseGen.current === null) return;
     const current = settingsRef.current;
     const persist = options?.persist !== false;
-    if (path === 'general.onboardingSeen' && (!automaticSaveRef.current || onboardingBlockedRef.current)) return;
+    if (path === 'general.onboardingSeen') {
+      if (!automaticSaveAllowed()) return;
+      if (value === true && !current.general.onboardingSeen && persist) deferredOnboarding.current = true;
+    }
     if (path === 'general.compactLayout') {
       if (value !== 'free' && value !== 'cluster') return;
       if (options?.fromLayoutSlot) {
@@ -386,7 +456,7 @@ export function useSettings() {
     }
     if (path === 'general.visible' && next !== current) dispatchVisibleOverride({ type: 'reset' });
     applyLocalChange(next, persist, path === 'general.onboardingSeen');
-  }, [applyLocalChange, automaticSaveRef, onboardingBlockedRef, setNoticeUndo, switchCompactLayout]);
+  }, [applyLocalChange, automaticSaveAllowed, setNoticeUndo, switchCompactLayout]);
 
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
@@ -401,17 +471,20 @@ export function useSettings() {
 
   return {
     settings,
-    allowAutomaticSave,
-    allowOnboardingSave: allowAutomaticSave && !onboardingBlocked,
-    onboardingVisible: !settings.general.onboardingSeen && !onboardingDismissed,
+    settingsReady,
+    settingsReadRetrying,
+    allowAutomaticSave: settingsReady && allowNoticeActions && !onboardingBlocked,
+    allowOnboardingSave: settingsReady && allowNoticeActions && !onboardingBlocked,
+    onboardingVisible: settingsReady && !settings.general.onboardingSeen && !onboardingDismissed,
     dismissOnboarding: () => {
-      if (automaticSaveRef.current && !onboardingBlockedRef.current) updateSetting('general.onboardingSeen', true);
+      if (baseGen.current === null) return;
+      if (noticeActionsRef.current && !onboardingBlockedRef.current) updateSetting('general.onboardingSeen', true);
       else setOnboardingDismissed(true);
     },
     layoutSession,
     switchCompactLayout,
     handleClusterNotice,
-    clusterNoticeVisible: settingsOpen && allowAutomaticSave && (noticeUndo || (
+    clusterNoticeVisible: settingsOpen && allowNoticeActions && (noticeUndo || (
       settings.general.hudStyle === 'compact' && !usesCluster(settings) && settings.cluster.noticeState === 'pending'
     )),
     canUndoClusterSwitch: settingsOpen && noticeUndo,
@@ -429,7 +502,6 @@ export function useSettings() {
     accentColor,
     hudColor,
     runtimeDiagnostics,
-    lastSettingsSyncOk,
     settingsSyncState,
     settingsFileNotice,
     dismissSettingsFileNotice,

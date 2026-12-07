@@ -329,18 +329,18 @@ void ApplyHotkeysFromSettingsJson(std::string_view settingsJson)
         WidgetRuntime::RequestVisibilityCheck();
     }
 
-    auto settingsKey = TulliusWidgets::JsonUtils::TryReadUIntMember(settingsJson, { "general", "settingsHotkey" }).value_or(kInsertScanCode);
-    auto visibilityKey = TulliusWidgets::JsonUtils::TryReadUIntMember(settingsJson, { "general", "visibilityHotkey" }).value_or(kF11ScanCode);
-    if (!IsBindableScanCode(settingsKey)) {
+    auto settingsKey = TulliusWidgets::JsonUtils::TryReadIntegerMember(settingsJson, { "general", "settingsHotkey" }).value_or(kInsertScanCode);
+    auto visibilityKey = TulliusWidgets::JsonUtils::TryReadIntegerMember(settingsJson, { "general", "visibilityHotkey" }).value_or(kF11ScanCode);
+    if (settingsKey > 0xFF || !IsBindableScanCode(static_cast<std::uint32_t>(settingsKey))) {
         settingsKey = kInsertScanCode;
     }
-    if (!IsBindableScanCode(visibilityKey)) {
+    if (visibilityKey > 0xFF || !IsBindableScanCode(static_cast<std::uint32_t>(visibilityKey))) {
         visibilityKey = kF11ScanCode;
     }
     if (visibilityKey == settingsKey) {
         visibilityKey = settingsKey == kF11ScanCode ? kInsertScanCode : kF11ScanCode;
     }
-    BindKeys(settingsKey, visibilityKey);
+    BindKeys(static_cast<std::uint32_t>(settingsKey), static_cast<std::uint32_t>(visibilityKey));
 }
 
 void SetCaptureActive(bool active)

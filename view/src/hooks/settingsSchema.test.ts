@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { defaultSettings } from '../data/defaultSettings';
 import {
-  acceptIncomingSettingsRevision,
   mergeWithDefaults,
   warnFutureSettingsSchemaVersion,
 } from './settingsSchema';
@@ -562,19 +561,5 @@ describe('settingsSchema', () => {
     warnFutureSettingsSchemaVersion({ schemaVersion: 100 }, warnedFutureSettingsSchemaRef);
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects stale incoming revisions', () => {
-    const lastAppliedSettingsRevisionRef = { current: 5 };
-    const settingsRevisionRef = { current: 5 };
-
-    const accepted = acceptIncomingSettingsRevision(
-      { ...defaultSettings, rev: 4 },
-      lastAppliedSettingsRevisionRef,
-      settingsRevisionRef,
-    );
-
-    expect(accepted).toBe(false);
-    expect(settingsRevisionRef.current).toBe(5);
   });
 });

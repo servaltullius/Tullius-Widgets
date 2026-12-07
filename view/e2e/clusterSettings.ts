@@ -20,7 +20,7 @@ export async function waitForSave(page: Page, previousCount: number, expected: R
   const latest = async () => (await savedSettings(page)).slice(previousCount).at(-1);
   await expect.poll(latest).toMatchObject(expected);
   const save = (await latest())!;
-  if (ack) await page.evaluate(rev => window.onSettingsSyncResult?.(true, rev), save.rev as number);
+  if (ack) await page.evaluate(rev => window.onSettingsSyncResult?.(rev, 'ok'), save.rev as number);
   return save;
 }
 export async function reloadHud(page: Page, saved: object) {

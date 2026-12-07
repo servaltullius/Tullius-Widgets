@@ -68,6 +68,8 @@ interface SettingsPanelProps {
   onLayoutCheckpoint?: () => void;
   /** The saved settings could not be read; see SettingsFileNotice. */
   settingsFileNotice?: SettingsFileNotice | null;
+  loading?: boolean;
+  retryingSettingsRead?: boolean;
   onDismissSettingsFileNotice?: () => void;
   onCompactLayoutChange?: (layout: CompactLayout) => void;
   clusterNoticeVisible?: boolean;
@@ -136,6 +138,8 @@ export function SettingsPanel({
   onDeselectItem,
   onLayoutCheckpoint,
   settingsFileNotice = null,
+  loading = false,
+  retryingSettingsRead = false,
   onDismissSettingsFileNotice,
   onCompactLayoutChange,
   clusterNoticeVisible,
@@ -386,7 +390,19 @@ export function SettingsPanel({
       style={layerStyle}
     >
       <PanelPortalContext.Provider value={portalTarget}>
-        {mode === 'settings' ? (
+        {loading ? (
+          <aside className="tw-panel tw-window" data-settings-panel-shell="true" aria-busy="true"
+            aria-label={t(lang, 'title')}
+            style={{ left: windowRect.left, top: windowRect.top, width: windowRect.width, height: windowRect.height }}
+          >
+            <div className="tw-w-main">
+              <header className="tw-w-head">
+                <p role="status">{t(lang, retryingSettingsRead ? 'settingsReadRetrying' : 'settingsLoading')}</p>
+                <button type="button" className="tw-p-btn" onClick={onClose}>{t(lang, 'close')}</button>
+              </header>
+            </div>
+          </aside>
+        ) : mode === 'settings' ? (
           <aside
             className="tw-panel tw-window"
             data-settings-panel-shell="true"
@@ -481,11 +497,13 @@ export function SettingsPanel({
                   data-settings-file-notice={settingsFileNotice.kind}
                 >
                   <div className="tw-w-notice-body">
-                    <div className="tw-w-notice-title">{t(lang, 'settingsBackupNoticeTitle')}</div>
+                    <div className="tw-w-notice-title">{t(lang, settingsFileNotice.kind === 'external' ? 'settingsExternalTitle' : 'settingsBackupNoticeTitle')}</div>
                     <p className="tw-w-notice-text">
                       {settingsFileNotice.kind === 'backup'
                         ? t(lang, 'settingsBackupNoticeText').split('{file}').join(settingsFileNotice.fileName)
-                        : t(lang, 'settingsLoadFailedText')}
+                        : settingsFileNotice.kind === 'external'
+                          ? t(lang, 'settingsExternalText')
+                          : t(lang, settingsFileNotice.retained ? 'settingsLoadRetainedText' : 'settingsLoadFailedText')}
                     </p>
                   </div>
                   {onDismissSettingsFileNotice && (
@@ -581,7 +599,7 @@ export function SettingsPanel({
           </div>
         )}
 
-        {showCard && selectedItemId && selectedRegistryEntry && resolvedSelectedItemLayout && (
+        {!loading && showCard && selectedItemId && selectedRegistryEntry && resolvedSelectedItemLayout && (
           <div
             ref={cardRef}
             className="tw-panel tw-quick-pop"

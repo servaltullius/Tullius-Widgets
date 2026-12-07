@@ -47,14 +47,16 @@ test('default hotkeys include F11 widget visibility toggle', () => {
   assert.match(hotkeysText, /BindKeys\(kInsertScanCode, kF11ScanCode\);/);
 });
 
-test('saved hotkey bindings apply at startup and on every settings save', () => {
-  assert.match(hotkeysText, /TryReadUIntMember\(settingsJson, \{ "general", "settingsHotkey" \}\)/);
-  assert.match(hotkeysText, /TryReadUIntMember\(settingsJson, \{ "general", "visibilityHotkey" \}\)/);
+test('saved hotkey bindings apply at startup and after a successful write', () => {
+  assert.match(hotkeysText, /TryReadIntegerMember\(settingsJson, \{ "general", "settingsHotkey" \}\)/);
+  assert.match(hotkeysText, /TryReadIntegerMember\(settingsJson, \{ "general", "visibilityHotkey" \}\)/);
   assert.match(hotkeysText, /case 0xD2:  \/\/ Insert/);
   assert.match(hotkeysText, /IsMenuOpen\(RE::Console::MENU_NAME\)/);
   assert.match(hotkeysText, /GetRuntimeData\(\).textEntryCount <= 0/);
   assert.match(hotkeysText, /bool CanTypeText\(std::uint32_t code\)/);
-  assert.match(jsListenersText, /WidgetHotkeys::ApplyHotkeysFromSettingsJson\(payload\)/);
+  assert.doesNotMatch(jsListenersText, /WidgetHotkeys::ApplyHotkeysFromSettingsJson/);
+  const store = readFileSync(new URL('../src/SettingsStore.h', import.meta.url), 'utf8');
+  assert.match(store, /if \(replace\(canReplace\)\) \{[\s\S]*?apply\(payload\)/);
   assert.match(mainText, /WidgetHotkeys::ApplyHotkeysFromSettingsJson\(savedSettings\)/);
   assert.match(interopContractsText, /kOnHotkeyCapture\[] = "onHotkeyCapture"/);
   assert.match(jsListenersText, /WidgetHotkeys::SetCaptureActive\(active\)/);
@@ -96,7 +98,7 @@ test('settings hotkey uses tracked settings-panel state and closes explicitly', 
 
 test('settings bridge listener uses async native settings save path', () => {
   assert.match(interopContractsText, /kOnSettingsChanged\[] = "onSettingsChanged"/);
-  assert.match(jsListenersText, /RegisterJSListener\(view, TulliusWidgets::WidgetInteropContracts::kOnSettingsChanged/);
+  assert.match(jsListenersText, /RegisterJSListener\(view, WidgetInteropContracts::kOnSettingsChanged/);
   assert.match(jsListenersText, /NativeStorage::SaveSettingsAsync\(/);
   assert.doesNotMatch(jsListenersText, /NativeStorage::SaveSettings\(ResolveStorageBasePath\(\), payload\)/);
 });
@@ -107,47 +109,27 @@ test('settings bridge listener tracks settings panel visibility for native hotke
   assert.match(jsListenersText, /SetSettingsOpen\(open\)/);
 });
 
-test('settings saves keep the old file first and the view can report a failed load', () => {
-  const storageText = readFileSync(new URL('../src/NativeStorage.cpp', import.meta.url), 'utf8');
-  // Copies come first; a save they refuse is not written, and a failed write is retried alone.
-  assert.match(storageText, /auto prepared = KeepCopiesBeforeSave\(gameRootPath, jsonData\);\s*if \(prepared\.mustNotReplace\) \{[\s\S]*?prepared = KeepCopiesBeforeSave\(gameRootPath, jsonData\);\s*if \(prepared\.mustNotReplace\) return false;/);
-  assert.match(storageText, /attempt < 2;[\s\S]*?CompareSaveRevision\([\s\S]*?RevisionDecision::Conflict[\s\S]*?return false;[\s\S]*?if \(WriteSettingsFile\(gameRootPath, jsonData\)\) \{\s*RecordWrittenSave\(prepared\);/);
-  assert.match(storageText, /SettingsBackups::PrepareForSave\([\s\S]*?lastWrittenRevision\)/);
-  // The notice is queued only once the file was really replaced.
-  assert.match(storageText, /void RecordWrittenSave\([^)]*\)\s*\{[\s\S]*?g_lastWrittenRevision = prepared\.incomingRevision;[\s\S]*?g_pendingBackupNotice = prepared\.unloadedBackup->filename\(\)\.string\(\);/);
-  // State the writer thread touches is declared before (destroyed after) the writer itself.
-  assert.ok(storageText.indexOf('std::optional<std::string> g_pendingBackupNotice;') < storageText.indexOf('std::jthread g_asyncSettingsWriter;'));
-  // A byte order mark is removed before the file reaches the view.
-  assert.match(storageText, /SettingsBackups::StripUtf8Bom\(out\)/);
-  // A file that is there but cannot be read is reported to the view instead of being skipped silently.
-  assert.match(mainText, /if \(json\.empty\(\)\) \{[\s\S]*?SettingsFileExists\([\s\S]*?TryInvoke\(TulliusWidgets::WidgetInteropContracts::kShowSettingsLoadFailureScript\)/);
-  assert.match(interopContractsText, /kShowSettingsLoadFailureScript\[] = "showSettingsLoadFailure\(\)"/);
-  // The view hears about a kept file after the save it belongs to.
-  assert.match(interopContractsText, /kShowSettingsBackupNotice\[] = "showSettingsBackupNotice"/);
-  assert.match(jsListenersText, /NotifySettingsSyncResult\(saved, revision\);\s*NotifyUnloadedBackup\(\);/);
-  assert.match(jsListenersText, /SettingsBackups::BuildBackupNoticeScript\(\s*TulliusWidgets::WidgetInteropContracts::kShowSettingsBackupNotice, \*fileName\)/);
-  assert.match(jsListenersText, /SettingsBackups::ClampUtf8\(reason, kMaxReasonLength\)/);
-  // A view that could not read the saved settings says why, and the plugin logs it.
-  assert.match(interopContractsText, /kOnSettingsLoadFailed\[] = "onSettingsLoadFailed"/);
-  assert.match(jsListenersText, /RegisterJSListener\(view, TulliusWidgets::WidgetInteropContracts::kOnSettingsLoadFailed,[\s\S]*?logger::warn\(\s*"The view could not apply the saved settings: \{\}"/);
-});
-
-test('settings recovery uses load failures known at request receipt and keeps the backup guard', () => {
+test('the native store decides before backup and reports load failures without affecting authorization', () => {
+  const store = readFileSync(new URL('../src/SettingsStore.h', import.meta.url), 'utf8');
   const storage = readFileSync(new URL('../src/NativeStorage.cpp', import.meta.url), 'utf8');
-  assert.match(mainText, /if \(TulliusWidgets::NativeStorage::SettingsFileExists\([^\n]+\) \{\s*TulliusWidgets::NativeStorage::NoteViewLoadFailed\(\);[\s\S]*?kShowSettingsLoadFailureScript/);
-  assert.match(jsListenersText, /kOnSettingsLoadFailed,[^{]+\{\s*TulliusWidgets::NativeStorage::NoteViewLoadFailed\(\);/);
-  assert.match(jsListenersText, /viewLoadFailed = TulliusWidgets::NativeStorage::CaptureViewLoadFailureForSave\(payloadView\);[\s\S]*?DispatchToGameThread\(\[[^\]]*viewLoadFailed\][\s\S]*?SaveSettingsAsync\(\s*ResolveStorageBasePath\(\),\s*payload,\s*viewLoadFailed,/);
-  assert.match(storage, /if \(SettingsBackups::ReadLoadedFile\(jsonData\)\.taken\) \{\s*g_viewLoadFailed\.store\(false\)/);
-  assert.match(storage, /g_pendingSettingsWrite = PendingSettingsWrite\{\s*gameRootPath, std::string\(jsonData\), viewLoadFailed,/);
-  assert.match(storage, /SaveSettingsSync\(write\.gameRootPath, write\.jsonData, write\.viewLoadFailed\)/);
-  assert.match(storage, /if \(prepared\.mustNotReplace\) return false;[\s\S]*?CompareSaveRevision\(\s*prepared\.incomingRevision, diskRevision, jsonData, existing, viewLoadFailed\);/);
+  assert.match(store, /DecideWrite\([\s\S]*?SettingsBackups::PrepareForSave\([\s\S]*?&observed\)/);
+  assert.match(store, /if \(prepared\.sourceChanged\) continue/);
+  assert.match(store, /SettingsBackups::StripUtf8Bom\(bytes->raw\)/);
+  assert.ok(storage.indexOf('SettingsSync::Store g_settings') < storage.indexOf('std::jthread g_asyncSettingsWriter;'));
+  assert.match(jsListenersText, /NotifySettingsSyncResult\(revision, result, baseGen\);\s*NotifyUnloadedBackup\(backup\);/);
+  assert.match(jsListenersText, /SettingsBackups::BuildBackupNoticeScript\(\s*WidgetInteropContracts::kShowSettingsBackupNotice, \*fileName\)/);
+  assert.match(jsListenersText, /kOnSettingsLoadFailed,[\s\S]*?logger::warn\([\s\S]*?SettingsBackups::ClampUtf8\(reason, 500\)/);
+  assert.doesNotMatch(storage, /g_viewLoadFailed|CompareSaveRevision/);
 });
 
-test('settings sync bridge result includes optional revision-aware ack support', () => {
-  assert.match(interopContractsText, /kOnSettingsSyncResult\[] = "onSettingsSyncResult"/);
-  assert.match(jsListenersText, /TryReadUIntMember\(payloadView, \{ "rev" \}\)/);
-  assert.match(jsListenersText, /if \(!IsPayloadWithinLimit\(payloadView, "Settings update"\)\) \{\s*NotifySettingsSyncResult\(false, revision\)/);
-  assert.match(jsListenersText, /NotifySettingsSyncResult\(saved, revision\)/);
+test('settings status and revision-aware results use the new bridge names', () => {
+  assert.match(interopContractsText, /kOnSettingsSyncResult\[\] = "onSettingsSyncResult"/);
+  assert.match(interopContractsText, /kSettingsState\[\] = "settingsState"/);
+  assert.match(jsListenersText, /SettingsSync::ReadRevision\(payload\)/);
+  assert.match(jsListenersText, /TryReadIntegerMember\(payload, \{"baseGen"\}\)/);
+  assert.match(jsListenersText, /kRequestSettings,[\s\S]*?ReadSettingsAsync/);
+  assert.match(jsListenersText, /if \(!revision \|\| !baseGen\) \{[\s\S]*?NotifySettingsSyncResult\(revision, SettingsSync::Result::Failed, baseGen\)/);
+  assert.match(jsListenersText, /revision \? std::to_string\(\*revision\) : "undefined"/);
 });
 
 test('menu visibility heuristics cover transient photo or capture menus', () => {
@@ -209,7 +191,7 @@ test('settings change only the free-camera blocker and request a visibility chec
   assert.match(hotkeysText, /if \(WidgetVisibilityState::SetFreeCameraDisplay\(display\)\)\s*\{\s*WidgetRuntime::RequestVisibilityCheck\(\)/);
   assert.match(widgetRuntimeText, /visibilityCheckDue = visibilityCheckRequested \|\| now >= nextVisibilityCheck/);
   // A save load re-reads the file for the view; the plugin applies the same file.
-  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?ApplyHotkeysFromSettingsJson\(json\);\s*if \(!TryInteropCall\([^)]*kUpdateSettings/);
+  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?ReadSettingsAsync\([\s\S]*?TryInteropCall\([^)]*kSettingsState/);
 });
 
 test('the heartbeat recovers any native hide and keeps stats paused while the view is hidden', () => {
@@ -241,14 +223,14 @@ test('icon packs reach the view under the bridge name it listens for, before the
   const bridgeConstantsText = readFileSync(new URL('../view/src/constants/bridge.ts', import.meta.url), 'utf8');
   assert.match(interopContractsText, /kUpdateIconPacks\[\] = "updateIconPacks";/);
   assert.match(bridgeConstantsText, /updateIconPacks: 'updateIconPacks'/);
-  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?SendIconPacksToView\(\);[\s\S]*?LoadSettings/);
+  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?SendIconPacksToView\(\);[\s\S]*?ReadSettingsAsync/);
 });
 
 test('user fonts reach the view after icon packs and before the saved settings', () => {
   const bridgeConstantsText = readFileSync(new URL('../view/src/constants/bridge.ts', import.meta.url), 'utf8');
   assert.match(interopContractsText, /kUpdateUserFonts\[\] = "updateUserFonts";/);
   assert.match(bridgeConstantsText, /updateUserFonts: 'updateUserFonts'/);
-  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?SendIconPacksToView\(\);\s*SendUserFontsToView\(\);[\s\S]*?kUpdateSettings/);
+  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?SendIconPacksToView\(\);\s*SendUserFontsToView\(\);[\s\S]*?kSettingsState/);
   const sendBody = mainText.match(/static void SendUserFontsToView\(\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.match(sendBody, /BuildUserFontsJson[\s\S]*?kUpdateUserFonts, json\.c_str\(\)/);
   assert.doesNotMatch(sendBody, /if\s*\([^\n]*(?:fontCount|json\.empty\(\))/);

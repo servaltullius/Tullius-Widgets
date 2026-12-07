@@ -1,0 +1,71 @@
+{
+  "notice": [
+    {"label": "first unavailable", "known": null, "observed": null, "action": "InitialUnreadable"},
+    {"label": "first missing", "known": null, "observed": {"kind": "missing"}, "action": "Adopt"},
+    {"label": "unchanged missing", "known": {"kind": "missing"}, "observed": {"kind": "missing"}, "action": "Unchanged"},
+    {"label": "transient lock", "known": {"kind": "bytes", "raw": "A"}, "observed": null, "action": "Unchanged"},
+    {"label": "unchanged bytes", "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "action": "Unchanged"},
+    {"label": "changed bytes", "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "B"}, "action": "Adopt"},
+    {"label": "BOM is part of identity", "known": {"kind": "bytes", "raw": "{}"}, "observed": {"kind": "bytes", "raw": "﻿{}"}, "action": "Adopt"},
+    {"label": "external deletion", "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "missing"}, "action": "Adopt"},
+    {"label": "unsendable unchanged", "known": {"kind": "notSendable", "size": 262145, "hash": 1}, "observed": {"kind": "notSendable", "size": 262145, "hash": 1}, "action": "Unchanged"},
+    {"label": "unsendable hash changed", "known": {"kind": "notSendable", "size": 262145, "hash": 1}, "observed": {"kind": "notSendable", "size": 262145, "hash": 2}, "action": "Adopt"},
+    {"label": "unsendable size changed", "known": {"kind": "notSendable", "size": 262145, "hash": 1}, "observed": {"kind": "notSendable", "size": 262146, "hash": 1}, "action": "Adopt"},
+    {"label": "first bytes", "known": null, "observed": {"kind": "bytes", "raw": "A"}, "action": "Adopt"},
+    {"label": "first unsendable", "known": null, "observed": {"kind": "notSendable", "size": 0, "hash": 0}, "action": "Adopt"},
+    {"label": "locked missing", "known": {"kind": "missing"}, "observed": null, "action": "Unchanged"},
+    {"label": "locked unsendable", "known": {"kind": "notSendable", "size": 0, "hash": 0}, "observed": null, "action": "Unchanged"},
+    {"label": "missing to bytes", "known": {"kind": "missing"}, "observed": {"kind": "bytes", "raw": "A"}, "action": "Adopt"},
+    {"label": "bytes to unsendable", "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "notSendable", "size": 0, "hash": 0}, "action": "Adopt"}
+  ],
+  "read": [
+    {"request": "Send", "writeOutstanding": false, "action": "ObserveForSend"},
+    {"request": "Send", "writeOutstanding": true, "action": "DeferSend"},
+    {"request": "Request", "writeOutstanding": false, "action": "ObserveForRequest"},
+    {"request": "Request", "writeOutstanding": true, "action": "DeferRequest"}
+  ],
+  "write": [
+    {"label": "write before the first observation", "gen": 0, "known": null, "observed": {"kind": "bytes", "raw": "A"}, "baseGen": 0, "rev": 1, "payload": "B", "action": "StaleAndObserve"},
+    {"label": "unavailable before stale", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": null, "baseGen": 0, "rev": 8, "payload": "B", "action": "Failed"},
+    {"label": "old base and changed content", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "B"}, "baseGen": 0, "rev": 8, "payload": "C", "action": "StaleAndObserve"},
+    {"label": "old base and known content", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "baseGen": 0, "rev": 8, "payload": "B", "action": "StaleAndReply"},
+    {"label": "future base and known content", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "baseGen": 2, "rev": 8, "payload": "B", "action": "StaleAndReply"},
+    {"label": "current base and external edit", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "B"}, "baseGen": 1, "rev": 8, "payload": "C", "action": "StaleAndObserve"},
+    {"label": "current base and external deletion", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "missing"}, "baseGen": 1, "rev": 8, "payload": "B", "action": "StaleAndObserve"},
+    {"label": "older revision in current generation", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Ok"}, "baseGen": 1, "rev": 8, "payload": "B", "action": "Superseded"},
+    {"label": "newer revision in current generation", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Ok"}, "lastCommit": 9, "baseGen": 1, "rev": 10, "payload": "B", "action": "Write"},
+    {"label": "identical retry", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Ok"}, "baseGen": 1, "rev": 9, "payload": "A", "action": "AlreadyWritten", "lastCommit": 9},
+    {"label": "retry after failed write", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Failed"}, "baseGen": 1, "rev": 9, "payload": "B", "action": "Write"},
+    {"label": "first save after missing", "gen": 1, "known": {"kind": "missing"}, "observed": {"kind": "missing"}, "baseGen": 1, "rev": 1, "payload": "A", "action": "Write"},
+    {"label": "explicit recovery after sending unsendable", "gen": 1, "known": {"kind": "notSendable", "size": 262145, "hash": 1}, "observed": {"kind": "notSendable", "size": 262145, "hash": 1}, "baseGen": 1, "rev": 1, "payload": "A", "action": "Write"},
+    {"label": "same revision and different payload", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Ok"}, "lastCommit": 9, "baseGen": 1, "rev": 9, "payload": "B", "action": "Write"},
+    {"label": "equal bytes have no successful commit", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Failed"}, "lastCommit": null, "baseGen": 1, "rev": 9, "payload": "A", "action": "Write"},
+    {"label": "idempotence restores the successful record", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Failed"}, "lastCommit": 9, "baseGen": 1, "rev": 9, "payload": "A", "action": "AlreadyWritten"},
+    {"label": "known exact commit can be confirmed under lock", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": null, "lastWrite": {"rev": 9, "result": "Ok"}, "lastCommit": 9, "baseGen": 1, "rev": 9, "payload": "A", "action": "AlreadyWritten"},
+    {"label": "locked disk cannot authorize different bytes", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": null, "lastWrite": {"rev": 9, "result": "Ok"}, "lastCommit": 9, "baseGen": 1, "rev": 9, "payload": "B", "action": "Failed"},
+    {"label": "failed attempt still orders subsequent requests", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 9, "result": "Failed"}, "lastCommit": 8, "baseGen": 1, "rev": 8, "payload": "A", "action": "Superseded"},
+    {"label": "locked disk cannot confirm a commit older than the latest failed attempt", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": null, "lastWrite": {"rev": 9, "result": "Failed"}, "lastCommit": 8, "baseGen": 1, "rev": 8, "payload": "A", "action": "Failed"},
+    {"label": "wrap can advance within uint32", "gen": 1, "known": {"kind": "bytes", "raw": "A"}, "observed": {"kind": "bytes", "raw": "A"}, "lastWrite": {"rev": 4294967295, "result": "Ok"}, "lastCommit": 4294967295, "baseGen": 1, "rev": 0, "payload": "B", "action": "Write"},
+    {"label": "pre-wrap delayed write is superseded", "gen": 1, "known": {"kind": "bytes", "raw": "B"}, "observed": {"kind": "bytes", "raw": "B"}, "lastWrite": {"rev": 0, "result": "Ok"}, "lastCommit": 0, "baseGen": 1, "rev": 4294967295, "payload": "A", "action": "Superseded"}
+  ],
+  "failure": [
+    {"label": "equal failure preserves success", "gen": 2, "lastWrite": {"rev": 4, "result": "Ok"}, "lastCommit": 4, "baseGen": 2, "rev": 4, "expected": {"rev": 4, "result": "Ok"}},
+    {"label": "new failure preserves prior commit", "gen": 2, "lastWrite": {"rev": 4, "result": "Ok"}, "lastCommit": 4, "baseGen": 2, "rev": 5, "expected": {"rev": 5, "result": "Failed"}},
+    {"label": "obsolete generation failure is ignored", "gen": 2, "lastWrite": {"rev": 4, "result": "Ok"}, "lastCommit": 4, "baseGen": 1, "rev": 5, "expected": {"rev": 4, "result": "Ok"}},
+    {"label": "old revision failure is ignored", "gen": 2, "lastWrite": {"rev": 6, "result": "Failed"}, "lastCommit": 4, "baseGen": 2, "rev": 5, "expected": {"rev": 6, "result": "Failed"}},
+    {"label": "failure after wrap is current", "gen": 2, "lastWrite": {"rev": 4294967295, "result": "Ok"}, "lastCommit": 4294967295, "baseGen": 2, "rev": 0, "expected": {"rev": 0, "result": "Failed"}},
+    {"label": "first failure is recorded", "gen": 2, "lastWrite": null, "lastCommit": null, "baseGen": 2, "rev": 5, "expected": {"rev": 5, "result": "Failed"}}
+  ],
+  "revision": [
+    {"payload": "{\"rev\":0}", "expected": 0},
+    {"payload": "{\"rev\":4294967295}", "expected": 4294967295},
+    {"payload": "{\"rev\":4294967296}", "expected": null},
+    {"payload": "{\"rev\":9007199254740991}", "expected": null},
+    {"payload": "{\"rev\":-1}", "expected": null},
+    {"payload": "{\"rev\":2.5}", "expected": null},
+    {"payload": "{\"rev\":6e1}", "expected": 60},
+    {"payload": "{\"rev\":\"2\"}", "expected": null},
+    {"payload": "{}", "expected": null},
+    {"payload": "{\"rev\":3", "expected": null}
+  ]
+}

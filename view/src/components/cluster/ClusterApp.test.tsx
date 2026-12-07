@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { sendMissingSettings, sendSettingsFile } from '../../test-fixtures/settingsState';
 import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -27,6 +28,7 @@ afterEach(async () => {
 });
 
 it('seeds a first detach from the attached bounds, reverses growth in place, and recalls the last detached row', async () => {
+  await act(async () => sendMissingSettings());
   const effects = [{ ...mockStats.timedEffects[0], snapshotAtMs: Date.now() }];
   await act(async () => window.updateStats?.(JSON.stringify({ timedEffects: effects })));
   await act(async () => window.toggleSettings?.());
@@ -57,7 +59,7 @@ it('seeds a first detach from the attached bounds, reverses growth in place, and
 it('wakes for a visible hand attack, ignores a hidden context row, and clears history on mode changes', async () => {
   const general = { ...defaultSettings.general, autoHide: { enabled: true, showOnChange: true, hideDelaySeconds: 0,
     showInCombat: false, showWeaponDrawn: false, showResourcesNotFull: false, showSneaking: false } };
-  await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 8, general, cluster: defaultSettings.cluster })));
+  await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 8, general, cluster: defaultSettings.cluster })));
   const sample = { ...mockStats, timedEffects: [] };
   await act(async () => window.updateStats?.(JSON.stringify(sample)));
   await act(async () => vi.advanceTimersByTimeAsync(5000));
@@ -86,7 +88,7 @@ it('blocks only onboarding writes after a late load failure until another file i
   const save = vi.fn();
   vi.stubGlobal('onSettingsChanged', save);
   const disk = { schemaVersion: 8, rev: 10, general: { compactLayout: 'free', onboardingSeen: false } };
-  await act(async () => window.updateSettings?.(JSON.stringify(disk)));
+  await act(async () => sendSettingsFile(JSON.stringify(disk)));
   await act(async () => vi.advanceTimersByTimeAsync(300));
   save.mockClear();
   await act(async () => window.showSettingsLoadFailure?.());
@@ -101,7 +103,7 @@ it('blocks only onboarding writes after a late load failure until another file i
   await act(async () => panel.onUpdate('general.opacity', 71));
   await act(async () => vi.advanceTimersByTimeAsync(300));
   expect(JSON.parse(save.mock.lastCall![0]).general).toMatchObject({ opacity: 71, onboardingSeen: false });
-  await act(async () => window.updateSettings?.(JSON.stringify({ ...disk, rev: 30 })));
+  await act(async () => sendSettingsFile(JSON.stringify({ ...disk, rev: 30 })));
   await act(async () => vi.advanceTimersByTimeAsync(300));
   expect(JSON.parse(save.mock.lastCall![0]).general.onboardingSeen).toBe(true);
 });
@@ -109,7 +111,7 @@ it('blocks only onboarding writes after a late load failure until another file i
 it('cancels an onboarding-only timer when reading fails after opening the panel', async () => {
   const save = vi.fn();
   vi.stubGlobal('onSettingsChanged', save);
-  await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 8, rev: 10, general: { compactLayout: 'cluster' } })));
+  await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 8, rev: 10, general: { compactLayout: 'cluster' } })));
   await act(async () => window.toggleSettings?.());
   expect(panel.settings.general.onboardingSeen).toBe(true);
   await act(async () => window.showSettingsLoadFailure?.());
@@ -118,7 +120,7 @@ it('cancels an onboarding-only timer when reading fails after opening the panel'
 });
 
 it('preserves undo across selecting the same compact layout and keeping the free HUD', async () => {
-  await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, rev: 10 })));
+  await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, rev: 10 })));
   await act(async () => window.toggleSettings?.());
   const x = panel.settings.itemLayouts['player.gold'].x;
   await act(async () => panel.onUpdate('itemLayouts.player.gold.x', x + 18));

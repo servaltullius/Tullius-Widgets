@@ -66,7 +66,8 @@ export function App() {
     updateSetting,
     accentColor,
     runtimeDiagnostics,
-    lastSettingsSyncOk,
+    settingsReady,
+    settingsReadRetrying,
     settingsSyncState,
     settingsFileNotice,
     allowOnboardingSave,
@@ -142,7 +143,7 @@ export function App() {
     clearSelection,
     startInteraction,
     endInteraction,
-  } = useWidgetEditSelection({ settingsOpen });
+  } = useWidgetEditSelection({ settingsOpen: settingsOpen && settingsReady });
   const hiddenEffects = selection === 'clusterEffects'
     && (!clusterModel?.effects || settings.cluster.effectsPlacement !== 'free');
   const selectedItemId = selection && isClusterId(selection) === clustered && !hiddenEffects ? selection : null;
@@ -271,7 +272,7 @@ export function App() {
   );
 
   const runtimeWarningText = getRuntimeWarningText(lang, runtimeDiagnostics);
-  const settingsSyncWarningText = getSettingsSyncWarningText(lang, settingsSyncState, lastSettingsSyncOk);
+  const settingsSyncWarningText = getSettingsSyncWarningText(lang, settingsSyncState);
 
   const changedEffectFormat = useRef(false);
   useLayoutEffect(() => {
@@ -379,10 +380,10 @@ export function App() {
     }, 300);
   }, [canonicalItemLayouts, clearKeyboardGuideTimeout, computeMovePreview, selectedItemId]);
 
-  const layoutHistory = useHudLayoutHistory(settings, settingsOpen, sessionKey, updateSetting);
+  const layoutHistory = useHudLayoutHistory(settings, settingsOpen && settingsReady, sessionKey, updateSetting);
 
   useWidgetKeyboardNudge({
-    enabled: settingsOpen && selectedItemId !== null,
+    enabled: settingsReady && settingsOpen && selectedItemId !== null,
     selectedItemId,
     selectedItemLayoutActions,
     onKeyboardNudge: handleKeyboardNudge,
@@ -448,7 +449,7 @@ export function App() {
   }, [updateSetting, settings, viewport.height]);
 
   useWidgetWheelAdjust({
-    enabled: settingsOpen && interactionMode === null,
+    enabled: settingsReady && settingsOpen && interactionMode === null,
     itemLayouts: canonicalItemLayouts,
     opacity: settings.general.opacity,
     updateSetting,
@@ -481,7 +482,8 @@ export function App() {
       )}
 
       {/* Points to the details in the settings window, where the notice can be dismissed. */}
-      {settingsFileNotice && !settingsOpen && (
+      {settingsFileNotice && settingsFileNotice.kind !== 'external'
+        && !(settingsFileNotice.kind === 'loadFailed' && settingsFileNotice.retained) && !settingsOpen && (
         <SettingsSyncWarningBanner
           text={t(lang, settingsFileNotice.kind === 'backup' ? 'settingsBackupBanner' : 'settingsLoadFailedBanner')}
           hasRuntimeWarning={Boolean(runtimeWarningText && runtimeDiagnostics)}
@@ -522,7 +524,7 @@ export function App() {
           itemLayouts={itemLayouts}
           itemPresence={itemPresence}
           accentColor={accentColor}
-          editable={settingsOpen}
+          editable={settingsOpen && settingsReady}
           selectedItemId={selectedItemId}
           onSelectItem={selectItem}
           onInteractionStart={startInteraction}
@@ -535,7 +537,7 @@ export function App() {
         />
       </div>
 
-      <WidgetEditGuides visible={settingsOpen} guides={activeGuides} />
+      <WidgetEditGuides visible={settingsOpen && settingsReady} guides={activeGuides} />
 
 
       <UserFontsContext.Provider value={{ fonts: userFonts, status: userFontStatus }}>
@@ -545,6 +547,8 @@ export function App() {
           lang={lang}
           effectiveVisible={visible}
           open={settingsOpen}
+          loading={!settingsReady}
+          retryingSettingsRead={settingsReadRetrying}
           onClose={handleCloseSettings}
           onUpdate={updateFromPanel}
           accentColor={accentColor}
