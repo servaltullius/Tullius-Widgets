@@ -128,18 +128,20 @@ void Register(PRISMA_UI_API::IVPrismaUI1* prismaUI, PrismaView view, const Callb
             return;
         }
         const std::string_view payloadView(data);
+        const auto revision = TulliusWidgets::JsonUtils::TryReadUIntMember(payloadView, { "rev" });
         if (!IsPayloadWithinLimit(payloadView, "Settings update")) {
-            NotifySettingsSyncResult(false);
+            NotifySettingsSyncResult(false, revision);
             return;
         }
 
+        const bool viewLoadFailed = TulliusWidgets::NativeStorage::CaptureViewLoadFailureForSave(payloadView);
         std::string payload(payloadView);
-        const auto revision = TulliusWidgets::JsonUtils::TryReadUIntMember(payloadView, { "rev" });
-        DispatchToGameThread([payload = std::move(payload), revision]() {
+        DispatchToGameThread([payload = std::move(payload), revision, viewLoadFailed]() {
             TulliusWidgets::WidgetHotkeys::ApplyHotkeysFromSettingsJson(payload);
             const bool success = TulliusWidgets::NativeStorage::SaveSettingsAsync(
                 ResolveStorageBasePath(),
                 payload,
+                viewLoadFailed,
                 [revision](bool saved) {
                     DispatchToGameThread([saved, revision]() {
                         NotifySettingsSyncResult(saved, revision);
@@ -156,6 +158,7 @@ void Register(PRISMA_UI_API::IVPrismaUI1* prismaUI, PrismaView view, const Callb
     // The view could not take in the saved settings it was sent. Logged so the cause shows up the
     // next time; the backup in SettingsBackups.h keeps the file itself.
     prismaUI->RegisterJSListener(view, TulliusWidgets::WidgetInteropContracts::kOnSettingsLoadFailed, [](const char* data) -> void {
+        TulliusWidgets::NativeStorage::NoteViewLoadFailed();
         constexpr std::size_t kMaxReasonLength = 500;
         const std::string_view reason = data ? std::string_view(data) : std::string_view("(no reason)");
         logger::warn(

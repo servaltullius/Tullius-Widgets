@@ -7,6 +7,18 @@ import {
 } from './settingsSchema';
 
 describe('settingsSchema', () => {
+  it('uses an explicit preset version before inferring one from its layout mode', () => {
+    const general = { compactLayout: 'cluster' };
+    for (const schemaVersion of [0, 6, 7]) {
+      const settings = mergeWithDefaults({ schemaVersion, general, clusterLayouts: { clusterMain: { dx: 112 } } }, { preset: true });
+      expect(settings.general.compactLayout).toBe('free');
+      expect(settings.clusterLayouts).toEqual({});
+    }
+    expect(mergeWithDefaults({ general }, { preset: true }).general.compactLayout).toBe('cluster');
+    expect(mergeWithDefaults({ schemaVersion: 8, general }, { preset: true }).general.compactLayout).toBe('cluster');
+    expect(mergeWithDefaults({ general: {} }, { preset: true }).general.compactLayout).toBe('free');
+  });
+
   it.each([[true, false], [false, true], [true, true], [false, false]])(
     'migrates legacy combatOnly=%s and showOnChangeOnly=%s when autoHide is absent',
     (combatOnly, showOnChangeOnly) => {

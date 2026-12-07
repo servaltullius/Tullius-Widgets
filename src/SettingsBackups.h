@@ -63,6 +63,18 @@ inline LoadedFile ReadLoadedFile(std::string_view incomingJson)
     return loaded;
 }
 
+enum class RevisionDecision { Write, AlreadyWritten, Conflict, RecoverAfterLoadFailure };
+
+inline RevisionDecision CompareSaveRevision(
+    std::optional<std::uint32_t> incoming, std::optional<std::uint32_t> disk,
+    std::string_view payload, std::string_view existing, bool viewLoadFailed = false)
+{
+    if (!incoming || !disk || *disk < *incoming) return RevisionDecision::Write;
+    if (*disk == *incoming && payload == existing) return RevisionDecision::AlreadyWritten;
+    if (viewLoadFailed && !ReadLoadedFile(payload).taken) return RevisionDecision::RecoverAfterLoadFailure;
+    return RevisionDecision::Conflict;
+}
+
 /**
  * True when a save would replace a file the view never took in. `existingRevision` is the file's
  * revision when it has a readable one; `lastWrittenRevision` the revision this plugin last wrote.

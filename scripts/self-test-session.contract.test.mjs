@@ -68,11 +68,12 @@ test('the page cannot save, export or import in a self-test session', () => {
 });
 
 test('a self-test session never reads the settings file or sends the page the real settings or game stats', () => {
-  // Every reader (the page's settings, the startup hotkey bindings) goes through LoadSettings.
+  // Reads come from loading settings and from checking the disk revision before a save.
+  assertChecksSessionFirst(bodyOf(storageText, /bool SaveSettingsSync\(/), 'SaveSettingsSync');
   assertChecksSessionFirst(bodyOf(storageText, /\nstd::string LoadSettings\(/), 'LoadSettings');
   assert.equal(
     (storageText.match(/GetSettingsPath\(gameRootPath\), kMaxSettingsFileBytes/g) ?? []).length,
-    1,
+    2,
     'a new reader of the settings file needs the session check too',
   );
 

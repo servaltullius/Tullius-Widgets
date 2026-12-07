@@ -19,11 +19,14 @@ namespace {
 struct PendingSettingsWrite {
     std::filesystem::path gameRootPath;
     std::string jsonData;
+    bool viewLoadFailed;
     SaveCompletion onComplete;
 };
 
 // Declared before the writer thread so they outlive it: statics are destroyed in reverse order,
 // and the writer may still finish a save while the plugin unloads. See SettingsBackups.h.
+std::mutex g_settingsWriteMutex;
+std::atomic<bool> g_viewLoadFailed{ false };
 std::mutex g_backupStateMutex;
 // The ".prev" copy for this game session has been made (or there was no file to copy).
 bool g_sessionCopyKept = false;
@@ -311,7 +314,7 @@ bool WriteSettingsFile(const std::filesystem::path& gameRootPath, std::string_vi
 // One save with its copies. A write that fails is tried once more; a save refused to protect the
 // file (it could not be checked or kept) is prepared once more after a moment, since the usual
 // cause is another program holding the file briefly.
-bool SaveSettingsSync(const std::filesystem::path& gameRootPath, std::string_view jsonData)
+bool SaveSettingsSync(const std::filesystem::path& gameRootPath, std::string_view jsonData, bool viewLoadFailed)
 {
     if (SelfTestSession::IsActive()) {
         logger::warn("Self-test session: refusing to write the settings file");
@@ -322,6 +325,7 @@ bool SaveSettingsSync(const std::filesystem::path& gameRootPath, std::string_vie
         return false;
     }
 
+    std::scoped_lock writeLock(g_settingsWriteMutex);
     auto prepared = KeepCopiesBeforeSave(gameRootPath, jsonData);
     if (prepared.mustNotReplace) {
         constexpr auto kRefusalRetryDelay = std::chrono::milliseconds(200);
@@ -330,15 +334,31 @@ bool SaveSettingsSync(const std::filesystem::path& gameRootPath, std::string_vie
         if (prepared.mustNotReplace) return false;
     }
 
-    if (!WriteSettingsFile(gameRootPath, jsonData)) {
-        logger::warn("Settings save failed, retrying once");
-        if (!WriteSettingsFile(gameRootPath, jsonData)) {
-            logger::error("Settings save retry also failed");
-            return false;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::string existing;
+        if (prepared.incomingRevision && ReadTextFileWithLimit(
+                GetSettingsPath(gameRootPath), kMaxSettingsFileBytes, "settings", existing)) {
+            const auto diskRevision = JsonUtils::TryReadUIntMember(SettingsBackups::StripUtf8Bom(existing), { "rev" });
+            const auto decision = SettingsBackups::CompareSaveRevision(
+                prepared.incomingRevision, diskRevision, jsonData, existing, viewLoadFailed);
+            if (decision == SettingsBackups::RevisionDecision::AlreadyWritten) return true;
+            if (decision == SettingsBackups::RevisionDecision::Conflict) {
+                logger::warn("Refusing settings revision {} over disk revision {}", *prepared.incomingRevision, *diskRevision);
+                return false;
+            }
+            if (decision == SettingsBackups::RevisionDecision::RecoverAfterLoadFailure) {
+                logger::warn("Writing settings revision {} over disk revision {} after a reported settings load failure",
+                    *prepared.incomingRevision, *diskRevision);
+            }
         }
+        if (WriteSettingsFile(gameRootPath, jsonData)) {
+            RecordWrittenSave(prepared);
+            return true;
+        }
+        if (attempt == 0) logger::warn("Settings save failed, retrying once");
     }
-    RecordWrittenSave(prepared);
-    return true;
+    logger::error("Settings save retry also failed");
+    return false;
 }
 
 void RunAsyncSettingsWriter(std::stop_token stopToken)
@@ -356,7 +376,7 @@ void RunAsyncSettingsWriter(std::stop_token stopToken)
         g_pendingSettingsWrite.reset();
         lock.unlock();
 
-        if (!SaveSettingsSync(write.gameRootPath, write.jsonData)) {
+        if (!SaveSettingsSync(write.gameRootPath, write.jsonData, write.viewLoadFailed)) {
             if (write.onComplete) {
                 write.onComplete(false);
             }
@@ -412,14 +432,30 @@ std::optional<std::string> TakeUnloadedBackupNotice()
     return notice;
 }
 
+void NoteViewLoadFailed()
+{
+    g_viewLoadFailed.store(true);
+}
+
+bool CaptureViewLoadFailureForSave(std::string_view jsonData)
+{
+    if (!g_viewLoadFailed.load()) return false;
+    if (SettingsBackups::ReadLoadedFile(jsonData).taken) {
+        g_viewLoadFailed.store(false);
+        return false;
+    }
+    return true;
+}
+
 bool SaveSettings(const std::filesystem::path& gameRootPath, std::string_view jsonData)
 {
-    return SaveSettingsSync(gameRootPath, jsonData);
+    return SaveSettingsSync(gameRootPath, jsonData, CaptureViewLoadFailureForSave(jsonData));
 }
 
 bool SaveSettingsAsync(
     const std::filesystem::path& gameRootPath,
     std::string_view jsonData,
+    bool viewLoadFailed,
     SaveCompletion onComplete)
 {
     if (SelfTestSession::IsActive()) {
@@ -434,10 +470,15 @@ bool SaveSettingsAsync(
     EnsureAsyncSettingsWriterStarted();
     {
         std::scoped_lock lock(g_asyncSettingsMutex);
-        g_pendingSettingsWrite = PendingSettingsWrite{ gameRootPath, std::string(jsonData), std::move(onComplete) };
+        g_pendingSettingsWrite = PendingSettingsWrite{ gameRootPath, std::string(jsonData), viewLoadFailed, std::move(onComplete) };
     }
     g_asyncSettingsCv.notify_one();
     return true;
+}
+
+bool SaveSettingsAsync(const std::filesystem::path& gameRootPath, std::string_view jsonData, SaveCompletion onComplete)
+{
+    return SaveSettingsAsync(gameRootPath, jsonData, CaptureViewLoadFailureForSave(jsonData), std::move(onComplete));
 }
 
 std::string LoadSettings(const std::filesystem::path& gameRootPath)

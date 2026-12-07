@@ -7,152 +7,159 @@ import { serializeSettingsPayload, type LoadedSettingsFile } from './settingsSha
 export type SettingsSyncState = 'idle' | 'retrying' | 'failed' | 'saved';
 
 interface UseSettingsSyncParams {
+  settingsRef: MutableRefObject<WidgetSettings>;
   settingsRevisionRef: MutableRefObject<number>;
   /** The saved file this view took in; sent with every save. */
   loadedSettingsFileRef: MutableRefObject<LoadedSettingsFile>;
 }
 
-export function useSettingsSync({ settingsRevisionRef, loadedSettingsFileRef }: UseSettingsSyncParams) {
+interface PendingSave {
+  json: string;
+  revision: number;
+  automatic: boolean | 'onboarding';
+  retried: boolean;
+}
+
+export function useSettingsSync({ settingsRef, settingsRevisionRef, loadedSettingsFileRef }: UseSettingsSyncParams) {
+  const lastAppliedSettingsRevisionRef = useRef<number | null>(null);
   const [lastSettingsSyncOk, setLastSettingsSyncOk] = useState<boolean | null>(null);
   const [settingsSyncState, setSettingsSyncState] = useState<SettingsSyncState>('idle');
   const debounceTimerRef = useRef<number | null>(null);
+  const pendingSave = useRef<PendingSave | null>(null);
   const lastQueuedSettingsJsonRef = useRef('');
-  const lastQueuedSettingsRevisionRef = useRef<number | null>(null);
-  const lastDispatchedSettingsJsonRef = useRef('');
-  const lastDispatchedSettingsRevisionRef = useRef<number | null>(null);
-  const lastRetriedSettingsJsonRef = useRef('');
-  const lastRetriedSettingsRevisionRef = useRef<number | null>(null);
+  const awaitingAck = useRef(new Map<number, string>());
+  const lastAcknowledgedJson = useRef('');
+  const hadSuccessfulSave = useRef(false);
+  const replayAfterAck = useRef(false);
   const allowSameValueRetryRef = useRef(false);
-  const warnedLegacySyncResultRef = useRef(false);
 
-  const dispatchSettingsJson = useCallback((json: string, revision: number) => {
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-    }
+  const clearTimer = useCallback(() => {
+    if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
+  }, []);
 
+  const dispatch = useCallback((request: PendingSave) => {
+    clearTimer();
+    replayAfterAck.current = false;
+    pendingSave.current = request;
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null;
-      lastDispatchedSettingsJsonRef.current = json;
-      lastDispatchedSettingsRevisionRef.current = revision;
-      callNative(BRIDGE_CALLBACKS.onSettingsChanged, json);
+      awaitingAck.current.set(request.revision, request.json);
+      if (!callNative(BRIDGE_CALLBACKS.onSettingsChanged, request.json)) {
+        awaitingAck.current.delete(request.revision);
+        pendingSave.current = null;
+        setSettingsSyncState('idle');
+      }
     }, 200);
-  }, []);
+  }, [clearTimer]);
 
-  const notifySettingsChanged = useCallback((nextSettings: WidgetSettings, explicitRevision?: number) => {
-    const nextRevision = explicitRevision !== undefined
-      ? explicitRevision
-      : settingsRevisionRef.current + 1;
-    settingsRevisionRef.current = Math.max(settingsRevisionRef.current, nextRevision);
+  const notifySettingsChanged = useCallback((settings: WidgetSettings, explicitRevision?: number, automatic: boolean | 'onboarding' = false) => {
+    const revision = Math.max(settingsRevisionRef.current, explicitRevision ?? settingsRevisionRef.current + 1);
+    settingsRevisionRef.current = revision;
+    const json = serializeSettingsPayload(settings, revision, loadedSettingsFileRef.current);
+    if (json === lastQueuedSettingsJsonRef.current) return;
 
-    const json = serializeSettingsPayload(nextSettings, settingsRevisionRef.current, loadedSettingsFileRef.current);
-    if (json === lastQueuedSettingsJsonRef.current) {
-      return;
-    }
-
+    // An automatic update batched with a local edit carries that edit too.
+    dispatch({ json, revision, automatic: pendingSave.current?.automatic === false ? false : automatic, retried: false });
     lastQueuedSettingsJsonRef.current = json;
-    lastQueuedSettingsRevisionRef.current = settingsRevisionRef.current;
-    lastRetriedSettingsJsonRef.current = '';
-    lastRetriedSettingsRevisionRef.current = null;
     allowSameValueRetryRef.current = false;
     setSettingsSyncState('idle');
-    dispatchSettingsJson(json, settingsRevisionRef.current);
-  }, [dispatchSettingsJson, loadedSettingsFileRef, settingsRevisionRef]);
+  }, [dispatch, loadedSettingsFileRef, settingsRevisionRef]);
+
+  const discardPendingSave = useCallback(() => {
+    clearTimer();
+    pendingSave.current = null;
+    awaitingAck.current.clear();
+    replayAfterAck.current = false;
+    lastQueuedSettingsJsonRef.current = '';
+    allowSameValueRetryRef.current = false;
+    setSettingsSyncState('idle');
+  }, [clearTimer]);
 
   const rememberQueuedSettings = useCallback((settings: WidgetSettings, explicitRevision?: number) => {
-    const revision = explicitRevision ?? settingsRevisionRef.current;
-    settingsRevisionRef.current = Math.max(settingsRevisionRef.current, revision);
-    // Settings that just came in from the file replace anything still waiting to be sent: a save
-    // queued before them would otherwise write the older state over the file just read.
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
+    // The file replaces queued writes and supersedes acknowledgements for its predecessor.
+    discardPendingSave();
+    lastAcknowledgedJson.current = '';
+    setLastSettingsSyncOk(null);
+    const revision = Math.max(settingsRevisionRef.current, explicitRevision ?? settingsRevisionRef.current);
+    settingsRevisionRef.current = revision;
+    lastQueuedSettingsJsonRef.current = serializeSettingsPayload(settings, revision, loadedSettingsFileRef.current);
+  }, [discardPendingSave, loadedSettingsFileRef, settingsRevisionRef]);
+
+  const noteRejectedFile = useCallback((json: string) => {
+    const latest = pendingSave.current;
+    if (latest && debounceTimerRef.current === null && awaitingAck.current.has(latest.revision)) {
+      replayAfterAck.current = latest.json !== json;
+    } else if (!latest && lastAcknowledgedJson.current && lastAcknowledgedJson.current === lastQueuedSettingsJsonRef.current
+      && lastAcknowledgedJson.current !== json) {
+      notifySettingsChanged(settingsRef.current);
     }
-    lastQueuedSettingsJsonRef.current = serializeSettingsPayload(
-      settings,
-      settingsRevisionRef.current,
-      loadedSettingsFileRef.current,
-    );
-    lastQueuedSettingsRevisionRef.current = settingsRevisionRef.current;
-    lastRetriedSettingsJsonRef.current = '';
-    lastRetriedSettingsRevisionRef.current = null;
-    allowSameValueRetryRef.current = false;
-    setSettingsSyncState('idle');
-  }, [loadedSettingsFileRef, settingsRevisionRef]);
+  }, [notifySettingsChanged, settingsRef]);
+
+  const isOwnWrite = useCallback((revision: number | null, json: string) => {
+    if (revision === null || awaitingAck.current.get(revision) !== json) return false;
+    if (loadedSettingsFileRef.current.taken) {
+      lastAppliedSettingsRevisionRef.current = Math.max(lastAppliedSettingsRevisionRef.current ?? 0, revision);
+    }
+    return true;
+  }, [loadedSettingsFileRef]);
 
   const handleSettingsSyncResult = useCallback((success: boolean, revision?: number) => {
-    const queuedRevision = lastQueuedSettingsRevisionRef.current;
-    const dispatchedRevision = lastDispatchedSettingsRevisionRef.current;
-    let effectiveRevision = revision;
-
-    if (effectiveRevision === undefined) {
-      if (!warnedLegacySyncResultRef.current) {
-        warnedLegacySyncResultRef.current = true;
-        console.warn(
-          '[TulliusWidgets] Received legacy settings sync result without revision. Stale ack detection is limited until the native bridge is updated.',
-        );
+    const acknowledged = revision ?? [...awaitingAck.current.keys()].pop();
+    if (acknowledged === undefined || !awaitingAck.current.delete(acknowledged)) return;
+    if (success) {
+      hadSuccessfulSave.current = true;
+      for (const older of awaitingAck.current.keys()) {
+        if (older <= acknowledged) awaitingAck.current.delete(older);
       }
-      effectiveRevision = dispatchedRevision ?? undefined;
+      if (loadedSettingsFileRef.current.taken) {
+        lastAppliedSettingsRevisionRef.current = Math.max(lastAppliedSettingsRevisionRef.current ?? 0, acknowledged);
+      }
     }
-
-    const newestKnownRevision = Math.max(
-      queuedRevision ?? -1,
-      dispatchedRevision ?? -1,
-    );
-    if (effectiveRevision !== undefined && effectiveRevision < newestKnownRevision) {
-      return;
-    }
+    const request = pendingSave.current;
+    if (request?.revision !== acknowledged) return;
 
     setLastSettingsSyncOk(success);
-    if (success) {
-      lastRetriedSettingsJsonRef.current = '';
-      lastRetriedSettingsRevisionRef.current = null;
-      allowSameValueRetryRef.current = false;
-      setSettingsSyncState('saved');
-      return;
-    }
-
-    console.error('Settings save failed in native layer');
-    allowSameValueRetryRef.current = true;
-    const failedJson = lastDispatchedSettingsJsonRef.current;
-    const failedRevision = lastDispatchedSettingsRevisionRef.current;
-    if (
-      failedJson === ''
-      || failedRevision === null
-      || (queuedRevision !== null && failedRevision < queuedRevision)
-      || failedJson !== lastQueuedSettingsJsonRef.current
-      || failedRevision !== lastQueuedSettingsRevisionRef.current
-      || (failedJson === lastRetriedSettingsJsonRef.current
-        && failedRevision === lastRetriedSettingsRevisionRef.current)
-    ) {
-      setSettingsSyncState('failed');
-      return;
-    }
-
-    lastRetriedSettingsJsonRef.current = failedJson;
-    lastRetriedSettingsRevisionRef.current = failedRevision;
-    setSettingsSyncState('retrying');
-    dispatchSettingsJson(failedJson, failedRevision);
-  }, [dispatchSettingsJson]);
-
-  const retryPersistedSettings = useCallback((currentSettings: WidgetSettings) => {
-    if (!allowSameValueRetryRef.current) {
-      return false;
-    }
-
-    allowSameValueRetryRef.current = false;
-    notifySettingsChanged(currentSettings, settingsRevisionRef.current + 1);
-    return true;
-  }, [notifySettingsChanged, settingsRevisionRef]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current !== null) {
-        window.clearTimeout(debounceTimerRef.current);
+    allowSameValueRetryRef.current = !success;
+    if (!success) {
+      console.error('Settings save failed in native layer');
+      if (!request.retried) {
+        dispatch({ ...request, retried: true });
+        setSettingsSyncState('retrying');
+        return;
       }
-    };
-  }, []);
+    }
+    pendingSave.current = null;
+    if (success) {
+      lastAcknowledgedJson.current = request.json;
+      // The file read rebound older hotkeys after dispatch. Send the current settings
+      // once the latest write completes, including any edits made since dispatch.
+      if (replayAfterAck.current) notifySettingsChanged(settingsRef.current);
+    }
+    setSettingsSyncState(success ? 'saved' : 'failed');
+  }, [dispatch, loadedSettingsFileRef, notifySettingsChanged, settingsRef]);
+
+  const retryPersistedSettings = useCallback((settings: WidgetSettings) => {
+    if (!allowSameValueRetryRef.current) return false;
+    notifySettingsChanged(settings);
+    return true;
+  }, [notifySettingsChanged]);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  const hasPendingLocalSave = useCallback(() => pendingSave.current?.automatic === false, []);
+  const cancelAutomaticSave = useCallback((onlyQueuedOnboarding = false) => {
+    if (onlyQueuedOnboarding && (pendingSave.current?.automatic !== 'onboarding' || debounceTimerRef.current === null)) return;
+    if (pendingSave.current?.automatic) discardPendingSave();
+  }, [discardPendingSave]);
 
   return {
+    lastAppliedSettingsRevisionRef,
+    hadSuccessfulSave,
+    isOwnWrite,
+    noteRejectedFile,
+    hasPendingLocalSave,
+    cancelAutomaticSave,
     lastSettingsSyncOk,
     settingsSyncState,
     notifySettingsChanged,

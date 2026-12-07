@@ -1,8 +1,10 @@
 import type { WidgetItemLayout, WidgetSettings } from '../types/settings';
 import { getWidgetItemDefaultZIndex } from '../data/widgetItemRegistry';
+import { isClusterCorner, isClusterId, readClusterRow, resolveClusterRow } from '../data/clusterRegistry';
+import { setClusterRow } from '../utils/clusterLayoutEditing';
 import { isPlainObject } from '../utils/normalize';
 
-export const SETTINGS_SCHEMA_VERSION = 7;
+export const SETTINGS_SCHEMA_VERSION = 8;
 
 const DEFAULT_ITEM_LAYOUT: WidgetItemLayout = {
   visible: true,
@@ -61,6 +63,28 @@ function isItemShowWhen(value: unknown): boolean {
 }
 
 export function updateValueByPath(current: WidgetSettings, path: string, value: unknown): WidgetSettings {
+  if (path === 'clusterLayouts' && isPlainObject(value)) {
+    const main = value.clusterMain;
+    const cluster = isPlainObject(main) && isClusterCorner(main.corner) && current.cluster.anchor !== main.corner
+      ? { ...current.cluster, anchor: main.corner }
+      : current.cluster;
+    if (value === current.clusterLayouts && cluster === current.cluster) return current;
+    return { ...current, cluster, clusterLayouts: value };
+  }
+  if (path.startsWith('clusterLayouts.')) {
+    const keys = path.split('.');
+    const [, id, field] = keys;
+    if (keys.length !== 3 || !isClusterId(id)) return current;
+    const row = resolveClusterRow(current, id);
+    if (!Object.prototype.hasOwnProperty.call(row, field)) return current;
+    const validated = readClusterRow(id, { [field]: value }, row);
+    const clusterLayouts = setClusterRow(current, id, validated);
+    if (clusterLayouts === current.clusterLayouts) return current;
+    const cluster = id === 'clusterMain' && field === 'corner'
+      ? { ...current.cluster, anchor: clusterLayouts[id]!.corner }
+      : current.cluster;
+    return { ...current, cluster, clusterLayouts };
+  }
   if (path.startsWith('itemLayouts.')) {
     const keys = path.split('.');
     if (keys.length >= 3) {

@@ -18,7 +18,8 @@ function Harness({ onSettings }: { onSettings: (settings: WidgetSettings) => voi
 }
 
 function SyncResultHarness({ onSync }: { onSync: (result: boolean | null) => void }) {
-  const { lastSettingsSyncOk } = useSettings();
+  const { lastSettingsSyncOk, updateSetting } = useSettings();
+  useEffect(() => { updateSetting('general.opacity', 72); }, [updateSetting]);
   useEffect(() => {
     onSync(lastSettingsSyncOk);
   }, [lastSettingsSyncOk, onSync]);
@@ -127,7 +128,7 @@ describe('useSettings', () => {
       await act(async () => vi.advanceTimersByTimeAsync(250));
       expect(onSettingsChanged).toHaveBeenCalledTimes(1);
       expect(JSON.parse(onSettingsChanged.mock.calls[0][0])).toMatchObject({
-        schemaVersion: 7,
+        schemaVersion: 8,
         general: { opacity: 80, combatOnly: false, showOnChangeOnly: false, autoHide: latest!.general.autoHide },
       });
     } finally {
@@ -455,6 +456,9 @@ describe('useSettings', () => {
   });
 
   it('exposes native settings sync result callback', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    vi.stubGlobal('onSettingsChanged', save);
     let syncResult: boolean | null = null;
 
     await act(async () => {
@@ -462,6 +466,8 @@ describe('useSettings', () => {
       root.render(<SyncResultHarness onSync={result => { syncResult = result; }} />);
     });
 
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(save).toHaveBeenCalledOnce();
     expect(typeof window.onSettingsSyncResult).toBe('function');
 
     await act(async () => {
@@ -469,6 +475,7 @@ describe('useSettings', () => {
     });
 
     expect(syncResult).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('saves a change made without saving when the saving update that follows changes nothing', async () => {
@@ -481,6 +488,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     // A sideways drag: X changes without saving, Y is written again with the value it had.
     await act(async () => {
@@ -582,6 +590,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('general.opacity', 77);
@@ -864,6 +873,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('itemLayouts.player.level.visible', false);
@@ -896,6 +906,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('itemLayouts.player.health.visible', true);
@@ -1141,6 +1152,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('playerInfo.carryWeightDisplay', 'meterOnly');
@@ -1163,7 +1175,7 @@ describe('useSettings', () => {
     expect(onSettingsChanged).toHaveBeenCalledTimes(1);
     const payload = JSON.parse(onSettingsChanged.mock.calls[0]?.[0] as string) as WidgetSettings & { schemaVersion?: number };
 
-    expect(payload.schemaVersion).toBe(7);
+    expect(payload.schemaVersion).toBe(8);
     expect(payload.playerInfo.carryWeightDisplay).toBe('meterOnly');
     expect(payload.resistances.displayMode).toBe('rawOnly');
     expect(payload.time.gameDisplay).toBe('timeOnly');

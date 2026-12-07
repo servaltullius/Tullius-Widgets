@@ -1,4 +1,6 @@
 import type {
+  ClusterLayouts,
+  ClusterPreferences,
   AutoHideSettings,
   CarryWeightDisplayMode,
   FontPreset,
@@ -20,6 +22,8 @@ import { LAYOUT_SLOT_COUNT } from '../types/settings';
 import { defaultSettings, MAX_HIDE_DELAY_SECONDS } from '../data/defaultSettings';
 import { isValidIconPackId } from '../data/iconPacks';
 import { isValidUserFontName } from '../data/userFonts';
+import { CLUSTER_IDS, defaultClusterPosition, readClusterRow, usesCluster } from '../data/clusterRegistry';
+import { clusterPreferences } from '../utils/clusterLayoutEditing';
 import { sanitizeWidgetItemLayouts } from '../data/widgetItemRegistry';
 import { isPlainObject, readBoolean, readNumber } from '../utils/normalize';
 import { sanitizeHotkeys } from '../utils/hotkeys';
@@ -57,11 +61,13 @@ const STAGE2_STANDALONE_LEVEL_SCHEMA_VERSION = 4;
 const ICON_PRESENTATION_SCHEMA_VERSION = 6;
 // Settings saved before the compact HUD existed keep the classic card look and layout.
 const HUD_STYLE_SCHEMA_VERSION = 7;
+const CLUSTER_LAYOUT_SCHEMA_VERSION = 8;
 const HUD_STYLES: readonly HudStyle[] = ['compact', 'classic'];
 const WIDGET_SIZES: readonly WidgetSize[] = ['xsmall', 'small', 'medium', 'large'];
 
 interface MergeSettingsOptions {
   allowLegacyStandaloneLevelFallback?: boolean;
+  preset?: boolean;
 }
 
 function mergeBooleanSection<T extends Record<string, boolean>>(defaults: T, incoming: unknown): T {
@@ -113,16 +119,61 @@ function sanitizeGroupScales(incoming: unknown): Record<string, number> {
   return out;
 }
 
+const CORNERS: readonly CompactAnchor[] = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
+
+function readClusterPreferences(raw: unknown, layouts: unknown): ClusterPreferences {
+  const defaults = clusterPreferences(defaultSettings.cluster);
+  // Missing fields in a file retain the old visibility defaults. Only a brand new HUD
+  // starts with the voice/potion parts enabled and the real clock disabled.
+  const parts = { ...defaults.parts, voice: false, potion: false, realTime: true };
+  const source = isPlainObject(raw) ? raw : {};
+  const main = isPlainObject(layouts) && isPlainObject(layouts.clusterMain) ? layouts.clusterMain : {};
+  return {
+    anchor: readEnum(source.anchor, readEnum(main.corner, defaults.anchor, CORNERS), CORNERS),
+    size: readEnum(source.size, defaults.size, WIDGET_SIZES),
+    contextRow: readEnum(source.contextRow, defaults.contextRow, ['auto', 'both']),
+    switchOnWeaponDrawn: readBoolean(source.switchOnWeaponDrawn, defaults.switchOnWeaponDrawn),
+    holdSeconds: readNumber(source.holdSeconds, defaults.holdSeconds, 0, 10),
+    foldNeutral: readBoolean(source.foldNeutral, defaults.foldNeutral),
+    effectsPlacement: readEnum(source.effectsPlacement, defaults.effectsPlacement, ['attached', 'free']),
+    effectsLayout: readEnum(source.effectsLayout, defaults.effectsLayout, TIMED_EFFECT_LIST_LAYOUTS),
+    effectsGrowDirection: readEnum(source.effectsGrowDirection, defaults.effectsGrowDirection, TIMED_EFFECT_GROW_DIRECTIONS),
+    parts: mergeBooleanSection(parts, source.parts),
+  };
+}
+
+function readClusterLayouts(raw: unknown, prefs: ClusterPreferences): ClusterLayouts {
+  const rows: ClusterLayouts = {};
+  if (!isPlainObject(raw)) return rows;
+  for (const id of CLUSTER_IDS) {
+    const source = raw[id];
+    if (!isPlainObject(source)) continue;
+    const fallback = defaultClusterPosition(id, prefs);
+    const row = readClusterRow(id, source, fallback);
+    rows[id] = id === 'clusterMain' ? { ...row, corner: prefs.anchor } : row;
+  }
+  return rows;
+}
+
 function sanitizeLayoutSlots(incoming: unknown): WidgetSettings['layoutSlots'] {
   const slots: WidgetSettings['layoutSlots'] = Array.from({ length: LAYOUT_SLOT_COUNT }, () => null);
   if (!Array.isArray(incoming)) return slots;
   for (let index = 0; index < LAYOUT_SLOT_COUNT; index++) {
     const raw = incoming[index];
     if (!isPlainObject(raw)) continue;
+    const savedAt = readNumber(raw.savedAt, 0, 0, Number.MAX_SAFE_INTEGER);
+    if (raw.compactLayout === 'cluster' && raw.hudStyle !== 'classic') {
+      const cluster = readClusterPreferences(raw.cluster, raw.clusterLayouts);
+      slots[index] = {
+        savedAt, hudStyle: 'compact', compactLayout: 'cluster',
+        cluster, clusterLayouts: readClusterLayouts(raw.clusterLayouts, cluster),
+      };
+      continue;
+    }
     const itemLayouts = sanitizeWidgetItemLayouts(raw.itemLayouts);
     if (Object.keys(itemLayouts).length === 0) continue;
     slots[index] = {
-      savedAt: readNumber(raw.savedAt, 0, 0, Number.MAX_SAFE_INTEGER),
+      savedAt, compactLayout: 'free',
       hudStyle: readEnum<HudStyle>(raw.hudStyle, 'compact', HUD_STYLES),
       compactAnchor: readEnum<CompactAnchor>(raw.compactAnchor, 'bottomLeft', ['bottomLeft', 'bottomRight', 'topLeft', 'topRight']),
       ...(typeof raw.size === 'string' && WIDGET_SIZES.includes(raw.size as WidgetSize) ? { size: raw.size as WidgetSize } : {}),
@@ -394,7 +445,11 @@ export function mergeWithDefaults(
   options: MergeSettingsOptions = {},
 ): WidgetSettings {
   const merged = cloneDefaultSettings();
-  const savedSchemaVersion = readRevision(saved.schemaVersion);
+  const general = isPlainObject(saved.general) ? saved.general : {};
+  const explicitMode = general.compactLayout === 'free' || general.compactLayout === 'cluster';
+  // External presets omit the schema version. A layout mode identifies a modern export.
+  const presetVersion = options.preset && explicitMode && saved.schemaVersion === undefined ? CLUSTER_LAYOUT_SCHEMA_VERSION : null;
+  const savedSchemaVersion = readRevision(saved.schemaVersion) ?? presetVersion;
   if (savedSchemaVersion === null || savedSchemaVersion < HUD_STYLE_SCHEMA_VERSION) {
     // Fields missing from pre-compact saves keep the defaults those versions shipped with.
     merged.resistances.disease = false;
@@ -408,15 +463,31 @@ export function mergeWithDefaults(
   }
 
   mergeGeneralSettings(merged.general, saved.general, savedSchemaVersion);
+  const supportsCluster = (savedSchemaVersion ?? 0) >= CLUSTER_LAYOUT_SCHEMA_VERSION;
+  if (options.preset && supportsCluster && explicitMode && !HUD_STYLES.includes(general.hudStyle as HudStyle)) {
+    merged.general.hudStyle = 'compact';
+  }
+  merged.general.compactLayout = supportsCluster && general.compactLayout === 'cluster' ? 'cluster' : 'free';
+  merged.general.freeLayoutTheme = readEnum(supportsCluster ? general.freeLayoutTheme : undefined, merged.general.iconTheme, ICON_THEMES);
+  const cluster = supportsCluster && isPlainObject(saved.cluster) ? saved.cluster : {};
+  const freeCompact = merged.general.compactLayout === 'free' && merged.general.hudStyle === 'compact';
+  const offerCluster = freeCompact && (savedSchemaVersion ?? 0) <= SETTINGS_SCHEMA_VERSION;
+  const prefs = readClusterPreferences(cluster, supportsCluster ? saved.clusterLayouts : undefined);
+  merged.cluster = {
+    ...prefs,
+    partsInitialized: merged.general.compactLayout === 'cluster' || readBoolean(cluster.partsInitialized, isPlainObject(cluster.parts)),
+    noticeState: readEnum(explicitMode ? cluster.noticeState : undefined, offerCluster ? 'pending' : 'dismissed', ['pending', 'switched', 'dismissed']),
+  };
+  merged.clusterLayouts = readClusterLayouts(supportsCluster ? saved.clusterLayouts : undefined, prefs);
   mergeResistancesSettings(merged.resistances, saved.resistances);
   merged.defense = mergeBooleanSection(merged.defense, saved.defense);
   merged.offense = mergeBooleanSection(merged.offense, saved.offense);
-  const { nameDisplay: defaultNameDisplay, ...equippedVisibility } = merged.equipped;
+  const { rightHand, leftHand, potion, voice } = merged.equipped;
   merged.equipped = {
-    ...mergeBooleanSection(equippedVisibility, saved.equipped),
+    ...mergeBooleanSection({ rightHand, leftHand, potion, voice }, saved.equipped),
     nameDisplay: readEnum<EquipNameDisplay>(
       isPlainObject(saved.equipped) ? saved.equipped.nameDisplay : undefined,
-      defaultNameDisplay,
+      'always',
       ['always', 'onChange', 'never'],
     ),
   };
@@ -432,13 +503,15 @@ export function mergeWithDefaults(
   merged.groupScales = sanitizeGroupScales(saved.groupScales);
   merged.itemLayouts = sanitizeWidgetItemLayouts(saved.itemLayouts);
   merged.layoutSlots = sanitizeLayoutSlots(saved.layoutSlots);
-  reconcileStandaloneLevelVisibility(
-    merged.playerInfo,
-    saved.playerInfo,
-    saved.itemLayouts,
-    savedSchemaVersion,
-    options,
-  );
+  if (!usesCluster(merged)) {
+    reconcileStandaloneLevelVisibility(
+      merged.playerInfo,
+      saved.playerInfo,
+      saved.itemLayouts,
+      savedSchemaVersion,
+      options,
+    );
+  }
   return merged;
 }
 

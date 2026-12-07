@@ -62,8 +62,9 @@ export function useWidgetKeyboardNudge({
         event.stopImmediatePropagation();
       }
 
-      selectedItemLayoutActions.nudgeSelectedItem(delta[0], delta[1]);
-      onKeyboardNudge?.(delta[0], delta[1]);
+      if (selectedItemLayoutActions.nudgeSelectedItem(delta[0], delta[1])) {
+        onKeyboardNudge?.(delta[0], delta[1]);
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown, true);

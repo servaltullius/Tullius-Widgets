@@ -137,7 +137,7 @@ function getCachedTimeOnlyFormatter(lang: Language): Intl.DateTimeFormat {
   return cachedTimeOnlyFormatters[locale];
 }
 
-export function useSharedTimeWidgetClock(snapshotAtMs: number, enabled = true): number {
+export function useSharedTimeWidgetClock(snapshotAtMs: number, enabled = true, refreshOnEnable = false): number {
   const [nowMs, setNowMs] = useState<number>(snapshotAtMs);
 
   useEffect(() => {
@@ -149,11 +149,12 @@ export function useSharedTimeWidgetClock(snapshotAtMs: number, enabled = true): 
       return undefined;
     }
 
+    if (refreshOnEnable) setNowMs(Date.now());
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [enabled]);
+  }, [enabled, refreshOnEnable]);
 
   return nowMs;
 }

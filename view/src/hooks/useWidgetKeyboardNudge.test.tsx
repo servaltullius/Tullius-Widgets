@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SelectedItemLayoutActions } from './useSelectedItemLayoutActions';
+import { createSelectedItemLayoutActions } from './useSelectedItemLayoutActions';
+import { defaultSettings } from '../data/defaultSettings';
+import { defaultClusterRow } from '../data/clusterRegistry';
 import { useWidgetKeyboardNudge } from './useWidgetKeyboardNudge';
 
 function dispatchArrowKey(key: string, options: { shiftKey?: boolean } = {}) {
@@ -81,6 +84,27 @@ describe('useWidgetKeyboardNudge', () => {
 
     expect(actions.nudgeSelectedItem).toHaveBeenCalledWith(1, 0);
     expect(onKeyboardNudge).toHaveBeenCalledWith(1, 0);
+  });
+
+  it.each(['cluster', 'free'] as const)('keeps a locked %s item still and skips its keyboard guide', async mode => {
+    const settings = structuredClone(defaultSettings);
+    settings.general.compactLayout = mode;
+    const selectedItemId = mode === 'cluster' ? 'clusterMain' : 'player.gold';
+    settings.clusterLayouts.clusterMain = { ...defaultClusterRow('clusterMain', 'bottomLeft', 'medium'), locked: true };
+    const updateSetting = vi.fn();
+    const guide = vi.fn();
+    const actions = createSelectedItemLayoutActions({
+      settings, selectedItemId, viewportWidth: 3840, viewportHeight: 2160, updateSetting,
+      itemLayouts: { 'player.gold': { visible: true, x: 60, y: 70, locked: true, scale: 1, zIndex: 2 } },
+    });
+    expect(actions.nudgeSelectedItem(1, 0)).toBe(false);
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness selectedItemId={selectedItemId} actions={actions} onKeyboardNudge={guide} />);
+    });
+    await act(async () => dispatchArrowKey('ArrowUp', { shiftKey: true }));
+    expect(updateSetting).not.toHaveBeenCalled();
+    expect(guide).not.toHaveBeenCalled();
   });
 
   it('nudges by 10px when shift is held', async () => {

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Tullius Widgets 컴팩트 HUD 제안 목업</title>
+<style>
+@font-face { font-family: 'TP'; font-weight: 400; src: url('{{FONT}}/Pretendard-Regular.subset.woff2') format('woff2'); }
+@font-face { font-family: 'TP'; font-weight: 500; src: url('{{FONT}}/Pretendard-Medium.subset.woff2') format('woff2'); }
+@font-face { font-family: 'TP'; font-weight: 600; src: url('{{FONT}}/Pretendard-SemiBold.subset.woff2') format('woff2'); }
+@font-face { font-family: 'TP'; font-weight: 700; src: url('{{FONT}}/Pretendard-Bold.subset.woff2') format('woff2'); }
+
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+body { background: #000 url('{{BG}}') no-repeat 0 0 / 1920px 1080px; }
+
+/* Same tokens as view/src/assets/compact-theme.css */
+.hud {
+  --c-text: #ece7db; --c-text-2: #c3bdb0; --c-text-3: #a39d90; --c-gold: #d2bb83;
+  --c-danger: #e8786d; --c-good: #a3c994; --c-res-frost: #98c6dc; --c-res-fire: #e08a6c;
+  --c-health: #c24c42; --c-magicka: #4a79bd; --c-stamina: #579552;
+  --c-shadow: 0 0 2px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.85);
+  position: fixed; left: 34px; bottom: 85px;
+  transform: scale(0.9); transform-origin: left bottom; /* size preset "small", as on the user's screen */
+  font-family: 'TP', sans-serif; color: var(--c-text);
+  font-variant-numeric: tabular-nums; text-shadow: var(--c-shadow);
+  line-height: 1.15; white-space: nowrap;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+}
+.hud svg { filter: drop-shadow(0 .5px 1.2px rgba(0,0,0,.95)); flex: none; }
+.hud img { filter: drop-shadow(0 .5px 1.2px rgba(0,0,0,.9)); }
+
+/* One soft corner scrim behind the whole cluster: a single gradient, no blur filter. */
+.scrim {
+  position: absolute; left: -34px; bottom: -85px; width: 640px; height: 330px; z-index: -1;
+  background: radial-gradient(ellipse 100% 100% at 0% 100%, rgba(8,7,6,.64) 0%, rgba(8,7,6,.4) 42%, rgba(8,7,6,0) 78%);
+  pointer-events: none;
+}
+body[data-state='combat'] .scrim { height: 430px; }
+
+/* ---- context row: one line whose content follows the situation ---- */
+.ctx { display: flex; align-items: center; gap: 18px; height: 20px; }
+.ctx .it { display: flex; align-items: center; gap: 5px; }
+.v { font-size: 15px; font-weight: 600; }
+.v.sm { font-size: 14px; }
+.u { font-size: .74em; font-weight: 500; color: var(--c-text-2); margin-left: 1px; }
+.lb { font-size: 12px; font-weight: 500; color: var(--c-text-3); }
+.life { color: var(--c-text-2); }
+.life .v { font-size: 14px; font-weight: 500; color: var(--c-text-2); }
+.sep { width: 1px; height: 14px; background: rgba(236,231,219,.22); }
+.ctx .it { position: relative; }
+.delta { position: absolute; left: 21px; top: -16px; font-size: 12px; font-weight: 700; color: var(--c-good); } /* floats, never pushes */
+
+/* ---- band: level, vitals, equipment ---- */
+.band { display: flex; align-items: center; gap: 12px; }
+.ring { position: relative; width: 52px; height: 52px; flex: none; }
+.ring svg { filter: none; }
+.ring .lv { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 700; }
+.ring .up {
+  position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: #1b160d; text-shadow: none;
+  background: var(--c-gold); padding: 1px 6px 2px; border-radius: 7px; box-shadow: 0 0 6px rgba(210,187,131,.55);
+}
+.ring .peek { position: absolute; left: -13px; top: -15px; width: 30px; height: 30px; }
+
+.vitals { display: flex; flex-direction: column; gap: 5px; }
+.vr { display: flex; align-items: center; gap: 8px; height: 14px; }
+.bar { position: relative; width: 176px; background: rgba(8,8,8,.6); box-shadow: 0 0 0 1px rgba(236,231,219,.18); }
+.bar > i { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
+.bar.hp { height: 8px; } .bar.mp, .bar.sp { height: 5px; }
+.bar.hp > i { background: var(--c-health); } .bar.mp > i { background: var(--c-magicka); } .bar.sp > i { background: var(--c-stamina); }
+.vr .v { font-size: 15px; font-weight: 700; display: inline-block; width: 62px; } /* fixed: slots never move */
+.vr .v.sm { font-size: 13px; font-weight: 600; color: var(--c-text-2); }
+.vr .max { font-size: 11px; font-weight: 500; color: var(--c-text-3); margin-left: 2px; }
+
+.slots { display: flex; gap: 6px; margin-left: 4px; }
+.slot {
+  position: relative; width: 52px; height: 52px; box-sizing: border-box;
+  background: rgba(10,9,8,.46); border-radius: 3px; box-shadow: 0 0 0 1px rgba(236,231,219,.22);
+  display: flex; align-items: center; justify-content: center;
+}
+.slot .k { position: absolute; left: 4px; top: 2px; font-size: 9.5px; font-weight: 700; color: var(--c-text-3); }
+.slot .tag { position: absolute; right: 3px; top: 2px; font-size: 9.5px; font-weight: 700; color: var(--c-gold); }
+.slot .n { position: absolute; right: 4px; bottom: 2px; font-size: 13px; font-weight: 700; }
+.slot .cd { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3px; font-size: 14px; font-weight: 700; }
+.slot.cool svg, .slot.cool img { opacity: .38; }
+.slot.hl { box-shadow: 0 0 0 1px rgba(230,196,120,.95), 0 0 8px rgba(230,196,120,.35); }
+.slot img { width: 46px; height: 46px; margin-top: -4px; }
+.doro .slot { width: 58px; height: 58px; }
+.doro .slot img { width: 44px; height: 44px; margin: -6px 0 0 -6px; }
+/* corner figures get a small dark backing so the art never runs through them */
+.doro .slot .tag, .doro .slot .n, .doro .slot .k { background: rgba(10,9,8,.72); padding: 0 3px; border-radius: 2px; z-index: 1; }
+.doro .slot .k { left: 2px; top: 2px; }
+.doro .slot .tag { right: 2px; top: 2px; }
+.doro .slot .n { right: 2px; bottom: 2px; }
+
+/* name shown only right after a change, beside the slots */
+.toast {
+  display: none; align-items: center; gap: 7px; margin-left: 4px; padding: 5px 10px 5px 8px;
+  background: rgba(10,9,8,.55); border-left: 2px solid var(--c-gold); border-radius: 2px;
+}
+.toast .k { font-size: 11px; font-weight: 700; color: var(--c-gold); }
+.toast .nm { font-size: 14px; font-weight: 600; }
+.toast .sub { font-size: 11.5px; color: var(--c-text-3); }
+body[data-state='swap'] .toast { display: flex; }
+
+/* ---- timed effects (combat only), above the cluster instead of across the character ---- */
+.fx { display: none; flex-direction: column; gap: 6px; width: 250px; }
+.fx .row { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; row-gap: 3px; align-items: center; }
+.fx .nm { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.fx .mg { font-size: 11px; font-weight: 600; color: var(--c-text-2); }
+.fx .t { font-size: 13px; font-weight: 600; color: var(--c-text-2); text-align: right; }
+.fx .tr { grid-column: 1 / -1; height: 2px; margin-left: 20px; background: rgba(236,231,219,.14); }
+.fx .tr > i { display: block; height: 2px; background: rgba(236,231,219,.5); }
+.fx .row.bad .nm span:first-of-type { color: #f1b1aa; }
+.fx .row.bad .mg { color: #e47770; }
+.fx .row.bad .tr > i { background: var(--c-danger); }
+.fx .row.bad .t { color: #e6b866; }
+
+/* states */
+.combat-only { display: none !important; }
+body[data-state='combat'] .combat-only { display: flex !important; }
+body[data-state='combat'] .explore-only { display: none !important; }
+</style>
+</head>
+<body data-state="explore">
+<div class="hud" id="hud">
+  <div class="scrim"></div>
+
+  <!-- timed effects: combat -->
+  <div class="fx combat-only">
+    <div class="row bad">
+      <div class="nm">{{i:Skull:15:#e47770}}<span>독</span><span class="mg">-3</span></div><div class="t">4s</div>
+      <div class="tr"><i style="width:22%"></i></div>
+    </div>
+    <div class="row bad">
+      <div class="nm">{{i:Flame:15:#e47770}}<span>화염 약화</span><span class="mg">-15%</span></div><div class="t">18s</div>
+      <div class="tr"><i style="width:60%"></i></div>
+    </div>
+    <div class="row">
+      <div class="nm">{{i:Heart:15:#c3bdb0}}<span>체력 회복 물약</span><span class="mg">+5</span></div><div class="t">40s</div>
+      <div class="tr"><i style="width:66%"></i></div>
+    </div>
+  </div>
+
+  <!-- context row: explore = life info, combat = only the combat numbers that matter -->
+  <div class="ctx life explore-only">
+    <div class="it">{{i:Coins:15:#d2bb83}}<span class="v">12,503</span><span class="delta swap-only">+120</span></div>
+    <div class="it">{{i:Weight:15:#c3bdb0}}<span class="v">278</span><span class="u">/ 350</span></div>
+    <div class="it">{{i:CalendarDays:15:#c3bdb0}}<span class="v">11:05</span></div>
+  </div>
+  <div class="ctx combat-only">
+    <div class="it">{{i:Shield:16:#c3bdb0}}<span class="lb">방어</span><span class="v">234</span><span class="lb" style="margin-left:6px">감소</span><span class="v">37<span class="u">%</span></span></div>
+    <div class="sep"></div>
+    <div class="it">{{i:Snowflake:16:#98c6dc}}<span class="lb">냉기</span><span class="v">50<span class="u">%</span></span></div>
+    <div class="it">{{i:Flame:16:#e08a6c}}<span class="lb">화염</span><span class="v" style="color:#e8786d">-15<span class="u">%</span></span></div>
+  </div>
+
+  <!-- band -->
+  <div class="band">
+    <div class="ring">
+      <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r="22" fill="rgba(10,9,8,.55)" stroke="rgba(236,231,219,.16)" stroke-width="3"/>
+        <circle cx="26" cy="26" r="22" fill="none" stroke="#d2bb83" stroke-width="3" stroke-linecap="round"
+          stroke-dasharray="138.2 138.2" transform="rotate(-90 26 26)" style="filter: drop-shadow(0 0 3px rgba(210,187,131,.7))"/>
+      </svg>
+      <span class="lv">14</span>
+      <span class="up">레벨업</span>
+      {{PEEK}}
+    </div>
+
+    <div class="vitals">
+      <div class="vr"><div class="bar hp"><i id="hp"></i></div><span class="v" id="hpv"></span></div>
+      <div class="vr"><div class="bar mp"><i id="mp"></i></div><span class="v sm" id="mpv"></span></div>
+      <div class="vr"><div class="bar sp"><i id="sp"></i></div><span class="v sm" id="spv"></span></div>
+    </div>
+
+    <div class="slots">
+      <div class="slot" id="slotR"><span class="k">R</span><span class="tag">양손</span>{{SLOT_R}}<span class="n">27</span></div>
+      <div class="slot" id="slotZ"><span class="k">Z</span>{{SLOT_Z}}<span class="cd combat-only" style="display:none">22<span class="u">s</span></span></div>
+    </div>
+
+    <div class="toast">
+      <span class="k">R</span><span class="nm">철 대검</span><span class="sub">양손 · 27</span>
+    </div>
+  </div>
+</div>
+<script>
+  const state = (location.hash || '#explore').slice(1);
+  const doro = state.endsWith('-doro');
+  const base = doro ? state.slice(0, -5) : state;
+  document.body.dataset.state = base;
+  if (doro) document.getElementById('hud').classList.add('doro');
+  const combat = base === 'combat';
+  const v = combat ? { hp: [168, 280], mp: [114, 114], sp: [92, 235] } : { hp: [280, 280], mp: [114, 114], sp: [235, 235] };
+  for (const k of ['hp', 'mp', 'sp']) {
+    const [cur, max] = v[k];
+    document.getElementById(k).style.width = (cur / max * 100) + '%';
+    document.getElementById(k + 'v').innerHTML = k === 'hp' && cur < max ? `${cur}<span class="max">/ ${max}</span>` : String(cur);
+  }
+  if (combat) document.getElementById('slotZ').classList.add('cool');
+  if (base === 'swap') document.getElementById('slotR').classList.add('hl');
+  for (const el of document.querySelectorAll('.swap-only')) el.style.display = base === 'swap' ? '' : 'none';
+</script>
+</body>
+</html>

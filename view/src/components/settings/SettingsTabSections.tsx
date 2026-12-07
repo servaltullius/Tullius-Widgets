@@ -1,6 +1,8 @@
 import { useContext, useEffect, useState } from 'react';
-import type { Language, UpdateSettingFn, WidgetSettings } from '../../types/settings';
+import type { ClusterPart, CompactLayout, Language, UpdateSettingFn, WidgetSettings } from '../../types/settings';
 import { t, type LocalizationLanguageEntry } from '../../i18n/translations';
+import { CLUSTER_PART_ITEMS, usesCluster } from '../../data/clusterRegistry';
+import { getWidgetItemRegistryEntry } from '../../data/widgetItemRegistry';
 import { LayoutEditGuide } from './LayoutEditGuide';
 import { GroupTitle, Note, SelectRow, SettingRow, SettingsSection, SliderRow, SubSettings, Toggle } from './SettingsControls';
 import type { PanelDockPreference } from './settingsPanelState';
@@ -82,6 +84,23 @@ function ItemVisibilityToggle({
   );
 }
 
+function ClusterPartToggles({ lang, settings, onUpdate, parts }: {
+  lang: Language;
+  settings: WidgetSettings;
+  onUpdate: UpdateSettingFn;
+  parts: readonly ClusterPart[];
+}) {
+  return parts.map(part => (
+    <Toggle
+      key={part}
+      label={t(lang, part === 'level' ? 'clusterLevelRing' : part === 'effects' ? 'timedEffectsEnabled'
+        : getWidgetItemRegistryEntry(CLUSTER_PART_ITEMS[part]).labelKey)}
+      checked={settings.cluster.parts[part]}
+      onChange={value => onUpdate(`cluster.parts.${part}`, value)}
+    />
+  ));
+}
+
 function buildCarryWeightDisplayOptions(lang: Language) {
   return [
     { value: 'combined', label: t(lang, 'numberAndMeter') },
@@ -160,6 +179,7 @@ interface GeneralTabSectionsProps extends SectionControlProps {
   /** The drawer side; the row is shown only when the panel provides a handler. */
   panelDock?: PanelDockPreference;
   onPanelDockChange?: (dock: PanelDockPreference) => void;
+  onCompactLayoutChange?: (layout: CompactLayout) => void;
 }
 
 export function GeneralTabSections({
@@ -174,10 +194,14 @@ export function GeneralTabSections({
   panelScale = 1,
   panelDock,
   onPanelDockChange,
+  onCompactLayoutChange,
 }: GeneralTabSectionsProps) {
+  const [confirmClassicFor, setConfirmClassicFor] = useState<WidgetSettings | null>(null);
   const { fonts: userFonts, status: userFontStatus } = useContext(UserFontsContext);
   const { autoHide, freeCameraDisplay, fontPreset, userFont } = settings.general;
-  const hasEnabledVital = readItemVisibility(settings, 'player.health', settings.playerInfo.health)
+  const clustered = usesCluster(settings);
+  const hasEnabledVital = clustered ? settings.cluster.parts.health || settings.cluster.parts.magicka || settings.cluster.parts.stamina
+    : readItemVisibility(settings, 'player.health', settings.playerInfo.health)
     || readItemVisibility(settings, 'player.magicka', settings.playerInfo.magicka)
     || readItemVisibility(settings, 'player.stamina', settings.playerInfo.stamina);
   const activeUserFont = findUserFont(userFonts, userFont);
@@ -187,6 +211,28 @@ export function GeneralTabSections({
   const activeIconPack = compact ? findIconPack(iconPacks, settings.general.iconPack) : null;
   const iconThemeOptions = buildIconThemeOptions(lang, compact ? iconPacks : []);
   const visibilityKey = formatHotkey(settings.general.visibilityHotkey);
+
+  const changeHudStyle = (hudStyle: WidgetSettings['general']['hudStyle']) => {
+    setConfirmClassicFor(null);
+    // The same style again keeps the arrangement and can retry a failed save.
+    if (hudStyle === settings.general.hudStyle) {
+      onUpdate('general.hudStyle', hudStyle);
+      return;
+    }
+    const nextItemLayouts = buildItemLayoutsForHudStyle(settings, hudStyle);
+    // Leave cluster mode before writing free rows, and enter it only after they are ready.
+    if (hudStyle === 'classic') onUpdate('general.hudStyle', hudStyle, { persist: false });
+    onUpdate('general.freeLayoutTheme', settings.general.iconTheme, { persist: false });
+    onUpdate('positions', {}, { persist: false });
+    onUpdate('layouts', {}, { persist: false });
+    onUpdate('groupScales', {}, { persist: false });
+    if (hudStyle === 'classic') {
+      onUpdate('itemLayouts', nextItemLayouts);
+    } else {
+      onUpdate('itemLayouts', nextItemLayouts, { persist: false });
+      onUpdate('general.hudStyle', hudStyle);
+    }
+  };
 
   return (
     <>
@@ -243,27 +289,45 @@ export function GeneralTabSections({
       <SettingsSection id="appearance" title={t(lang, 'groupAppearance')} shown={isShown(sections, 'appearance')}>
         <SelectRow
           label={t(lang, 'hudStyleLabel')}
-          help={t(lang, 'hudStyleHint')}
+          help={t(lang, clustered ? 'clusterClassicConfirm' : 'hudStyleHint')}
           value={settings.general.hudStyle}
           options={buildHudStyleOptions(lang)}
           onChange={nextValue => {
             const hudStyle = nextValue === 'classic' ? 'classic' : 'compact';
-            // The same style again keeps the arrangement; it only saves again after a failed save.
-            if (hudStyle === settings.general.hudStyle) {
-              onUpdate('general.hudStyle', hudStyle);
+            if (clustered && hudStyle === 'classic') {
+              setConfirmClassicFor(settings);
               return;
             }
-            const nextItemLayouts = buildItemLayoutsForHudStyle(settings, hudStyle);
-            onUpdate('positions', {}, { persist: false });
-            onUpdate('layouts', {}, { persist: false });
-            onUpdate('groupScales', {}, { persist: false });
-            onUpdate('general.hudStyle', hudStyle, { persist: false });
-            onUpdate('itemLayouts', nextItemLayouts);
+            changeHudStyle(hudStyle);
           }}
           panelScale={panelScale}
           testId="hud-style-select"
           variant="segmented"
         />
+        {clustered && confirmClassicFor === settings && (
+          <div className="tw-p-button-row">
+            <button type="button" className="tw-p-btn is-danger" data-testid="cluster-confirm-classic" onClick={() => changeHudStyle('classic')}>
+              {t(lang, 'clusterClassicSwitch')}
+            </button>
+            <button type="button" className="tw-p-btn" onClick={() => setConfirmClassicFor(null)}>{t(lang, 'layoutModeCancel')}</button>
+          </div>
+        )}
+        {compact && onCompactLayoutChange && (
+          <SelectRow
+            label={t(lang, 'compactLayoutLabel')}
+            value={settings.general.compactLayout}
+            options={[
+              { value: 'cluster', label: t(lang, 'compactLayoutCluster') },
+              { value: 'free', label: t(lang, 'compactLayoutFree') },
+            ]}
+            onChange={value => {
+              setConfirmClassicFor(null);
+              onCompactLayoutChange(value === 'cluster' ? 'cluster' : 'free');
+            }}
+            testId="compact-layout-select"
+            variant="segmented"
+          />
+        )}
         <SliderRow
           label={t(lang, compact ? 'compactSurfaceOpacity' : 'opacity')}
           value={settings.general.opacity}
@@ -276,7 +340,7 @@ export function GeneralTabSections({
             apply to the classic card style. */}
         <SelectRow
           label={t(lang, 'iconTheme')}
-          help={compact ? t(lang, 'iconThemeCompactHint') : undefined}
+          help={compact ? t(lang, clustered ? 'clusterIconThemeHint' : 'iconThemeCompactHint') : undefined}
           value={activeIconPack ? `${ICON_PACK_OPTION_PREFIX}${activeIconPack.id}` : settings.general.iconTheme}
           options={iconThemeOptions}
           onChange={nextValue => {
@@ -293,6 +357,11 @@ export function GeneralTabSections({
             const iconPack = pickedPack?.id ?? '';
             if (iconTheme === settings.general.iconTheme) {
               // Same layout and icon size: keep the player's arrangement.
+              onUpdate('general.iconPack', iconPack);
+              return;
+            }
+            if (clustered) {
+              onUpdate('general.iconTheme', iconTheme, { persist: false });
               onUpdate('general.iconPack', iconPack);
               return;
             }
@@ -429,8 +498,82 @@ export function CombatTabSections({
   sections,
   panelScale = 1,
 }: WidgetTabSectionsProps) {
+  const clustered = usesCluster(settings);
   const carryWeightDisplayOptions = buildCarryWeightDisplayOptions(lang);
   const resistanceDisplayOptions = buildResistanceDisplayOptions(lang);
+  const resistanceDisplay = (
+    <SelectRow
+      label={t(lang, 'resistanceDisplay')}
+      value={settings.resistances.displayMode}
+      options={resistanceDisplayOptions}
+      onChange={nextValue => onUpdate('resistances.displayMode', nextValue)}
+      panelScale={panelScale}
+      testId="resistance-display-select"
+      variant="segmented"
+    />
+  );
+  const experienceNumbers = (
+    <Toggle label={t(lang, 'experienceShowNumbers')} checked={settings.experience.showNumbers} onChange={value => onUpdate('experience.showNumbers', value)} />
+  );
+  const equipmentNames = settings.general.hudStyle === 'compact' && (
+    <SelectRow
+      label={t(lang, 'equipNameDisplayLabel')}
+      value={settings.equipped.nameDisplay}
+      options={buildEquipNameDisplayOptions(lang)}
+      onChange={nextValue => onUpdate('equipped.nameDisplay', nextValue)}
+      panelScale={panelScale}
+      testId="equip-name-display-select"
+      variant="segmented"
+    />
+  );
+  const partControls = { lang, settings, onUpdate };
+  if (clustered) {
+    const { contextRow, switchOnWeaponDrawn, holdSeconds, foldNeutral } = settings.cluster;
+    return (
+      <>
+        <SettingsSection id="experience" title={t(lang, 'level')} shown={isShown(sections, 'experience')}>
+          <ClusterPartToggles {...partControls} parts={['level']} />
+          {experienceNumbers}
+        </SettingsSection>
+        <SettingsSection id="playerInfo" title={t(lang, 'clusterResources')} shown={isShown(sections, 'playerInfo')}>
+          <ClusterPartToggles {...partControls} parts={['health', 'magicka', 'stamina']} />
+        </SettingsSection>
+        <SettingsSection id="clusterContext" title={t(lang, 'clusterContextRow')} shown={isShown(sections, 'resistances')}>
+          <SelectRow
+            label={t(lang, 'clusterContextRowDisplay')}
+            value={contextRow}
+            options={[{ value: 'auto', label: t(lang, 'clusterContextAuto') }, { value: 'both', label: t(lang, 'both') }]}
+            onChange={value => onUpdate('cluster.contextRow', value)}
+            testId="cluster-context-row-select"
+            variant="segmented"
+          />
+          <Toggle label={t(lang, 'clusterSwitchOnWeaponDrawn')} checked={switchOnWeaponDrawn} onChange={value => onUpdate('cluster.switchOnWeaponDrawn', value)} />
+          <SliderRow
+            label={t(lang, 'clusterHoldSeconds')}
+            help={t(lang, contextRow === 'auto' ? 'clusterHoldHint' : 'clusterHoldDisabled')}
+            value={holdSeconds}
+            min={0}
+            max={10}
+            disabled={contextRow !== 'auto'}
+            onChange={value => onUpdate('cluster.holdSeconds', value)}
+            formatValue={value => t(lang, 'secondsValue').replace('{value}', String(value))}
+            testId="cluster-hold-seconds"
+          />
+          <Toggle label={t(lang, 'clusterFoldNeutral')} help={t(lang, 'clusterFoldNeutralHint')} checked={foldNeutral} onChange={value => onUpdate('cluster.foldNeutral', value)} />
+        </SettingsSection>
+        <SettingsSection id="clusterCombat" title={t(lang, 'clusterCombatRow')} shown={isShown(sections, 'resistances')}>
+          <ClusterPartToggles {...partControls} parts={['armorRating', 'damageReduction']} />
+          {resistanceDisplay}
+          <ClusterPartToggles {...partControls} parts={['resistMagic', 'resistFire', 'resistFrost', 'resistShock', 'resistPoison', 'resistDisease', 'crit', 'speed']} />
+        </SettingsSection>
+        <SettingsSection id="equipped" title={t(lang, 'equipped')} shown={isShown(sections, 'equipped')}>
+          <ClusterPartToggles {...partControls} parts={['rightHand', 'leftHand', 'voice', 'potion']} />
+          {equipmentNames}
+          <Note>{t(lang, 'clusterHandDamageHint')}</Note>
+        </SettingsSection>
+      </>
+    );
+  }
   const experienceToggles: ItemVisibilityToggleConfig[] = [
     {
       itemId: 'experience.progress',
@@ -544,11 +687,7 @@ export function CombatTabSections({
             config={config}
           />
         ))}
-        <Toggle
-          label={t(lang, 'experienceShowNumbers')}
-          checked={settings.experience.showNumbers}
-          onChange={value => onUpdate('experience.showNumbers', value)}
-        />
+        {experienceNumbers}
       </SettingsSection>
 
       <SettingsSection id="playerInfo" title={t(lang, 'playerInfo')} shown={isShown(sections, 'playerInfo')}>
@@ -580,15 +719,7 @@ export function CombatTabSections({
       </SettingsSection>
 
       <SettingsSection id="resistances" title={t(lang, 'resistances')} shown={isShown(sections, 'resistances')}>
-        <SelectRow
-          label={t(lang, 'resistanceDisplay')}
-          value={settings.resistances.displayMode}
-          options={resistanceDisplayOptions}
-          onChange={nextValue => onUpdate('resistances.displayMode', nextValue)}
-          panelScale={panelScale}
-          testId="resistance-display-select"
-          variant="segmented"
-        />
+        {resistanceDisplay}
         {resistanceToggles.map(config => (
           <ItemVisibilityToggle
             key={config.itemId}
@@ -630,17 +761,7 @@ export function CombatTabSections({
             config={config}
           />
         ))}
-        {settings.general.hudStyle === 'compact' && (
-          <SelectRow
-            label={t(lang, 'equipNameDisplayLabel')}
-            value={settings.equipped.nameDisplay}
-            options={buildEquipNameDisplayOptions(lang)}
-            onChange={nextValue => onUpdate('equipped.nameDisplay', nextValue)}
-            panelScale={panelScale}
-            testId="equip-name-display-select"
-            variant="segmented"
-          />
-        )}
+        {equipmentNames}
       </SettingsSection>
 
       <SettingsSection id="movement" title={t(lang, 'movement')} shown={isShown(sections, 'movement')}>
@@ -670,10 +791,17 @@ export function EffectsTabSections({
   panelScale = 1,
   measureItemBounds,
 }: EffectsTabSectionsProps) {
-  const showGameTime = readItemVisibility(settings, 'time.game', settings.time.gameDateTime);
-  const showRealTime = readItemVisibility(settings, 'time.real', settings.time.realDateTime);
+  const clustered = usesCluster(settings);
+  const effectsAttached = settings.cluster.effectsPlacement === 'attached';
+  const showGameTime = clustered ? settings.cluster.parts.gameTime : readItemVisibility(settings, 'time.game', settings.time.gameDateTime);
+  const showRealTime = clustered ? settings.cluster.parts.realTime : readItemVisibility(settings, 'time.real', settings.time.realDateTime);
   const timeDisplayOptions = buildTimeDisplayOptions(lang);
   const timedEffectsLayoutOptions = buildTimedEffectsLayoutOptions(lang);
+  const growOptions = [
+    { value: 'down', label: t(lang, 'timedEffectsGrowDown') },
+    { value: 'up', label: t(lang, 'timedEffectsGrowUp') },
+  ];
+  const partControls = { lang, settings, onUpdate };
   const timeToggles: ItemVisibilityToggleConfig[] = [
     { itemId: 'time.game', fallback: settings.time.gameDateTime, label: t(lang, 'gameDateTime') },
     { itemId: 'time.real', fallback: settings.time.realDateTime, label: t(lang, 'realDateTime') },
@@ -691,12 +819,22 @@ export function EffectsTabSections({
 
   return (
     <>
-      <SettingsSection id="time" title={t(lang, 'time')} shown={isShown(sections, 'time')}>
-        <ItemVisibilityToggle
-          settings={settings}
-          onUpdate={onUpdate}
-          config={timeToggles[0]}
-        />
+      <SettingsSection id="time" title={t(lang, clustered ? 'clusterLifeRow' : 'time')} shown={isShown(sections, 'time')}>
+        {clustered && (
+          <>
+            <ClusterPartToggles {...partControls} parts={['gold', 'carryWeight']} />
+            <SelectRow
+              label={t(lang, 'carryWeightDisplay')}
+              value={settings.playerInfo.carryWeightDisplay}
+              options={buildCarryWeightDisplayOptions(lang)}
+              onChange={value => onUpdate('playerInfo.carryWeightDisplay', value)}
+              testId="carry-weight-display-select"
+              variant="segmented"
+            />
+          </>
+        )}
+        {clustered ? <ClusterPartToggles {...partControls} parts={['gameTime']} />
+          : <ItemVisibilityToggle settings={settings} onUpdate={onUpdate} config={timeToggles[0]} />}
         {showGameTime && (
           <SubSettings>
             <SelectRow
@@ -710,11 +848,8 @@ export function EffectsTabSections({
             />
           </SubSettings>
         )}
-        <ItemVisibilityToggle
-          settings={settings}
-          onUpdate={onUpdate}
-          config={timeToggles[1]}
-        />
+        {clustered ? <ClusterPartToggles {...partControls} parts={['realTime']} />
+          : <ItemVisibilityToggle settings={settings} onUpdate={onUpdate} config={timeToggles[1]} />}
         {showRealTime && (
           <SubSettings>
             <SelectRow
@@ -728,7 +863,7 @@ export function EffectsTabSections({
             />
           </SubSettings>
         )}
-        {timeToggles.slice(2).map(config => (
+        {clustered ? <ClusterPartToggles {...partControls} parts={['weather', 'playtime', 'daysPassed']} /> : timeToggles.slice(2).map(config => (
           <ItemVisibilityToggle
             key={config.itemId}
             settings={settings}
@@ -739,7 +874,7 @@ export function EffectsTabSections({
       </SettingsSection>
 
       <SettingsSection id="timedEffects" title={t(lang, 'timedEffects')} shown={isShown(sections, 'timedEffects')}>
-        {timedEffectsToggles.map(config => (
+        {clustered ? <ClusterPartToggles {...partControls} parts={['effects']} /> : timedEffectsToggles.map(config => (
           <ItemVisibilityToggle
             key={config.itemId}
             settings={settings}
@@ -747,45 +882,82 @@ export function EffectsTabSections({
             config={config}
           />
         ))}
-        <SelectRow
-          label={t(lang, 'timedEffectsLayout')}
-          value={settings.timedEffects.listLayout}
-          options={timedEffectsLayoutOptions}
-          onChange={nextValue => {
-            const listLayout = nextValue as WidgetSettings['timedEffects']['listLayout'];
-            const shifted = shiftEffectListForLayout(settings, listLayout);
-            if (shifted) onUpdate('itemLayouts', shifted, { persist: false });
-            onUpdate('timedEffects.listLayout', listLayout);
-          }}
-          panelScale={panelScale}
-          testId="timed-effects-layout-select"
-          variant="segmented"
-        />
-        <SelectRow
-          label={t(lang, 'timedEffectsGrow')}
-          help={t(lang, 'timedEffectsGrowHelp')}
-          value={settings.timedEffects.growDirection}
-          options={[
-            { value: 'down', label: t(lang, 'timedEffectsGrowDown') },
-            { value: 'up', label: t(lang, 'timedEffectsGrowUp') },
-          ]}
-          onChange={nextValue => {
-            const growDirection = nextValue as WidgetSettings['timedEffects']['growDirection'];
-            // Nothing moves on screen: the list's y moves to the edge it now grows from, and the
-            // other widgets are saved where they are. A list switched off cannot be measured; its
-            // empty line's height stands in for it.
-            if (growDirection !== settings.timedEffects.growDirection) {
-              const viewport = { width: window.innerWidth, height: window.innerHeight };
-              const bounds = measureItemBounds?.('timedEffects.list') ?? estimateEffectListBounds(settings, viewport);
-              const listY = bounds ? effectListYForGrowDirection(growDirection, bounds) : null;
-              onUpdate('itemLayouts', pinItemLayoutsForGrowSwitch(settings, viewport, listY), { persist: false });
-            }
-            onUpdate('timedEffects.growDirection', growDirection);
-          }}
-          panelScale={panelScale}
-          testId="timed-effects-grow-select"
-          variant="segmented"
-        />
+        {clustered ? (
+          <>
+            <SelectRow
+              label={t(lang, 'clusterEffectsPlacement')}
+              value={settings.cluster.effectsPlacement}
+              options={[
+                { value: 'attached', label: t(lang, 'clusterEffectsAttached') },
+                { value: 'free', label: t(lang, 'clusterEffectsDetached') },
+              ]}
+              onChange={value => onUpdate('cluster.effectsPlacement', value)}
+              testId="cluster-effects-placement-select"
+              variant="segmented"
+            />
+            <SelectRow
+              label={t(lang, 'timedEffectsLayout')}
+              help={effectsAttached ? t(lang, 'clusterAttachedLayoutHint') : undefined}
+              value={effectsAttached ? 'vertical' : settings.cluster.effectsLayout}
+              options={timedEffectsLayoutOptions.map(option => ({ ...option, disabled: effectsAttached && option.value === 'horizontal' }))}
+              onChange={value => {
+                if (!effectsAttached) onUpdate('cluster.effectsLayout', value);
+              }}
+              testId="cluster-effects-layout-select"
+              variant="segmented"
+            />
+            {!effectsAttached && (
+              <SelectRow
+                label={t(lang, 'timedEffectsGrow')}
+                help={t(lang, 'timedEffectsGrowHelp')}
+                value={settings.cluster.effectsGrowDirection}
+                options={growOptions}
+                onChange={value => onUpdate('cluster.effectsGrowDirection', value)}
+                testId="cluster-effects-grow-select"
+                variant="segmented"
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <SelectRow
+              label={t(lang, 'timedEffectsLayout')}
+              value={settings.timedEffects.listLayout}
+              options={timedEffectsLayoutOptions}
+              onChange={nextValue => {
+                const listLayout = nextValue as WidgetSettings['timedEffects']['listLayout'];
+                const shifted = shiftEffectListForLayout(settings, listLayout);
+                if (shifted) onUpdate('itemLayouts', shifted, { persist: false });
+                onUpdate('timedEffects.listLayout', listLayout);
+              }}
+              panelScale={panelScale}
+              testId="timed-effects-layout-select"
+              variant="segmented"
+            />
+            <SelectRow
+              label={t(lang, 'timedEffectsGrow')}
+              help={t(lang, 'timedEffectsGrowHelp')}
+              value={settings.timedEffects.growDirection}
+              options={growOptions}
+              onChange={nextValue => {
+                const growDirection = nextValue as WidgetSettings['timedEffects']['growDirection'];
+                // Nothing moves on screen: the list's y moves to the edge it now grows from, and the
+                // other widgets are saved where they are. A list switched off cannot be measured; its
+                // empty line's height stands in for it.
+                if (growDirection !== settings.timedEffects.growDirection) {
+                  const viewport = { width: window.innerWidth, height: window.innerHeight };
+                  const bounds = measureItemBounds?.('timedEffects.list') ?? estimateEffectListBounds(settings, viewport);
+                  const listY = bounds ? effectListYForGrowDirection(growDirection, bounds) : null;
+                  onUpdate('itemLayouts', pinItemLayoutsForGrowSwitch(settings, viewport, listY), { persist: false });
+                }
+                onUpdate('timedEffects.growDirection', growDirection);
+              }}
+              panelScale={panelScale}
+              testId="timed-effects-grow-select"
+              variant="segmented"
+            />
+          </>
+        )}
         <SelectRow
           label={t(lang, 'timedEffectsFilter')}
           value={settings.timedEffects.filter}
@@ -825,6 +997,7 @@ export function EffectsTabSections({
 }
 
 interface PresetsTabSectionsProps extends SectionControlProps {
+  layoutSession?: string;
   settings: WidgetSettings;
   onUpdate: UpdateSettingFn;
   /** Folds the settings window into the layout bar; the button is shown only with a handler. */
@@ -838,9 +1011,22 @@ export function PresetsTabSections({
   sections,
   panelScale = 1,
   onStartLayoutEdit,
+  layoutSession,
 }: PresetsTabSectionsProps) {
   const [pendingSlotLoad, setPendingSlotLoad] = useState<number | null>(null);
-  const [pendingReset, setPendingReset] = useState(false);
+  const clustered = usesCluster(settings);
+  const mode = clustered ? 'cluster' : settings.general.hudStyle === 'classic' ? 'classic' : 'free';
+  const modeLabel = t(lang, clustered ? 'compactLayoutCluster' : mode === 'classic' ? 'hudStyleClassic' : 'compactLayoutFree');
+  const table = clustered ? settings.clusterLayouts : settings.itemLayouts;
+  const [resetTarget, setResetTarget] = useState<{ mode: typeof mode; table: typeof table } | null>(null);
+  const [confirmationSession, setConfirmationSession] = useState(layoutSession);
+  if (confirmationSession !== layoutSession) {
+    setConfirmationSession(layoutSession);
+    setPendingSlotLoad(null);
+    setResetTarget(null);
+  }
+  const pendingReset = resetTarget?.mode === mode && resetTarget.table === table;
+  if (resetTarget && !pendingReset) setResetTarget(null);
   // An unanswered load confirmation lapses so a much later single click cannot replace the layout.
   useEffect(() => {
     if (pendingSlotLoad === null) return;
@@ -850,7 +1036,7 @@ export function PresetsTabSections({
   // Resetting moves every widget back at once, so it also asks for a second click.
   useEffect(() => {
     if (!pendingReset) return;
-    const timer = window.setTimeout(() => setPendingReset(false), CONFIRM_AGAIN_MS);
+    const timer = window.setTimeout(() => setResetTarget(null), CONFIRM_AGAIN_MS);
     return () => window.clearTimeout(timer);
   }, [pendingReset]);
   return (
@@ -874,8 +1060,8 @@ export function PresetsTabSections({
         {settings.general.hudStyle === 'compact' && (
           <>
             <SelectRow
-              label={t(lang, 'compactAnchorLabel')}
-              value={settings.general.compactAnchor}
+              label={t(lang, clustered ? 'clusterAnchorLabel' : 'compactAnchorLabel')}
+              value={clustered ? settings.cluster.anchor : settings.general.compactAnchor}
               options={[
                 { value: 'bottomLeft', label: t(lang, 'compactAnchorBottomLeft') },
                 { value: 'bottomRight', label: t(lang, 'compactAnchorBottomRight') },
@@ -884,6 +1070,10 @@ export function PresetsTabSections({
               ]}
               onChange={nextValue => {
                 const compactAnchor = nextValue as WidgetSettings['general']['compactAnchor'];
+                if (clustered) {
+                  onUpdate('cluster.anchor', compactAnchor);
+                  return;
+                }
                 if (compactAnchor === settings.general.compactAnchor) {
                   onUpdate('general.compactAnchor', compactAnchor);
                   return;
@@ -895,6 +1085,7 @@ export function PresetsTabSections({
                 onUpdate('positions', {}, { persist: false });
                 onUpdate('layouts', {}, { persist: false });
                 onUpdate('groupScales', {}, { persist: false });
+                onUpdate('general.freeLayoutTheme', settings.general.iconTheme, { persist: false });
                 onUpdate('general.compactAnchor', compactAnchor, { persist: false });
                 onUpdate('itemLayouts', nextItemLayouts);
               }}
@@ -902,8 +1093,8 @@ export function PresetsTabSections({
               testId="compact-anchor-select"
             />
             <SelectRow
-              label={t(lang, 'compactSizeLabel')}
-              value={settings.general.size}
+              label={t(lang, clustered ? 'clusterSizeLabel' : 'compactSizeLabel')}
+              value={clustered ? settings.cluster.size : settings.general.size}
               options={[
                 { value: 'xsmall', label: t(lang, 'compactSizeXSmall') },
                 { value: 'small', label: t(lang, 'compactSizeSmall') },
@@ -912,6 +1103,10 @@ export function PresetsTabSections({
               ]}
               onChange={nextValue => {
                 const size = nextValue as WidgetSettings['general']['size'];
+                if (clustered) {
+                  onUpdate('cluster.size', size);
+                  return;
+                }
                 if (size === settings.general.size) {
                   onUpdate('general.size', size);
                   return;
@@ -923,18 +1118,19 @@ export function PresetsTabSections({
                 onUpdate('positions', {}, { persist: false });
                 onUpdate('layouts', {}, { persist: false });
                 onUpdate('groupScales', {}, { persist: false });
+                onUpdate('general.freeLayoutTheme', settings.general.iconTheme, { persist: false });
                 onUpdate('general.size', size, { persist: false });
                 onUpdate('itemLayouts', nextItemLayouts);
               }}
               panelScale={panelScale}
               testId="compact-size-select"
             />
-            {typeof window !== 'undefined' && window.innerHeight < 900 && settings.general.size !== 'large' && (
+            {typeof window !== 'undefined' && window.innerHeight < 900 && (clustered ? settings.cluster.size : settings.general.size) !== 'large' && (
               <p className="tw-p-note tw-p-help is-warn" data-compact-size-hint>
                 {t(lang, 'compactSizeSmallScreenHint')}
               </p>
             )}
-            <Note>{t(lang, 'compactAnchorHint')}</Note>
+            <Note>{t(lang, clustered ? 'clusterAnchorHint' : 'compactAnchorHint')}</Note>
           </>
         )}
         <GroupTitle>{t(lang, 'layoutEditingLabel')}</GroupTitle>
@@ -948,18 +1144,23 @@ export function PresetsTabSections({
           data-confirm-pending={pendingReset ? 'true' : undefined}
           onClick={() => {
             if (!pendingReset) {
-              setPendingReset(true);
+              setResetTarget({ mode, table });
               return;
             }
-            setPendingReset(false);
+            setResetTarget(null);
+            if (clustered) {
+              onUpdate('clusterLayouts', {});
+              return;
+            }
             onUpdate('positions', {}, { persist: false });
             onUpdate('layouts', {}, { persist: false });
             onUpdate('groupScales', {}, { persist: false });
+            onUpdate('general.freeLayoutTheme', settings.general.iconTheme, { persist: false });
             onUpdate('itemLayouts', {});
           }}
           style={{ width: '100%', marginTop: 'calc(10px * var(--ps))' }}
         >
-          {t(lang, pendingReset ? 'resetPositionsConfirm' : 'resetPositions')}
+          {t(lang, pendingReset ? 'resetLayoutModeConfirm' : 'resetLayoutMode').replace('{mode}', modeLabel)}
         </button>
       </SettingsSection>
 
@@ -971,7 +1172,14 @@ export function PresetsTabSections({
                 <div className="tw-p-label">{t(lang, 'layoutSlotName')} {index + 1}</div>
                 <p className="tw-p-help">
                   {slot
-                    ? `${t(lang, slot.hudStyle === 'compact' ? 'hudStyleCompact' : 'hudStyleClassic')} · ${new Date(slot.savedAt).toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                    ? [
+                        slot.hudStyle === 'compact'
+                          ? `${t(lang, 'hudStyleCompact')} · ${t(lang, slot.compactLayout === 'cluster' ? 'compactLayoutCluster' : 'compactLayoutFree')}`
+                          : t(lang, 'hudStyleClassic'),
+                        new Date(slot.savedAt).toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US', {
+                          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+                        }),
+                      ].join(' · ')
                     : t(lang, 'layoutSlotEmpty')}
                 </p>
               </div>
@@ -1001,10 +1209,17 @@ export function PresetsTabSections({
                     return;
                   }
                   setPendingSlotLoad(null);
+                  setResetTarget(null);
+                  onUpdate('general.compactLayout', slot.compactLayout ?? 'free', { persist: false, fromLayoutSlot: true });
+                  onUpdate('general.hudStyle', slot.hudStyle, { persist: false });
+                  if (slot.compactLayout === 'cluster') {
+                    onUpdate('cluster', slot.cluster, { persist: false, fromLayoutSlot: true });
+                    onUpdate('clusterLayouts', { ...slot.clusterLayouts });
+                    return;
+                  }
                   onUpdate('positions', {}, { persist: false });
                   onUpdate('layouts', {}, { persist: false });
                   onUpdate('groupScales', {}, { persist: false });
-                  onUpdate('general.hudStyle', slot.hudStyle, { persist: false });
                   onUpdate('general.compactAnchor', slot.compactAnchor, { persist: false });
                   if (slot.size) onUpdate('general.size', slot.size, { persist: false });
                   // The list's y means its top or bottom edge depending on this (older slots: down).

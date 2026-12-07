@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { defaultSettings } from '../../data/defaultSettings';
 import type { WidgetSettings } from '../../types/settings';
 import { useSettings } from '../../hooks/useSettings';
+import { t } from '../../i18n/translations';
 import { PresetSection } from './PresetSection';
 
 function cloneSettings(): WidgetSettings {
@@ -48,10 +49,33 @@ describe('PresetSection', () => {
     delete window.onExportSettings;
   });
 
+  it('asks before replacing the current layouts with an imported preset', async () => {
+    const onImportSettings = vi.fn();
+    vi.stubGlobal('onImportSettings', onImportSettings);
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<PresetSection lang="ko" settings={cloneSettings()} />);
+      });
+      const importButton = Array.from(container.querySelectorAll('button')).find(
+        button => button.textContent === t('ko', 'importPreset'),
+      );
+      await act(async () => importButton?.click());
+      expect(container.textContent).toContain(t('ko', 'presetImportConfirm'));
+      expect(onImportSettings).not.toHaveBeenCalled();
+      const confirm = container.querySelector<HTMLButtonElement>('[data-testid="confirm-preset-import"]');
+      await act(async () => confirm?.click());
+      expect(onImportSettings).toHaveBeenCalledExactlyOnceWith('');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('exports itemLayouts as canonical preset layout data without legacy layout fields', async () => {
     const settings = cloneSettings();
     const onExportSettings = vi.fn();
     window.onExportSettings = onExportSettings;
+    settings.general.compactLayout = 'free';
     settings.positions = { playerInfo: { x: 10, y: 20 } };
     settings.layouts = { playerInfo: 'horizontal' };
     settings.groupScales = { playerInfo: 1.4 };

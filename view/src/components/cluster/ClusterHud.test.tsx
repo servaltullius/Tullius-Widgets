@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+import { act, useLayoutEffect } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
+import { defaultSettings } from '../../data/defaultSettings';
+import { normalizeIconPacks } from '../../data/iconPacks';
+import { mockStats } from '../../data/mockStats';
+import { IconPacksContext } from '../../hooks/useIconPacks';
+import { FONTS_READY_EVENT } from '../../utils/fontsReady';
+import { useClusterPresentation } from './useClusterPresentation';
+import { HudWidgetItems } from '../HudWidgetItems';
+
+describe('cluster HUD through the item renderer', () => {
+  let host: HTMLDivElement, root: Root;
+  let settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
+  const packs = normalizeIconPacks(JSON.stringify({ packs: [{ id: 'fox', icons: ['gold','fire','slot-sword','slot-sword-left'] }] }));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(34, 600, 250, 160));
+    settings = structuredClone(defaultSettings);
+    stats = structuredClone(mockStats);
+    stats.timedEffects = [];
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  async function draw(editing = false, opaque = true) {
+    await act(async () => root.render(<IconPacksContext.Provider value={packs}><HudWidgetItems shouldShow stats={{ ...stats }}
+      settings={{ ...settings }} settingsOpen={editing} lang="ko" itemLayouts={{}} accentColor="#ffffff"
+      visibility={{ opacity: opaque ? 1 : 0, itemMask: null, bypassShowWhen: null }} /></IconPacksContext.Provider>));
+  }
+  async function advance(ms: number) { await act(async () => vi.advanceTimersByTimeAsync(ms)); }
+  const read = (selector: string) => host.querySelector(selector)?.textContent;
+  it('switches from draw to combat, restarts the hold on reentry and expires without packets', async () => {
+    await draw();
+    expect(read('[data-row=life]')).toBeDefined();
+    stats.weaponDrawn = true; await draw();
+    stats.isInCombat = true; stats.weaponDrawn = false; await draw();
+    stats.isInCombat = false; await draw(); await advance(2999);
+    expect(read('[data-row=combat]')).toBeDefined();
+    stats.weaponDrawn = true; await draw(); await advance(100);
+    stats.weaponDrawn = false; await draw(); await advance(2000); await draw(true);
+    expect(host.querySelectorAll('[data-row]')).toHaveLength(2);
+    expect(host.querySelector('[data-folded=true]')).toBeTruthy();
+    await draw(); await advance(999);
+    expect(read('[data-row=life]')).toBeUndefined();
+    await advance(1);
+    expect(read('[data-row=life]')).toBeDefined();
+    settings.cluster.switchOnWeaponDrawn = false; stats.weaponDrawn = true; await draw();
+    expect(read('[data-row=life]')).toBeDefined();
+  });
+  it('uses current and maximum independently, and removes the root for an empty mask', async () => {
+    settings.general.freeCameraDisplay = 'vitals'; stats.freeCamera = true;
+    await draw();
+    expect(host.children).toHaveLength(0);
+    Object.assign(settings.cluster.parts, { health: true, magicka: true, stamina: true });
+    Object.assign(stats.playerInfo, { health: 167.6, healthMax: 280, magicka: 40, magickaMax: undefined, stamina: 250, staminaMax: 250 });
+    await draw();
+    expect(read('[data-part=health]')).toBe('168 / 280');
+    expect(read('[data-part=magicka]')).toBe('40');
+    expect(read('[data-part=stamina]')).toBe('250');
+    expect(host.querySelectorAll('[data-widget-item-id]')).toHaveLength(1);
+    for (const key of Object.keys(settings.cluster.parts) as (keyof typeof settings.cluster.parts)[]) settings.cluster.parts[key] = false;
+    await draw(true);
+    expect(host.querySelector('.cluster-main[data-empty=true]')).toBeTruthy();
+  });
+  it('packs override stats, effects and left-specific slot art in either theme', async () => {
+    stats.equipped.leftHandKind = 'sword';
+    stats.timedEffects = [{ ...mockStats.timedEffects[0], category: 'fire', isDebuff: true, snapshotAtMs: Date.now() }];
+    await draw();
+    expect(host.querySelector('[data-slot=rightHand] svg')).toBeTruthy();
+    expect(host.querySelector('[data-icon=effect-fire] svg')).toBeTruthy();
+    settings.general.iconTheme = 'dororong'; await draw();
+    expect(host.querySelector('[data-slot=rightHand] img')).toBeTruthy();
+    expect(host.querySelector('[data-part=gold] svg')).toBeTruthy();
+    expect(host.querySelector('[data-icon=effect-fire] svg')).toBeTruthy();
+    for (const theme of ['standard','dororong'] as const) {
+      settings.general.iconTheme = theme; settings.general.iconPack = 'fox'; await draw();
+      expect(host.querySelector('[data-part=gold] img')?.getAttribute('src')).toContain('fox/gold.png');
+      expect(host.querySelector('.cluster-effects img')?.getAttribute('src')).toContain('fox/fire.png');
+      expect(host.querySelector('[data-slot=leftHand] img')?.getAttribute('src')).toContain('fox/slot-sword-left.png');
+      expect(host.querySelector('[data-slot=rightHand] img')?.getAttribute('src')).toContain('fox/slot-sword.png');
+    }
+    settings.cluster.effectsPlacement = 'free'; await draw();
+    expect(host.querySelector('[data-widget-item-id=clusterEffects] img')).toBeTruthy();
+    await advance(83000);
+    expect(host.querySelector('[data-widget-item-id=clusterEffects]')).toBeNull();
+  });
+  it('shows only changed names for three seconds, including unequip and simultaneous hand swaps', async () => {
+    await draw();
+    stats.equipped.rightHandPoisonCount = 2; stats.equipped.potionCount = 0;
+    await draw();
+    expect(read('.cluster-name')).toBeUndefined();
+    expect(read('[data-slot=potion]')).toContain('×0');
+    stats.equipped.leftHand = 'Staff'; stats.equipped.leftHandKind = 'staff'; stats.equipped.leftHandChargePct = 16;
+    stats.equipped.rightHand = 'Bow'; stats.equipped.rightHandKind = 'bow';
+    await draw();
+    expect(read('[data-slot=leftHand]')).toContain('16%');
+    expect(read('.cluster-ammo')).toContain('—');
+    expect(host.querySelectorAll('.cluster-name > div')).toHaveLength(2);
+    await advance(2999); stats.equipped.ammoCount = 0; await draw(); expect(read('.cluster-ammo')).toContain('0');
+    await advance(1); expect(read('.cluster-name')).toBeUndefined();
+    stats.equipped.leftHand = 'Bow'; await draw(); expect(read('[data-slot=leftHand]')).toContain('양손');
+    stats.equipped.voice = ''; await draw(); expect(read('.cluster-name')).toContain('비어 있음');
+    settings.equipped.nameDisplay = 'never'; await draw(); expect(read('.cluster-name')).toBeUndefined();
+    settings.equipped.nameDisplay = 'always'; await draw(); await advance(4000);
+    expect(host.querySelectorAll('.cluster-name > div')).toHaveLength(4);
+  });
+  it('rounds resource labels before comparing or replacing their text nodes', async () => {
+    settings.cluster.parts.health = true;
+    Object.assign(stats.playerInfo, { health: 279.6, healthMax: 280 });
+    await draw();
+    const text = host.querySelector('[data-part=health] b');
+    expect(text?.textContent).toBe('280');
+    stats.playerInfo.healthMax = 280.4;
+    await draw();
+    expect(host.querySelector('[data-part=health] b')).toBe(text);
+  });
+
+  it('draws muted default art and no cooldown in empty Dororong voice and potion slots', async () => {
+    settings.general.iconTheme = 'dororong';
+    Object.assign(stats.equipped, { voice: '', voiceCooldownSec: 12, potionCount: null });
+    await draw();
+    for (const slot of ['voice', 'potion']) {
+      const cell = host.querySelector('[data-slot=' + slot + ']');
+      expect(cell?.querySelector('.cluster-art[data-muted=true] svg')).toBeTruthy();
+      expect(cell?.querySelector('img, .cluster-slot-values, .cluster-words')).toBeNull();
+    }
+  });
+
+  it('removes the detached wrapper even if the expiry callback reads an early clock', async () => {
+    settings.cluster.effectsPlacement = 'free';
+    const now = Date.now();
+    stats.timedEffects = [{ ...mockStats.timedEffects[0], snapshotAtMs: now, remainingSec: 1 }];
+    await draw();
+    expect(host.querySelector('[data-widget-item-id=clusterEffects]')).toBeTruthy();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 949);
+    await advance(950);
+    expect(host.querySelector('[data-widget-item-id=clusterEffects]')).toBeNull();
+  });
+
+  it('never commits a life row when closing settings during the combat hold', async () => {
+    const lifeFrames: boolean[] = [];
+    function Rows({ editing }: { editing: boolean }) {
+      const model = useClusterPresentation(true, settings, stats, editing)!;
+      useLayoutEffect(() => { lifeFrames.push(model.life.length > 0); });
+      return null;
+    }
+    const render = (editing: boolean) => act(async () => root.render(<Rows editing={editing} />));
+    stats.isInCombat = true;
+    await render(false);
+    stats.isInCombat = false;
+    await render(false);
+    await advance(100);
+    await render(true);
+    lifeFrames.length = 0;
+    await render(false);
+    expect(lifeFrames.length).toBeGreaterThan(0);
+    expect(lifeFrames).not.toContain(true);
+  });
+
+  it('expires combat hold during editing and formats gold deltas like compact counters', async () => {
+    stats.isInCombat = true;
+    await draw();
+    stats.isInCombat = false;
+    await draw();
+    await draw(true);
+    await advance(3001);
+    settings.cluster.holdSeconds = 10;
+    await draw();
+    expect(host.querySelector('[data-row=combat]')).toBeNull();
+    stats.playerInfo.gold += 12345;
+    await draw();
+    expect(read('[data-part=gold] .cluster-delta')).toBe('+12k');
+  });
+
+  it('keeps measurement subscriptions across unrelated stat packets and only replaces translated labels', async () => {
+    const observe = vi.fn(), disconnect = vi.fn();
+    let created = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      observe = observe;
+      disconnect = disconnect;
+      constructor() { created++; }
+    });
+    stats.equipped.voice = '';
+    stats.timedEffects = [{ ...mockStats.timedEffects[0], snapshotAtMs: Date.now() }];
+    settings.equipped.nameDisplay = 'always';
+    await draw();
+    const observers = created;
+    const subscriptions = observe.mock.calls.length;
+    const listen = vi.spyOn(window, 'addEventListener');
+    for (let i = 0; i < 3; i++) {
+      stats.offense.rightHandDamage++;
+      await draw();
+    }
+    expect(created).toBe(observers);
+    expect(observe).toHaveBeenCalledTimes(subscriptions);
+    expect(listen.mock.calls.filter(([name]) => name === FONTS_READY_EVENT)).toHaveLength(0);
+    settings.equipped.nameDisplay = 'onChange';
+    await draw();
+    await act(async () => root.render(<IconPacksContext.Provider value={packs}><HudWidgetItems shouldShow stats={{ ...stats }}
+      settings={{ ...settings }} settingsOpen={false} lang="en" itemLayouts={{}} accentColor="#ffffff" /></IconPacksContext.Provider>));
+    expect(host.querySelector('.cluster-name')).toBeNull();
+  });
+  it('limits XP numbers to gains and refreshes a resumed clock immediately', async () => {
+    settings.cluster.parts.realTime = true; await draw();
+    expect(read('.cluster-level em')).toBeUndefined();
+    stats.playerInfo.nextLevelTotalXp++; await draw(); expect(read('.cluster-level em')).toBeUndefined();
+    stats.playerInfo.experience++; await draw(); expect(read('.cluster-level em')).toContain('/');
+    await advance(2000); expect(read('.cluster-level em')).toBeUndefined();
+    settings.experience.showNumbers = false; stats.playerInfo.experience++; await draw();
+    expect(read('.cluster-level .cluster-delta')).toBe('+1');
+    const time = read('[data-part=realTime]');
+    await draw(false, false); await advance(60000);
+    expect(read('[data-part=realTime]')).toBe(time);
+    await draw(false, true);
+    expect(read('[data-part=realTime]')).not.toBe(time);
+  });
+});

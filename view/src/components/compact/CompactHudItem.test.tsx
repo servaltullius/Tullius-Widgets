@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultSettings } from '../../data/defaultSettings';
+import { mergeWithDefaults } from '../../hooks/settingsSchema';
 import { mockStats } from '../../data/mockStats';
 import type { WidgetSettings } from '../../types/settings';
 import type { CombatStats } from '../../types/stats';
@@ -28,9 +29,9 @@ describe('CompactHudItem', () => {
     container.remove();
   });
 
-  function render(itemId: string, mutate?: (stats: CombatStats, settings: WidgetSettings) => void) {
+  function render(itemId: string, mutate?: (stats: CombatStats, settings: WidgetSettings) => void, initial = defaultSettings) {
     const stats = structuredClone(mockStats);
-    const settings = structuredClone(defaultSettings);
+    const settings = structuredClone(initial);
     mutate?.(stats, settings);
     act(() => {
       root!.render(<CompactHudItem itemId={itemId} stats={stats} settings={settings} lang="ko" nowMs={NOW_MS} />);
@@ -81,13 +82,14 @@ describe('CompactHudItem', () => {
   });
 
   it('shows the left slot as taken while a two-handed weapon fills both hands', () => {
+    const free = mergeWithDefaults({ schemaVersion: 8, general: { compactLayout: 'free' } });
     const text = render('equipped.leftHand', stats => {
       stats.equipped.rightHand = '긴 활';
       stats.equipped.leftHand = '긴 활';
       stats.equipped.rightHandKind = 'bow';
       stats.equipped.leftHandKind = 'bow';
       stats.equipped.ammoCount = 12;
-    });
+    }, free);
     expect(text).toContain('(양손)');
     expect(text).not.toContain('긴 활');
     expect(text).not.toContain('12');
@@ -97,7 +99,7 @@ describe('CompactHudItem', () => {
       stats.equipped.leftHand = '강철 검';
       stats.equipped.rightHandKind = 'sword';
       stats.equipped.leftHandKind = 'sword';
-    })).toContain('강철 검');
+    }, free)).toContain('강철 검');
   });
 
   it('marks a capped damage reduction with its raw value', () => {

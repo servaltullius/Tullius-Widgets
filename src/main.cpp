@@ -176,6 +176,7 @@ static void SendSettingsToView() {
         // A file that is there but empty, too large or unreadable never reaches the view, which
         // then starts from defaults: tell it, so the player hears about it before changing anything.
         if (TulliusWidgets::NativeStorage::SettingsFileExists(ResolveStorageBasePath())) {
+            TulliusWidgets::NativeStorage::NoteViewLoadFailed();
             logger::warn("The saved settings file could not be read; the view starts from defaults");
             (void)TryInvoke(TulliusWidgets::WidgetInteropContracts::kShowSettingsLoadFailureScript);
         }

@@ -168,6 +168,82 @@ describe('App quick-edit integration', () => {
     }
   });
 
+  it.each(['unreadable', 'future', 'normal'])('dismisses onboarding with the %s file protection policy', async source => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    window.onSettingsChanged = save;
+    const dismiss = () => Array.from(container.querySelectorAll('button')).find(button => /다시 보지 않기|show again/i.test(button.textContent ?? ''));
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      if (source === 'unreadable') {
+        await act(async () => window.showSettingsLoadFailure?.());
+      } else {
+        await act(async () => window.updateSettings?.(JSON.stringify({
+          schemaVersion: source === 'future' ? 9 : 8, general: { compactLayout: 'cluster', onboardingSeen: false },
+        })));
+      }
+      expect(dismiss()).toBeDefined();
+      await act(async () => dismiss()!.click());
+      expect(dismiss()).toBeUndefined();
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      if (source === 'normal') {
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(save.mock.lastCall![0]).general.onboardingSeen).toBe(true);
+      } else {
+        expect(save).not.toHaveBeenCalled();
+        await act(async () => {
+          window.updateSettings?.(JSON.stringify({ schemaVersion: 8, general: { compactLayout: 'cluster', onboardingSeen: false } }));
+        });
+        expect(dismiss()).toBeUndefined();
+      }
+    } finally {
+      delete window.onSettingsChanged;
+    }
+  });
+
+  it.each(['unreadable', 'future', 'missing'])('guards the first-open save from the %s file result', async source => {
+    vi.useFakeTimers();
+    const saved = vi.fn();
+    window.onSettingsChanged = saved;
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      if (source === 'future') {
+        await act(async () => window.updateSettings?.(JSON.stringify({
+          schemaVersion: 9, rev: 52,
+          general: { compactLayout: 'free' }, cluster: { noticeState: 'pending' },
+          itemLayouts: { futureItem: { x: 1 } }, clusterLayouts: { futureCluster: { dx: 30 } },
+        })));
+      } else if (source === 'unreadable') {
+        await act(async () => window.showSettingsLoadFailure?.());
+      }
+      await act(async () => window.toggleSettings?.());
+      if (source === 'unreadable') {
+        const dismiss = document.querySelector<HTMLButtonElement>('[data-settings-file-notice-dismiss]');
+        expect(dismiss).not.toBeNull();
+        await act(async () => dismiss!.click());
+        await act(async () => window.closeSettings?.());
+        await act(async () => window.toggleSettings?.());
+      }
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      if (source === 'missing') {
+        expect(saved).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(saved.mock.lastCall![0])).toMatchObject({
+          general: { compactLayout: 'cluster', onboardingSeen: true }, itemLayouts: {}, loadedFile: false,
+        });
+      } else {
+        expect(saved).not.toHaveBeenCalled();
+      }
+    } finally {
+      delete window.onSettingsChanged;
+    }
+  });
+
   it('points to the settings window while a settings backup notice is up, and drops it once dismissed', async () => {
     await act(async () => {
       root = createRoot(container);
@@ -1001,6 +1077,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       (window as TestWindow).toggleSettings?.();

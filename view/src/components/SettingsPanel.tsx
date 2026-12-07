@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import '../assets/panel.css';
-import type { Language, UpdateSettingFn, WidgetItemLayout, WidgetSettings } from '../types/settings';
+import type { CompactLayout, Language, UpdateSettingFn, WidgetItemLayout, WidgetSettings } from '../types/settings';
 import type { SelectedItemLayoutActions } from '../hooks/useSelectedItemLayoutActions';
 import type { WidgetInteractionMode } from '../hooks/useWidgetEditSelection';
-import { t, type LocalizationLanguageEntry } from '../i18n/translations';
+import { t, type LocalizationLanguageEntry, type TranslationKey } from '../i18n/translations';
 import type { SettingsFileNotice } from '../types/settingsFileNotice';
 import {
   type PanelDockPreference,
@@ -34,15 +34,17 @@ import { SelectedWidgetQuickEditCard } from './settings/SelectedWidgetQuickEditC
 import { resolvePanelScale } from './settings/panelScale';
 import {
   getWidgetItemDefaultZIndex,
-  getWidgetItemRegistryEntry,
   getItemShowWhenOptions,
   isBottomAnchoredItem,
   resolveItemShowWhen,
 } from '../data/widgetItemRegistry';
 
+import { isClusterId, usesCluster, resolveClusterRow, getEditableItemRegistryEntry } from '../data/clusterRegistry';
+
 export type SettingsPanelMode = 'settings' | 'layout';
 
 interface SettingsPanelProps {
+  layoutSession?: string;
   settings: WidgetSettings;
   lang: Language;
   effectiveVisible: boolean;
@@ -67,6 +69,12 @@ interface SettingsPanelProps {
   /** The saved settings could not be read; see SettingsFileNotice. */
   settingsFileNotice?: SettingsFileNotice | null;
   onDismissSettingsFileNotice?: () => void;
+  onCompactLayoutChange?: (layout: CompactLayout) => void;
+  clusterNoticeVisible?: boolean;
+  canUndoClusterSwitch?: boolean;
+  onClusterNotice?: (action: 'switch' | 'dismiss' | 'undo') => void;
+  freeLayoutThemeMismatch?: boolean;
+  onResolveFreeLayoutTheme?: (choice: 'match' | 'keep') => void;
 }
 
 const QUICK_EDIT_CARD_WIDTH_PX = 300;
@@ -87,10 +95,26 @@ const CATEGORY_RENDERERS: Record<SettingsCategoryId, CategoryRenderer> = {
   layout: 'layout',
   slots: 'layout',
 };
+const CLUSTER_CATEGORY_DESCRIPTIONS: Partial<Record<SettingsCategoryId, TranslationKey>> = {
+  progression: 'clusterProgressionDescription', combat: 'clusterCombatDescription',
+  equipment: 'clusterEquipmentDescription', effects: 'clusterEffectsDescription',
+};
 
 interface CardPosition {
   left: number;
   top: number;
+}
+
+function LayoutNotice({ id, title, text, children }: { id: string; title: string; text?: string; children: ReactNode }) {
+  return (
+    <div className="tw-w-notice" role="region" aria-label={title} data-testid={id}>
+      <div className="tw-w-notice-body">
+        <div className="tw-w-notice-title">{title}</div>
+        {text && <p className="tw-w-notice-text">{text}</p>}
+        <div className="tw-p-button-row" style={{ marginTop: 'calc(8px * var(--ps))' }}>{children}</div>
+      </div>
+    </div>
+  );
 }
 
 export function SettingsPanel({
@@ -102,6 +126,7 @@ export function SettingsPanel({
   onUpdate,
   accentColor,
   availableLanguages,
+  layoutSession,
   selectedItemId = null,
   selectedItemLayout = null,
   selectedItemLayoutActions,
@@ -112,6 +137,12 @@ export function SettingsPanel({
   onLayoutCheckpoint,
   settingsFileNotice = null,
   onDismissSettingsFileNotice,
+  onCompactLayoutChange,
+  clusterNoticeVisible,
+  canUndoClusterSwitch,
+  onClusterNotice,
+  freeLayoutThemeMismatch,
+  onResolveFreeLayoutTheme,
 }: SettingsPanelProps) {
   const [category, setCategory] = useState<SettingsCategoryId>(() => readStoredSettingsCategory());
   const [mode, setMode] = useState<SettingsPanelMode>('settings');
@@ -129,11 +160,22 @@ export function SettingsPanel({
   const layoutStartRef = useRef<HTMLButtonElement>(null);
   const layoutApplyRef = useRef<HTMLButtonElement>(null);
   // The widget arrangement when layout mode started; cancelling puts it back.
-  const layoutSnapshotRef = useRef<WidgetSettings['itemLayouts'] | null>(null);
+  const clustered = usesCluster(settings);
+  const table = clustered ? 'clusterLayouts' : 'itemLayouts';
+  const layouts = settings[table];
+  const layoutSnapshotRef = useRef<typeof layouts | null>(null);
+  const snapshotAnchor = useRef(settings.cluster.anchor);
+  const snapshotSession = useRef(layoutSession);
+  useLayoutEffect(() => {
+    if (snapshotSession.current === layoutSession) return;
+    snapshotSession.current = layoutSession;
+    layoutSnapshotRef.current = mode === 'layout' ? layouts : null;
+    snapshotAnchor.current = settings.cluster.anchor;
+  }, [layoutSession, mode, layouts, settings.cluster.anchor]);
   // The latest arrangement and callbacks for cancelling from the Esc key handler.
-  const cancelSourceRef = useRef({ itemLayouts: settings.itemLayouts, onUpdate, onLayoutCheckpoint });
+  const cancelSourceRef = useRef({ table, anchor: settings.cluster.anchor, itemLayouts: layouts, onUpdate, onLayoutCheckpoint });
   useEffect(() => {
-    cancelSourceRef.current = { itemLayouts: settings.itemLayouts, onUpdate, onLayoutCheckpoint };
+    cancelSourceRef.current = { table, anchor: settings.cluster.anchor, itemLayouts: layouts, onUpdate, onLayoutCheckpoint };
   });
 
   // Puts the arrangement back as it was when layout mode started. The restore is its own undo
@@ -145,7 +187,10 @@ export function SettingsPanel({
     // Compared by content: edits undone by hand (a size up and back down) need no restore step.
     if (snapshot && snapshot !== source.itemLayouts && JSON.stringify(snapshot) !== JSON.stringify(source.itemLayouts)) {
       source.onLayoutCheckpoint?.();
-      source.onUpdate('itemLayouts', snapshot);
+      if (source.table === 'clusterLayouts' && source.anchor !== snapshotAnchor.current) {
+        source.onUpdate('cluster.anchor', snapshotAnchor.current, { persist: false });
+      }
+      source.onUpdate(source.table, snapshot);
     }
     pendingFocusRef.current = 'settings';
     setMode('settings');
@@ -172,7 +217,7 @@ export function SettingsPanel({
     const scale = resolvePanelScale(window.innerWidth, window.innerHeight);
     setAutoDockSide(resolveAutoDockSide({
       hudStyle: settings.general.hudStyle,
-      compactAnchor: settings.general.compactAnchor,
+      compactAnchor: clustered ? settings.cluster.anchor : settings.general.compactAnchor,
       widgetBounds: measureWidgetBounds?.() ?? [],
       panelScale: scale,
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -221,15 +266,18 @@ export function SettingsPanel({
     layerRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [category, mode, sectionScrollRequest]);
 
-  const selectedRegistryEntry = selectedItemId ? getWidgetItemRegistryEntry(selectedItemId) : null;
+  const clusterId = selectedItemId && isClusterId(selectedItemId) ? selectedItemId : null;
+  const corner = clusterId ? resolveClusterRow(settings, clusterId).corner : null;
+  const scaleRatio = clusterId ? viewport.height / 1080 : 1;
+  const selectedRegistryEntry = selectedItemId ? getEditableItemRegistryEntry(selectedItemId) : null;
   const resolvedSelectedItemLayout: WidgetItemLayout | null = selectedItemId
-    ? selectedItemLayout ?? settings.itemLayouts[selectedItemId] ?? {
+    ? selectedItemLayout ?? (!clusterId ? settings.itemLayouts[selectedItemId] : null) ?? {
       visible: true,
       x: 0,
       y: 0,
       scale: 1,
       locked: false,
-      zIndex: getWidgetItemDefaultZIndex(selectedItemId),
+      zIndex: clusterId ? resolveClusterRow(settings, clusterId).zIndex : getWidgetItemDefaultZIndex(selectedItemId),
     }
     : null;
   const showCard = Boolean(open && selectedRegistryEntry && resolvedSelectedItemLayout);
@@ -270,10 +318,11 @@ export function SettingsPanel({
 
   const windowRect = resolveSettingsWindowRect(dockSide, panelScale, viewport);
   const currentCategory = getSettingsCategory(category);
+  const descriptionKey = (clustered && CLUSTER_CATEGORY_DESCRIPTIONS[category]) || currentCategory.descriptionKey;
   const renderer = CATEGORY_RENDERERS[currentCategory.id];
   const sections = currentCategory.sections;
   const hasSelectedItemActions = Boolean(selectedItemId && selectedItemLayoutActions);
-  const relatedCategory = selectedRegistryEntry ? findCategoryForSection(selectedRegistryEntry.legacyGroupId) : null;
+  const relatedCategory = selectedRegistryEntry && 'legacyGroupId' in selectedRegistryEntry ? findCategoryForSection(selectedRegistryEntry.legacyGroupId) : null;
 
   const changeDockPreference = (next: PanelDockPreference) => {
     setDockPreference(next);
@@ -289,7 +338,8 @@ export function SettingsPanel({
         height: EDIT_BAR_BAND_HEIGHT_PX * panelScale,
       },
     }));
-    layoutSnapshotRef.current = settings.itemLayouts;
+    layoutSnapshotRef.current = layouts;
+    snapshotAnchor.current = settings.cluster.anchor;
     pendingFocusRef.current = 'layout';
     setMode('layout');
   };
@@ -306,7 +356,7 @@ export function SettingsPanel({
   };
 
   const showRelatedSettings = () => {
-    if (!selectedRegistryEntry || !relatedCategory) return;
+    if (!selectedRegistryEntry || !('legacyGroupId' in selectedRegistryEntry) || !relatedCategory) return;
     pendingSectionScrollRef.current = selectedRegistryEntry.legacyGroupId;
     setSectionScrollRequest(request => request + 1);
     setCategory(relatedCategory);
@@ -388,12 +438,42 @@ export function SettingsPanel({
               <header className="tw-w-head">
                 <div>
                   <h2 className="tw-w-title">{t(lang, currentCategory.labelKey)}</h2>
-                  <p className="tw-w-desc">{t(lang, currentCategory.descriptionKey)}</p>
+                  <p className="tw-w-desc">{t(lang, descriptionKey)}</p>
                 </div>
                 <button type="button" className="tw-p-btn" data-panel-close="true" onClick={onClose}>
                   {t(lang, 'close')} <span className="tw-p-key">Esc</span>
                 </button>
               </header>
+              {clusterNoticeVisible && onClusterNotice && (
+                <LayoutNotice
+                  id="cluster-notice"
+                  title={t(lang, canUndoClusterSwitch ? 'clusterNoticeSwitched' : 'clusterNoticeTitle')}
+                  text={t(lang, 'clusterNoticeText')}
+                >
+                  {canUndoClusterSwitch ? (
+                    <button type="button" className="tw-p-btn is-small" data-testid="cluster-notice-undo" onClick={() => onClusterNotice('undo')}>
+                      {t(lang, 'clusterNoticeUndo')}
+                    </button>
+                  ) : <>
+                    <button type="button" className="tw-p-btn is-primary is-small" data-testid="cluster-notice-switch" onClick={() => onClusterNotice('switch')}>
+                      {t(lang, 'clusterNoticeSwitch')}
+                    </button>
+                    <button type="button" className="tw-p-btn is-small" data-testid="cluster-notice-dismiss" onClick={() => onClusterNotice('dismiss')}>
+                      {t(lang, 'clusterNoticeDismiss')}
+                    </button>
+                  </>}
+                </LayoutNotice>
+              )}
+              {freeLayoutThemeMismatch && onResolveFreeLayoutTheme && (
+                <LayoutNotice id="free-theme-notice" title={t(lang, 'freeThemeNoticeTitle')} text={t(lang, 'freeThemeNoticeText')}>
+                  <button type="button" className="tw-p-btn is-primary is-small" data-testid="free-theme-match" onClick={() => onResolveFreeLayoutTheme('match')}>
+                    {t(lang, 'freeThemeMatch')}
+                  </button>
+                  <button type="button" className="tw-p-btn is-small" data-testid="free-theme-keep" onClick={() => onResolveFreeLayoutTheme('keep')}>
+                    {t(lang, 'freeThemeKeep')}
+                  </button>
+                </LayoutNotice>
+              )}
               {settingsFileNotice && (
                 <div
                   className="tw-w-notice"
@@ -436,6 +516,7 @@ export function SettingsPanel({
                     panelScale={panelScale}
                     panelDock={dockPreference}
                     onPanelDockChange={changeDockPreference}
+                    onCompactLayoutChange={onCompactLayoutChange}
                   />
                 )}
                 {renderer === 'widgets' && (
@@ -453,6 +534,7 @@ export function SettingsPanel({
                 )}
                 {renderer === 'layout' && (
                   <PresetsTabSections
+                    layoutSession={layoutSession}
                     lang={lang}
                     settings={settings}
                     onUpdate={onUpdate}
@@ -518,19 +600,23 @@ export function SettingsPanel({
               lang={lang}
               title={t(lang, selectedRegistryEntry.labelKey)}
               layout={resolvedSelectedItemLayout}
-              anchorBottom={isBottomAnchoredItem(selectedItemId, settings)}
-              minScale={selectedRegistryEntry.minScale}
-              maxScale={selectedRegistryEntry.maxScale}
+              cluster={Boolean(clusterId)}
+              anchorRight={corner?.endsWith('Right')}
+              anchorBottom={clusterId === 'clusterEffects' ? settings.cluster.effectsGrowDirection === 'up' : corner ? corner.startsWith('bottom') : isBottomAnchoredItem(selectedItemId, settings)}
+              minScale={selectedRegistryEntry.minScale * scaleRatio}
+              maxScale={selectedRegistryEntry.maxScale * scaleRatio}
               onToggleVisible={selectedItemLayoutActions?.setSelectedItemVisible}
               onScaleChange={selectedItemLayoutActions?.setSelectedItemScale}
               onNudgeX={deltaX => selectedItemLayoutActions?.nudgeSelectedItem(deltaX, 0)}
               onNudgeY={deltaY => selectedItemLayoutActions?.nudgeSelectedItem(0, deltaY)}
               onReset={selectedItemLayoutActions?.resetSelectedItemPosition}
               onToggleLocked={selectedItemLayoutActions?.setSelectedItemLocked}
+              canBringForward={selectedItemLayoutActions?.canBringForward}
+              canSendBackward={selectedItemLayoutActions?.canSendBackward}
               onBringForward={selectedItemLayoutActions?.bringSelectedItemForward}
               onSendBackward={selectedItemLayoutActions?.sendSelectedItemBackward}
-              showWhen={resolveItemShowWhen(selectedItemId, resolvedSelectedItemLayout, settings.general.hudStyle)}
-              showWhenOptions={getItemShowWhenOptions(selectedItemId)}
+              showWhen={clusterId ? undefined : resolveItemShowWhen(selectedItemId, resolvedSelectedItemLayout, settings.general.hudStyle)}
+              showWhenOptions={clusterId ? undefined : getItemShowWhenOptions(selectedItemId)}
               onShowWhenChange={next => onUpdate(`itemLayouts.${selectedItemId}.showWhen`, next)}
               onShowRelatedSettings={relatedCategory ? showRelatedSettings : undefined}
               onClose={onDeselectItem}

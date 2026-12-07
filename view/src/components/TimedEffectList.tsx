@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import type { EffectCategory, TimedEffect } from '../types/stats';
 import { CompactIconThemeContext, getCompactStatArt } from './compact/compactIconTheme';
+import { ClusterIcon } from './cluster/ClusterIcon';
+import { fitEffectRows } from '../utils/clusterPresentation';
 import { useEffectListFit } from '../hooks/useEffectListFit';
 
 const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
@@ -82,6 +84,9 @@ interface TimedEffectListProps {
    * caller, whose rows have a fixed height.
    */
   growDirection?: 'down' | 'up';
+  availableRoom?: number;
+  cluster?: boolean;
+  previewEmpty?: boolean;
   variant?: 'card' | 'compact';
 }
 
@@ -142,7 +147,7 @@ export function TimedEffectList({
   emptyLabel,
   layout = 'vertical',
   growDirection = 'down',
-  variant = 'card',
+  variant = 'card', availableRoom, cluster = false, previewEmpty = true,
 }: TimedEffectListProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const iconSource = useContext(CompactIconThemeContext);
@@ -187,11 +192,13 @@ export function TimedEffectList({
 
   const effectsKey = sorted.map(item => item.effect.stableKey).join('|');
   const cardFit = useEffectListFit(cardListRef, variant === 'card' && growDirection === 'up', layout, effectsKey);
-  const visibleLimit = Math.max(1, Math.min(maxVisible, cardFit));
+  const fit = availableRoom === undefined ? null : fitEffectRows(sorted.length, maxVisible, availableRoom);
+  const visibleLimit = fit?.rows ?? Math.max(1, Math.min(maxVisible, cardFit));
   const visible = sorted.slice(0, visibleLimit);
   const hiddenCount = Math.max(0, sorted.length - visible.length);
 
-  if (visible.length === 0) {
+  if (!sorted.length || (!visible.length && !fit?.more)) {
+    if (cluster && (!previewEmpty || sorted.length > 0 || (availableRoom ?? Infinity) < 13)) return null;
     return <div className={variant === 'compact' ? 'tw-ceffect-empty' : 'tw-effect-empty'}>{emptyLabel}</div>;
   }
 
@@ -207,6 +214,8 @@ export function TimedEffectList({
           >
             <span className="tw-ceffect-name">
               {(() => {
+                if (cluster) return <ClusterIcon name={effect.category === 'fire' && effect.isDebuff ? 'effect-fire' : effect.category}
+                  packName={effect.category} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[effect.category]} />;
                 const art = getCompactStatArt(iconSource, effect.category);
                 if (art) {
                   // Drawn at 20 px over the line icon's 12 px footprint so rows keep their pitch.
@@ -223,9 +232,9 @@ export function TimedEffectList({
                   />
                 );
               })()}
-              <span className="tw-ceffect-label">{getPrimaryLabel(effect)}</span>
+              <span className="tw-ceffect-label" key={cluster ? getPrimaryLabel(effect) : undefined}>{getPrimaryLabel(effect)}</span>
               {MAGNITUDE_CATEGORIES.has(effect.category) && Math.round(effect.magnitude) > 0 && (
-                <span className="tw-ceffect-magnitude">
+                <span className="tw-ceffect-magnitude" key={cluster ? effect.magnitude : undefined}>
                   {effect.isDebuff ? '\u2212' : '+'}{Math.round(effect.magnitude)}
                 </span>
               )}
@@ -238,7 +247,7 @@ export function TimedEffectList({
             </span>
           </div>
         ))}
-        {hiddenCount > 0 && <div className="tw-ceffect-more">+{hiddenCount}</div>}
+        {hiddenCount > 0 && <div className="tw-ceffect-more" key={cluster ? hiddenCount : undefined}>+{hiddenCount}</div>}
       </div>
     );
   }

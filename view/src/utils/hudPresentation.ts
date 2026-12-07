@@ -18,11 +18,13 @@ export type HudValueTone = 'default' | 'warning' | 'danger';
 export type HudSettingsSyncState = 'idle' | 'retrying' | 'failed' | 'saved';
 
 export interface ExperienceProgress {
+  levelUpPending: boolean;
   currentXp: number;
   totalXpForNextLevel: number;
 }
 
 export interface HudVisibilityInputs {
+  clusterItemIds?: ReadonlySet<string>;
   visible: boolean;
   hasLiveStats: boolean;
   general: WidgetSettings['general'];
@@ -95,6 +97,12 @@ export function formatThousands(value: number): string {
   return rounded < 0 ? `-${digits}` : digits;
 }
 
+export function formatDeltaMagnitude(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
+  return formatThousands(value);
+}
+
 export function formatGold(value: number): string {
   return formatThousands(value);
 }
@@ -117,6 +125,7 @@ export function resolveExperienceProgress(playerInfo: PlayerInfo): ExperiencePro
   return {
     currentXp,
     totalXpForNextLevel,
+    levelUpPending: playerInfo.nextLevelTotalXp > 0 && playerInfo.experience >= playerInfo.nextLevelTotalXp,
   };
 }
 
@@ -175,13 +184,15 @@ function collectItemSignature(itemId: string, stats: CombatStats): string | null
 export function buildItemChangeSignatures(
   stats: CombatStats,
   itemLayouts: Record<string, WidgetItemLayout>,
+  clusterItemIds?: ReadonlySet<string>,
 ): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const itemId of WIDGET_ITEM_IDS) {
-    if (!itemLayouts[itemId]?.visible) continue;
+  for (const itemId of clusterItemIds ?? WIDGET_ITEM_IDS) {
+    if (!clusterItemIds && !itemLayouts[itemId]?.visible) continue;
     const signature = collectItemSignature(itemId, stats);
     if (signature !== null) {
-      out[itemId] = signature;
+      const hand = itemId === 'equipped.rightHand' ? 'rightHandDamage' : itemId === 'equipped.leftHand' ? 'leftHandDamage' : null;
+      out[itemId] = clusterItemIds && hand ? signature + '|' + stats.offense[hand] : signature;
     }
   }
   return out;
@@ -306,6 +317,7 @@ export function resolveHudVisibility({
   stats,
   settingsOpen,
   itemLayouts,
+  clusterItemIds,
   nowMs,
   lastChangeAtByItem,
   previous,
@@ -322,7 +334,7 @@ export function resolveHudVisibility({
   if (stats.freeCamera) {
     if (general.freeCameraDisplay === 'hide') return { ...HIDDEN_HUD, ...inactive };
     if (general.freeCameraDisplay === 'vitals') {
-      const vitals = new Set<string>(VITAL_ITEM_IDS.filter(itemId => itemLayouts[itemId]?.visible));
+      const vitals = new Set<string>(VITAL_ITEM_IDS.filter(itemId => clusterItemIds ? clusterItemIds.has(itemId) : itemLayouts[itemId]?.visible));
       return { ...VISIBLE_HUD, itemMask: vitals, bypassShowWhen: vitals, ...inactive };
     }
     return { ...VISIBLE_HUD, ...inactive };
@@ -335,7 +347,7 @@ export function resolveHudVisibility({
   if (autoHide.showOnChange) {
     const windowMs = general.changeDisplaySeconds * 1000;
     for (const [itemId, changedAt] of Object.entries(lastChangeAtByItem)) {
-      if (!itemLayouts[itemId]?.visible) continue;
+      if (!(clusterItemIds ? clusterItemIds.has(itemId) : itemLayouts[itemId]?.visible)) continue;
       const expiresAt = changedAt + windowMs;
       if (expiresAt > nowMs && (changeExpiresAt === null || expiresAt > changeExpiresAt)) {
         changeExpiresAt = expiresAt;

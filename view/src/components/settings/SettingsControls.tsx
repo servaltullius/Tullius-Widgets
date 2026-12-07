@@ -7,6 +7,7 @@ import { isHotkeyCaptureActive } from '../../utils/hotkeys';
 export interface SelectOption {
   value: string;
   label: string;
+  disabled?: boolean;
 }
 
 interface SettingRowProps {
@@ -73,12 +74,13 @@ interface SegmentedProps {
 export function Segmented({ value, options, onChange, ariaLabel, testId }: SegmentedProps) {
   // Arrow keys move the choice and the keyboard focus together, like a native radio group.
   const moveBy = (group: HTMLElement, step: number) => {
-    const index = options.findIndex(option => option.value === value);
-    const nextIndex = (Math.max(0, index) + step + options.length) % options.length;
-    const next = options[nextIndex];
+    const enabled = options.filter(option => !option.disabled);
+    const index = enabled.findIndex(option => option.value === value);
+    const nextIndex = (Math.max(0, index) + step + enabled.length) % enabled.length;
+    const next = enabled[nextIndex];
     if (!next || next.value === value) return;
     onChange(next.value);
-    group.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextIndex]?.focus();
+    group.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')[nextIndex]?.focus();
   };
   return (
     <div
@@ -102,6 +104,8 @@ export function Segmented({ value, options, onChange, ariaLabel, testId }: Segme
           type="button"
           role="radio"
           aria-checked={option.value === value}
+          disabled={option.disabled}
+          className={option.disabled ? 'tw-p-btn' : undefined}
           tabIndex={option.value === value ? 0 : -1}
           data-testid={testId ? `${testId}-option-${option.value}` : undefined}
           // Picking the current option again is passed on too: after a failed save it saves again.
@@ -142,24 +146,26 @@ interface SliderRowProps {
   min: number;
   max: number;
   step?: number;
+  disabled?: boolean;
   onChange: (value: number) => void;
   formatValue?: (value: number) => string;
   testId?: string;
 }
 
 // The callbacks and limits pass through unchanged; only the look is shared.
-export function SliderRow({ label, help, value, min, max, step = 1, onChange, formatValue, testId }: SliderRowProps) {
+export function SliderRow({ label, help, value, min, max, step = 1, disabled, onChange, formatValue, testId }: SliderRowProps) {
   const span = max - min;
   const fill = span > 0 ? Math.min(100, Math.max(0, ((value - min) / span) * 100)) : 0;
   return (
     <SettingRow label={label} help={help}>
-      <span className="tw-p-slider">
+      <span className="tw-p-slider" style={disabled ? { opacity: 0.45 } : undefined}>
         <input
           type="range"
           min={min}
           max={max}
           step={step}
           value={value}
+          disabled={disabled}
           data-testid={testId}
           aria-label={typeof label === 'string' ? label : undefined}
           style={{ '--fill': `${fill}%` } as CSSProperties}

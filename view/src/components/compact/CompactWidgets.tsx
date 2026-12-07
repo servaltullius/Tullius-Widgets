@@ -22,7 +22,7 @@ import {
 import { standardStatIconMap } from '../../data/standardStatIcons';
 import { CompactIconThemeContext, getCompactSlotArt, getCompactStatArt } from './compactIconTheme';
 import type { EquippedItemKind, PotionKind } from '../../types/stats';
-import { formatThousands } from '../../utils/hudPresentation';
+import { formatDeltaMagnitude, formatThousands } from '../../utils/hudPresentation';
 import { useCooldown } from '../../hooks/useCooldown';
 
 export type CompactTone = 'default' | 'warning' | 'danger' | 'capped' | 'muted';
@@ -49,12 +49,6 @@ function useValueDelta(value: number | undefined): { delta: number; key: number 
   }, [value]);
 
   return state;
-}
-
-function formatDeltaMagnitude(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
-  return formatThousands(value);
 }
 
 // Below the value by default: above it the badge sits right under the combat row and reads

@@ -343,6 +343,15 @@ void StatsJsonWriter::AppendPlayerInfo(const PlayerInfoSnapshot& playerInfo)
     json_ += ',';
     json_ += "\"playtimeHours\":";
     AppendFloat(static_cast<float>(playerInfo.playtimeHours));
+    json_ += ',';
+    json_ += "\"healthMax\":";
+    AppendFloat(playerInfo.healthMax);
+    json_ += ',';
+    json_ += "\"magickaMax\":";
+    AppendFloat(playerInfo.magickaMax);
+    json_ += ',';
+    json_ += "\"staminaMax\":";
+    AppendFloat(playerInfo.staminaMax);
     json_ += '}';
 }
 
