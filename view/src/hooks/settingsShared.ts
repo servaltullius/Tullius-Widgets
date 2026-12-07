@@ -5,6 +5,20 @@ import { setClusterRow } from '../utils/clusterLayoutEditing';
 import { isPlainObject } from '../utils/normalize';
 
 export const SETTINGS_SCHEMA_VERSION = 8;
+const MAX_SETTINGS_REVISION = 0xffffffff;
+
+export function isSettingsRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_SETTINGS_REVISION;
+}
+
+export function nextSettingsRevision(revision: number): number {
+  return (revision + 1) >>> 0;
+}
+
+export function isNewerSettingsRevision(candidate: number, reference: number): boolean {
+  const distance = (candidate - reference) >>> 0;
+  return distance !== 0 && distance < 0x80000000;
+}
 
 const DEFAULT_ITEM_LAYOUT: WidgetItemLayout = {
   visible: true,
@@ -30,7 +44,7 @@ export function readRevision(value: unknown): number | null {
 }
 
 /**
- * The saved settings file this view took in this session, if any: every save carries it, so the
+ * The saved settings file this view applied in the current generation: every save carries it, so the
  * plugin can tell a save that follows on from the file on disk from one that would replace a file
  * the view never read (see src/SettingsBackups.h).
  */
@@ -46,11 +60,13 @@ export function serializeSettingsPayload(
   settings: WidgetSettings,
   revision: number,
   loaded: LoadedSettingsFile = NO_LOADED_SETTINGS_FILE,
+  baseGen = 0,
 ): string {
   return JSON.stringify({
     ...settings,
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     rev: revision,
+    baseGen,
     loadedFile: loaded.taken,
     loadedRev: loaded.rev,
   });

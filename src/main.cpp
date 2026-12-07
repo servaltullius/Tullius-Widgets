@@ -171,22 +171,15 @@ static void SendSettingsToView() {
     // Send available assets before applying the saved selections.
     SendIconPacksToView();
     SendUserFontsToView();
-    std::string json = TulliusWidgets::NativeStorage::LoadSettings(ResolveStorageBasePath());
-    if (json.empty()) {
-        // A file that is there but empty, too large or unreadable never reaches the view, which
-        // then starts from defaults: tell it, so the player hears about it before changing anything.
-        if (TulliusWidgets::NativeStorage::SettingsFileExists(ResolveStorageBasePath())) {
-            TulliusWidgets::NativeStorage::NoteViewLoadFailed();
-            logger::warn("The saved settings file could not be read; the view starts from defaults");
-            (void)TryInvoke(TulliusWidgets::WidgetInteropContracts::kShowSettingsLoadFailureScript);
-        }
-        return;
-    }
-    // The view adopts the file it receives here, so the plugin applies the same file: otherwise a
-    // failed save earlier in the session leaves the two on different hotkeys or camera policy.
-    TulliusWidgets::WidgetHotkeys::ApplyHotkeysFromSettingsJson(json);
-    if (!TryInteropCall(TulliusWidgets::WidgetInteropContracts::kUpdateSettings, json.c_str())) return;
-    logger::info("Saved settings sent to view");
+    TulliusWidgets::NativeStorage::ReadSettingsAsync(
+        ResolveStorageBasePath(), TulliusWidgets::SettingsSync::ReadRequest::Send,
+        [](std::string message) {
+            if (auto* tasks = SKSE::GetTaskInterface()) {
+                tasks->AddTask([message = std::move(message)]() {
+                    (void)TryInteropCall(TulliusWidgets::WidgetInteropContracts::kSettingsState, message.c_str());
+                });
+            }
+        });
 }
 
 static void SendRuntimeDiagnosticsToView() {
@@ -278,7 +271,7 @@ static void RegisterWidgetHotkeys() {
     TulliusWidgets::WidgetHotkeys::RegisterDefaultHotkeys(hotkeyCallbacks);
     // Saved key bindings apply from startup, before the view is ready.
     const auto savedSettings = TulliusWidgets::NativeStorage::LoadSettings(ResolveStorageBasePath());
-    if (!savedSettings.empty()) {
+    if (!TulliusWidgets::SelfTestSession::IsActive()) {
         TulliusWidgets::WidgetHotkeys::ApplyHotkeysFromSettingsJson(savedSettings);
     }
 }

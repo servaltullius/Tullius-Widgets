@@ -1,9 +1,12 @@
+import type { SettingsResult } from './settingsSync';
+
 export {};
 
 declare global {
   interface TulliusWidgetsBridgeV1 {
     updateStats?: (jsonString: string) => void;
     updateSettings?: (jsonString: string) => void;
+    settingsState?: (message: string) => void;
     updateRuntimeStatus?: (jsonString: string) => void;
     importSettingsFromNative?: (jsonString: string) => void;
     toggleSettings?: () => void;
@@ -29,6 +32,7 @@ declare global {
 
     updateStats?: (jsonString: string) => void;
     updateSettings?: (jsonString: string) => void;
+    settingsState?: (message: string) => void;
     updateRuntimeStatus?: (jsonString: string) => void;
     importSettingsFromNative?: (jsonString: string) => void;
     toggleSettings?: () => void;
@@ -44,7 +48,9 @@ declare global {
     runSelfTest?: (runId: string, pluginVersion?: string) => void;
 
     onSettingsChanged?: (jsonString: string) => void;
-    onSettingsSyncResult?: (success: boolean, revision?: number) => void;
+    onSettingsSyncResult?: (revision: number | undefined, result: SettingsResult, baseGen?: number) => void;
+    requestSettings?: (argument: string) => void;
+    onSettingsReceived?: (generation: string) => void;
     onExportSettings?: (jsonString: string) => void;
     onImportSettings?: (argument: string) => void;
     onRequestUnfocus?: (argument: string) => void;

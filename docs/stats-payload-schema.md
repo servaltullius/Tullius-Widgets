@@ -216,9 +216,15 @@
 
 - `onExportResult(success: boolean)`
 - `onImportResult(success: boolean)`
-- `onSettingsSyncResult(success: boolean, revision?: number)`
-  - `revision`은 설정 저장 요청 payload의 `rev`를 그대로 반영하는 선택 인자입니다.
-  - 크기 초과로 거절해도 읽을 수 있는 요청 번호를 돌려줍니다. UI는 이미 폐기한 요청의 응답을 무시합니다. 번호 없는 응답은 가장 최근에 전송해 대기 중인 요청에 적용합니다.
-  - 기존 백업 보호를 거친 뒤 매 쓰기 시도 직전에 디스크의 번호를 다시 확인합니다. 디스크 번호가 더 크거나 같은 번호의 내용이 다르면 파일을 보존하고 실패를 알립니다. 같은 번호와 같은 바이트는 이미 기록된 성공입니다. 어느 한쪽 번호를 읽을 수 없으면 기존 저장 절차를 따릅니다.
-  - 네이티브가 기존 파일을 읽지 못했거나 화면이 파일 해석·적용 실패를 알린 뒤에는 수동 저장으로 복구할 수 있습니다. 실패 통지 뒤에 받은 요청이 파일을 채택했다고 보고하지 않은 경우에만 번호 충돌을 허용합니다. 기존 백업 규칙에 따라 필요한 사본을 먼저 만들며, 백업에 실패하면 원본을 보존합니다. 실패 통지 전에 받은 시작 기본값 요청에는 번호 검사를 적용합니다. 이후 `loadedFile: true`인 요청을 받으면 그 요청부터 복구 예외를 해제합니다.
-  - 구버전 UI는 첫 번째 인자 `success`만 읽어도 동작합니다.
+- `onSettingsSyncResult(rev: number | undefined, result: 'ok' | 'failed' | 'stale' | 'superseded', baseGen?: number)`
+  - `rev`는 설정 저장 요청의 uint32 번호입니다. 화면은 현재 세대의 최신 요청 결과를 처리합니다. 번호를 읽을 수 없는 요청의 실패는 `undefined`로 전송합니다.
+  - 저장 요청은 화면이 받은 세대 `baseGen`과 `rev`, `loadedFile`, `loadedRev`를 보냅니다. 네이티브는 판정에 통과한 페이로드를 그대로 저장합니다.
+
+## 5) 설정 상태 브리지
+
+- `requestSettings()`와 게임 로드 시 상태 전송은 디스크를 관찰한 뒤 현재 상태를 전달합니다. 쓰기가 대기 중이거나 진행 중이면 쓰기가 끝난 뒤 처리합니다.
+- `settingsState(json)`은 `{ gen, kind, external, body?, lastWrite?, lastCommit? }`를 문자열 인자 하나로 전달합니다. `kind`는 `file`, `missing`, `unreadable`, `notSendable` 중 하나입니다.
+- `file`에는 BOM을 제외한 원문이 들어갑니다. `unreadable`은 미관찰 상태인 세대 0에서만 전송하며 화면은 1초마다 다시 요청합니다. 식별 이력이 있는 상태에서 읽을 수 없으면 마지막으로 식별한 상태를 그대로 보냅니다.
+- `lastWrite`는 이 세대의 마지막 저장 결과 `{ rev, result }`이고, `lastCommit`은 마지막 성공의 rev입니다. 화면은 저장 결과가 미확인이면 3초마다 상태를 요청해 회복을 시도합니다.
+- `onSettingsReceived(gen)`과 `onSettingsLoadFailed(gen, reason)`은 진단용입니다. 실패 정보는 문자열 인자 하나에 JSON으로 전달됩니다.
+- 이전 `updateSettings(json)`는 세대 0의 첫 상태를 주입하는 호환 경로입니다.

@@ -305,7 +305,7 @@ describe('hudPresentation', () => {
       warningCode: 'missing-address-library',
     })).toBe('현재 런타임용 Address Library 파일이 없습니다.');
 
-    expect(getSettingsSyncWarningText('en', 'retrying', null)).toBe('Retrying settings save...');
-    expect(getSettingsSyncWarningText('en', 'idle', false)).toBe('Failed to save settings. Check file path and permissions.');
+    expect(getSettingsSyncWarningText('en', 'retrying')).toBe('Retrying settings save...');
+    expect(getSettingsSyncWarningText('en', 'failed')).toBe('Failed to save settings. Check file path and permissions.');
   });
 });

@@ -21,6 +21,8 @@ export async function newInstall(page: Page) {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'sendDataToSKSE', { value: () => undefined });
     window.__e2eSaves = [];
+    window.__e2eGen = 1;
+    window.requestSettings = () => window.settingsState?.(JSON.stringify({ gen: 1, kind: 'missing', external: false }));
     window.onSettingsChanged = json => window.__e2eSaves?.push(json);
   });
   await page.goto('/');

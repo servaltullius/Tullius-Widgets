@@ -2,6 +2,8 @@ import { BRIDGE_CALLBACKS } from '../constants/bridge';
 
 /** The calls this page makes into the plugin (each a function the plugin puts on `window`). */
 export type NativeCallName =
+  | typeof BRIDGE_CALLBACKS.requestSettings
+  | typeof BRIDGE_CALLBACKS.onSettingsReceived
   | typeof BRIDGE_CALLBACKS.onSettingsChanged
   | typeof BRIDGE_CALLBACKS.onSettingsLoadFailed
   | typeof BRIDGE_CALLBACKS.onRequestUnfocus

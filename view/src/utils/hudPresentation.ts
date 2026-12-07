@@ -15,7 +15,7 @@ const FULL_RESOURCE_PERCENT = 99.5;
 export const VITAL_ITEM_IDS = ['player.health', 'player.magicka', 'player.stamina'] as const;
 
 export type HudValueTone = 'default' | 'warning' | 'danger';
-export type HudSettingsSyncState = 'idle' | 'retrying' | 'failed' | 'saved';
+import type { SettingsSyncState } from '../hooks/useSettingsSync';
 
 export interface ExperienceProgress {
   levelUpPending: boolean;
@@ -405,14 +405,13 @@ export function getRuntimeWarningText(
 
 export function getSettingsSyncWarningText(
   lang: Language,
-  settingsSyncState: HudSettingsSyncState,
-  lastSettingsSyncOk: boolean | null,
+  settingsSyncState: SettingsSyncState,
 ): string | null {
   if (settingsSyncState === 'retrying') {
     return t(lang, 'settingsSyncRetrying');
   }
 
-  if (settingsSyncState === 'failed' || lastSettingsSyncOk === false) {
+  if (settingsSyncState === 'failed') {
     return t(lang, 'settingsSyncFailed');
   }
 

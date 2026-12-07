@@ -3,7 +3,7 @@
 namespace TulliusWidgets::WidgetInteropContracts {
 
 inline constexpr char kUpdateStats[] = "updateStats";
-inline constexpr char kUpdateSettings[] = "updateSettings";
+inline constexpr char kSettingsState[] = "settingsState";
 inline constexpr char kUpdateRuntimeStatus[] = "updateRuntimeStatus";
 inline constexpr char kImportSettingsFromNative[] = "importSettingsFromNative";
 inline constexpr char kSetHUDColor[] = "setHUDColor";
@@ -13,6 +13,8 @@ inline constexpr char kShowSettingsBackupNotice[] = "showSettingsBackupNotice";
 // Self-test session only (SelfTestRuntime.h): called as runSelfTest("<run id>", "<plugin version>").
 inline constexpr char kRunSelfTest[] = "runSelfTest";
 
+inline constexpr char kRequestSettings[] = "requestSettings";
+inline constexpr char kOnSettingsReceived[] = "onSettingsReceived";
 inline constexpr char kOnSettingsChanged[] = "onSettingsChanged";
 inline constexpr char kOnExportSettings[] = "onExportSettings";
 inline constexpr char kOnImportSettings[] = "onImportSettings";
@@ -30,7 +32,6 @@ inline constexpr char kOnSettingsSyncResult[] = "onSettingsSyncResult";
 inline constexpr char kToggleSettingsScript[] = "toggleSettings()";
 inline constexpr char kCloseSettingsScript[] = "closeSettings()";
 inline constexpr char kHandleEscapeScript[] = "handleEscape()";
-inline constexpr char kShowSettingsLoadFailureScript[] = "showSettingsLoadFailure()";
 inline constexpr char kToggleWidgetsVisibilityScript[] = "toggleWidgetsVisibility()";
 inline constexpr char kEnterSelfTestSessionScript[] = "enterSelfTestSession()";
 

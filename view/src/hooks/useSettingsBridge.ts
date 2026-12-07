@@ -4,8 +4,11 @@ import type { RuntimeDiagnostics, RuntimeWarningCode } from '../types/runtime';
 import { isPlainObject, readBoolean, readText } from '../utils/normalize';
 import { registerDualBridgeHandler } from '../utils/bridge';
 import { handleEscapeFromPlugin } from '../utils/escapeOwners';
+import type { SettingsResult, SettingsStateMessage } from '../types/settingsSync';
+import { isSettingsRevision } from './settingsShared';
 
 interface SettingsBridgeHandlers {
+  settingsState: (jsonString: string) => void;
   updateSettings: NonNullable<TulliusWidgetsBridgeV1['updateSettings']>;
   updateRuntimeStatus: NonNullable<TulliusWidgetsBridgeV1['updateRuntimeStatus']>;
   importSettingsFromNative: NonNullable<TulliusWidgetsBridgeV1['importSettingsFromNative']>;
@@ -19,14 +22,24 @@ interface SettingsBridgeHandlers {
 
 interface UseSettingsBridgeParams {
   applyIncomingSettings: (jsonString: string, persist: boolean) => boolean;
+  receiveSettingsState: (message: SettingsStateMessage) => void;
+  updateSettings: (body: string) => void;
   setRuntimeDiagnostics: (value: RuntimeDiagnostics | null) => void;
   toggleSettings: () => void;
   toggleWidgetsVisibility: () => void;
   closeSettings: () => void;
   setHUDColor: (hex: string) => void;
-  handleSettingsSyncResult: (success: boolean, revision?: number) => void;
+  handleSettingsSyncResult: (revision: number | undefined, result: SettingsResult, baseGen?: number) => void;
   showSettingsBackupNotice: (fileName: string) => void;
   showSettingsLoadFailure: () => void;
+}
+
+function validGeneration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function validResult(value: unknown): value is SettingsResult {
+  return value === 'ok' || value === 'failed' || value === 'stale' || value === 'superseded';
 }
 
 function readRuntimeWarningCode(value: unknown): RuntimeWarningCode {
@@ -53,6 +66,7 @@ function normalizeRuntimeDiagnostics(value: unknown): RuntimeDiagnostics | null 
 function registerSettingsBridgeHandlers(handlers: SettingsBridgeHandlers): Array<() => void> {
   return [
     registerDualBridgeHandler(BRIDGE_HANDLERS.updateSettings, handlers.updateSettings),
+    registerDualBridgeHandler(BRIDGE_HANDLERS.settingsState, handlers.settingsState),
     registerDualBridgeHandler(BRIDGE_HANDLERS.updateRuntimeStatus, handlers.updateRuntimeStatus),
     registerDualBridgeHandler(BRIDGE_HANDLERS.importSettingsFromNative, handlers.importSettingsFromNative),
     registerDualBridgeHandler(BRIDGE_HANDLERS.toggleSettings, handlers.toggleSettings),
@@ -68,6 +82,8 @@ function registerSettingsBridgeHandlers(handlers: SettingsBridgeHandlers): Array
 
 export function useSettingsBridge({
   applyIncomingSettings,
+  receiveSettingsState,
+  updateSettings,
   setRuntimeDiagnostics,
   toggleSettings,
   toggleWidgetsVisibility,
@@ -78,8 +94,29 @@ export function useSettingsBridge({
   showSettingsLoadFailure,
 }: UseSettingsBridgeParams) {
   useEffect(() => {
-    const updateSettingsHandler = (jsonString: string) => {
-      applyIncomingSettings(jsonString, false);
+    const settingsState = (jsonString: string) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(jsonString);
+      } catch (error) {
+        console.error('Failed to parse settings state:', error);
+        return;
+      }
+      if (!isPlainObject(parsed) || !validGeneration(parsed.gen)
+        || typeof parsed.external !== 'boolean'
+        || !['file', 'missing', 'unreadable', 'notSendable'].includes(String(parsed.kind))
+        || (parsed.kind === 'file' && typeof parsed.body !== 'string')) return;
+      const lastWrite = parsed.lastWrite;
+      receiveSettingsState({
+        gen: parsed.gen,
+        kind: parsed.kind as SettingsStateMessage['kind'],
+        external: parsed.external,
+        body: typeof parsed.body === 'string' ? parsed.body : undefined,
+        lastWrite: isPlainObject(lastWrite) && isSettingsRevision(lastWrite.rev) && validResult(lastWrite.result)
+          ? { rev: lastWrite.rev, result: lastWrite.result }
+          : undefined,
+        lastCommit: isSettingsRevision(parsed.lastCommit) ? parsed.lastCommit : undefined,
+      });
     };
 
     const updateRuntimeStatusHandler = (jsonString: string) => {
@@ -97,7 +134,8 @@ export function useSettingsBridge({
     };
 
     const unregisterBridgeHandlers = registerSettingsBridgeHandlers({
-      updateSettings: updateSettingsHandler,
+      updateSettings,
+      settingsState,
       updateRuntimeStatus: updateRuntimeStatusHandler,
       importSettingsFromNative: importSettingsFromNativeHandler,
       toggleSettings,
@@ -108,19 +146,27 @@ export function useSettingsBridge({
       showSettingsLoadFailure,
     });
 
-    window[BRIDGE_CALLBACKS.onSettingsSyncResult] = handleSettingsSyncResult;
+    const onResult: NonNullable<Window['onSettingsSyncResult']> = (revision, result, baseGen) => {
+      if ((isSettingsRevision(revision) || (revision === undefined && result === 'failed'))
+        && validResult(result) && (baseGen === undefined || validGeneration(baseGen))) {
+        handleSettingsSyncResult(revision, result, baseGen);
+      }
+    };
+    window[BRIDGE_CALLBACKS.onSettingsSyncResult] = onResult;
 
     return () => {
       for (const unregister of unregisterBridgeHandlers) {
         unregister();
       }
 
-      if (window[BRIDGE_CALLBACKS.onSettingsSyncResult] === handleSettingsSyncResult) {
+      if (window[BRIDGE_CALLBACKS.onSettingsSyncResult] === onResult) {
         delete window[BRIDGE_CALLBACKS.onSettingsSyncResult];
       }
     };
   }, [
     applyIncomingSettings,
+    receiveSettingsState,
+    updateSettings,
     closeSettings,
     handleSettingsSyncResult,
     setHUDColor,

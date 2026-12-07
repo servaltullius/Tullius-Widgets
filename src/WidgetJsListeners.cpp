@@ -6,6 +6,7 @@
 #include "SelfTestSession.h"
 #include "SettingsBackups.h"
 #include "WidgetHotkeys.h"
+#include "SettingsStore.h"
 #include "WidgetInteropContracts.h"
 
 #include <optional>
@@ -44,29 +45,32 @@ void NotifyExportResult(bool success)
         : "onExportResult(false)");
 }
 
-// Tells the view that a save kept the old settings file because the view never took it in.
-void NotifyUnloadedBackup()
+void NotifyUnloadedBackup(const std::optional<std::string>& fileName)
 {
-    const auto fileName = TulliusWidgets::NativeStorage::TakeUnloadedBackupNotice();
     if (!fileName || !g_callbacks.invokeScript) return;
-    const auto script = TulliusWidgets::SettingsBackups::BuildBackupNoticeScript(
-        TulliusWidgets::WidgetInteropContracts::kShowSettingsBackupNotice, *fileName);
+    const auto script = SettingsBackups::BuildBackupNoticeScript(
+        WidgetInteropContracts::kShowSettingsBackupNotice, *fileName);
     (void)g_callbacks.invokeScript(script.c_str());
 }
 
-void NotifySettingsSyncResult(bool success, std::optional<std::uint32_t> revision = std::nullopt)
+void NotifySettingsSyncResult(
+    std::optional<std::uint32_t> revision, SettingsSync::Result result, std::optional<std::uint64_t> baseGen)
 {
-    if (!g_callbacks.invokeScript) return;
-
-    std::string script = std::string(TulliusWidgets::WidgetInteropContracts::kOnSettingsSyncResult)
-        + '('
-        + (success ? "true" : "false");
-    if (revision.has_value()) {
-        script += ", ";
-        script += std::to_string(*revision);
-    }
-    script += ')';
+    if (!g_callbacks.invokeScript || SelfTestSession::IsActive()) return;
+    const auto script = std::string(WidgetInteropContracts::kOnSettingsSyncResult)
+        + "(" + (revision ? std::to_string(*revision) : "undefined") + ",\""
+        + std::string(SettingsSync::ResultName(result)) + "\","
+        + (baseGen ? std::to_string(*baseGen) : "undefined") + ")";
     (void)g_callbacks.invokeScript(script.c_str());
+}
+
+void PublishSettingsState(std::string message)
+{
+    DispatchToGameThread([message = std::move(message)]() {
+        if (g_callbacks.interopCall && !SelfTestSession::IsActive()) {
+            (void)g_callbacks.interopCall(WidgetInteropContracts::kSettingsState, message.c_str());
+        }
+    });
 }
 
 void NotifyImportResult(bool success)
@@ -119,51 +123,47 @@ void Register(PRISMA_UI_API::IVPrismaUI1* prismaUI, PrismaView view, const Callb
 
     g_callbacks = callbacks;
 
-    prismaUI->RegisterJSListener(view, TulliusWidgets::WidgetInteropContracts::kOnSettingsChanged, [](const char* data) -> void {
-        if (!data) return;
-        // A self-test session saves nothing and answers nothing: a failure answer would make the
-        // page retry and show a save warning, which no scenario expects.
-        if (TulliusWidgets::SelfTestSession::IsActive()) {
-            DispatchToGameThread([]() { TulliusWidgets::SelfTestRuntime::LogIgnoredOnce("settings saves"); });
+    prismaUI->RegisterJSListener(view, WidgetInteropContracts::kOnSettingsChanged, [](const char* data) {
+        if (SelfTestSession::IsActive()) return;
+        const std::string_view payload(data ? data : "");
+        const auto revision = SettingsSync::ReadRevision(payload);
+        const auto baseGen = JsonUtils::TryReadIntegerMember(payload, {"baseGen"});
+        if (!revision || !baseGen) {
+            DispatchToGameThread([revision, baseGen]() {
+                NotifySettingsSyncResult(revision, SettingsSync::Result::Failed, baseGen);
+            });
             return;
         }
-        const std::string_view payloadView(data);
-        const auto revision = TulliusWidgets::JsonUtils::TryReadUIntMember(payloadView, { "rev" });
-        if (!IsPayloadWithinLimit(payloadView, "Settings update")) {
-            NotifySettingsSyncResult(false, revision);
-            return;
-        }
-
-        const bool viewLoadFailed = TulliusWidgets::NativeStorage::CaptureViewLoadFailureForSave(payloadView);
-        std::string payload(payloadView);
-        DispatchToGameThread([payload = std::move(payload), revision, viewLoadFailed]() {
-            TulliusWidgets::WidgetHotkeys::ApplyHotkeysFromSettingsJson(payload);
-            const bool success = TulliusWidgets::NativeStorage::SaveSettingsAsync(
-                ResolveStorageBasePath(),
-                payload,
-                viewLoadFailed,
-                [revision](bool saved) {
-                    DispatchToGameThread([saved, revision]() {
-                        NotifySettingsSyncResult(saved, revision);
-                        NotifyUnloadedBackup();
-                    });
-                });
-            if (!success) {
-                logger::warn("Failed to queue async settings save from JS listener");
-                NotifySettingsSyncResult(false, revision);
+        DispatchToGameThread([payload = std::string(payload), revision = *revision, baseGen = *baseGen]() mutable {
+            if (SelfTestSession::IsActive()) return;
+            if (!NativeStorage::SaveSettingsAsync(
+                    ResolveStorageBasePath(), std::move(payload), baseGen, revision, PublishSettingsState,
+                    [revision, baseGen](SettingsSync::Result result, std::optional<std::string> backup) {
+                        DispatchToGameThread([revision, baseGen, result, backup = std::move(backup)]() {
+                            NotifySettingsSyncResult(revision, result, baseGen);
+                            NotifyUnloadedBackup(backup);
+                        });
+                    })) {
+                NotifySettingsSyncResult(revision, SettingsSync::Result::Failed, baseGen);
             }
         });
     });
 
-    // The view could not take in the saved settings it was sent. Logged so the cause shows up the
-    // next time; the backup in SettingsBackups.h keeps the file itself.
-    prismaUI->RegisterJSListener(view, TulliusWidgets::WidgetInteropContracts::kOnSettingsLoadFailed, [](const char* data) -> void {
-        TulliusWidgets::NativeStorage::NoteViewLoadFailed();
-        constexpr std::size_t kMaxReasonLength = 500;
+    prismaUI->RegisterJSListener(view, WidgetInteropContracts::kRequestSettings, [](const char*) {
+        if (SelfTestSession::IsActive()) return;
+        DispatchToGameThread([]() {
+            NativeStorage::ReadSettingsAsync(
+                ResolveStorageBasePath(), SettingsSync::ReadRequest::Request, PublishSettingsState);
+        });
+    });
+
+    prismaUI->RegisterJSListener(view, WidgetInteropContracts::kOnSettingsReceived, [](const char* data) {
+        logger::debug("Settings generation received by view: {}", data ? data : "(none)");
+    });
+
+    prismaUI->RegisterJSListener(view, WidgetInteropContracts::kOnSettingsLoadFailed, [](const char* data) {
         const std::string_view reason = data ? std::string_view(data) : std::string_view("(no reason)");
-        logger::warn(
-            "The view could not apply the saved settings: {}",
-            TulliusWidgets::SettingsBackups::ClampUtf8(reason, kMaxReasonLength));
+        logger::warn("The view could not apply the saved settings: {}", SettingsBackups::ClampUtf8(reason, 500));
     });
 
     prismaUI->RegisterJSListener(view, TulliusWidgets::WidgetInteropContracts::kOnExportSettings, [](const char* data) -> void {

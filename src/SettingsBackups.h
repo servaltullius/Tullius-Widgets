@@ -19,6 +19,7 @@
 // Standard library only, so the native tests can build it with the host compiler.
 
 #include "JsonUtils.h"
+#include "SettingsDisk.h"
 
 #include <algorithm>
 #include <cctype>
@@ -63,22 +64,7 @@ inline LoadedFile ReadLoadedFile(std::string_view incomingJson)
     return loaded;
 }
 
-enum class RevisionDecision { Write, AlreadyWritten, Conflict, RecoverAfterLoadFailure };
-
-inline RevisionDecision CompareSaveRevision(
-    std::optional<std::uint32_t> incoming, std::optional<std::uint32_t> disk,
-    std::string_view payload, std::string_view existing, bool viewLoadFailed = false)
-{
-    if (!incoming || !disk || *disk < *incoming) return RevisionDecision::Write;
-    if (*disk == *incoming && payload == existing) return RevisionDecision::AlreadyWritten;
-    if (viewLoadFailed && !ReadLoadedFile(payload).taken) return RevisionDecision::RecoverAfterLoadFailure;
-    return RevisionDecision::Conflict;
-}
-
-/**
- * True when a save would replace a file the view never took in. `existingRevision` is the file's
- * revision when it has a readable one; `lastWrittenRevision` the revision this plugin last wrote.
- */
+/** True when a save would replace a file the view never took in. */
 inline bool IsUnloadedReplacement(
     std::optional<std::uint32_t> existingRevision,
     bool existingPredatesRevisions,
@@ -122,6 +108,7 @@ inline std::filesystem::path UnloadedBackupPath(const std::filesystem::path& set
 struct PrepareResult {
     /** The settings file existed. */
     bool hadExistingFile = false;
+    bool sourceChanged = false;
     std::optional<std::uint32_t> existingRevision;
     std::optional<std::uint32_t> incomingRevision;
     /** The existing file is valid settings from before revisions were saved. */
@@ -142,39 +129,6 @@ struct PrepareResult {
 };
 
 namespace detail {
-
-enum class ReadOutcome {
-    Read,
-    /** Empty or over the size limit: the plugin would not have sent it to the view either. */
-    NotSendable,
-    /** Could not be sized, opened or read in full, as when another program holds it. */
-    Unavailable,
-};
-
-inline ReadOutcome ReadWholeFileOnce(const std::filesystem::path& path, std::uintmax_t maxBytes, std::string& out)
-{
-    std::error_code ec;
-    const auto size = std::filesystem::file_size(path, ec);
-    if (ec) return ReadOutcome::Unavailable;
-    if (size == 0 || size > maxBytes) return ReadOutcome::NotSendable;
-    std::ifstream file(path, std::ios::binary);
-    if (!file.is_open()) return ReadOutcome::Unavailable;
-    out.assign(static_cast<std::size_t>(size), '\0');
-    file.read(out.data(), static_cast<std::streamsize>(size));
-    if (file.gcount() != static_cast<std::streamsize>(size)) return ReadOutcome::Unavailable;
-    return ReadOutcome::Read;
-}
-
-inline ReadOutcome ReadWholeFile(const std::filesystem::path& path, std::uintmax_t maxBytes, std::string& out)
-{
-    constexpr auto kRetryDelay = std::chrono::milliseconds(50);
-    auto outcome = ReadWholeFileOnce(path, maxBytes, out);
-    if (outcome == ReadOutcome::Unavailable) {
-        std::this_thread::sleep_for(kRetryDelay);
-        outcome = ReadWholeFileOnce(path, maxBytes, out);
-    }
-    return outcome;
-}
 
 inline bool CopyOver(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
 {
@@ -298,38 +252,46 @@ inline PrepareResult PrepareForSave(
     bool firstSaveThisSession,
     std::string_view stamp,
     std::uintmax_t maxBytes,
-    std::optional<std::uint32_t> lastWrittenRevision)
+    std::optional<std::uint32_t> lastWrittenRevision,
+    const SettingsSync::Observation* expected = nullptr)
 {
     PrepareResult result;
-    result.incomingRevision = JsonUtils::TryReadUIntMember(incomingJson, { "rev" });
+    result.incomingRevision = SettingsSync::ReadRevision(incomingJson);
 
-    std::error_code ec;
-    const bool exists = std::filesystem::exists(settingsPath, ec);
-    if (ec) {
-        result.mustNotReplace = true;
-        result.refusal = "could not check '" + settingsPath.string() + "': " + ec.message();
+    const auto observed = SettingsSync::Observe(settingsPath, maxBytes);
+    if (expected && observed != *expected) {
+        result.sourceChanged = true;
         return result;
     }
-    if (!exists) return result;
+    if (!observed) {
+        result.mustNotReplace = true;
+        result.refusal = "could not observe '" + settingsPath.string() + "' before saving";
+        return result;
+    }
+    if (std::holds_alternative<SettingsSync::Missing>(*observed)) return result;
     result.hadExistingFile = true;
 
-    std::string existing;
-    const auto readOutcome = detail::ReadWholeFile(settingsPath, maxBytes, existing);
-    if (readOutcome == detail::ReadOutcome::Unavailable) {
-        result.mustNotReplace = true;
-        result.refusal = "could not read '" + settingsPath.string() + "' to check it before saving";
-        return result;
-    }
-    if (readOutcome == detail::ReadOutcome::Read) {
-        result.existingRevision = JsonUtils::TryReadUIntMember(existing, { "rev" });
+    const auto* bytes = std::get_if<SettingsSync::Bytes>(&*observed);
+    if (bytes) {
+        const auto& existing = bytes->raw;
+        result.existingRevision = SettingsSync::ReadRevision(existing);
         const auto general = JsonUtils::detail::FindMemberToken(existing, { "general" });
         result.existingPredatesRevisions = !JsonUtils::detail::FindMemberToken(existing, { "rev" }).has_value()
             && general.has_value() && !general->empty() && general->front() == '{';
     }
 
+    const auto keepCopy = [&](const std::filesystem::path& destination, std::string& error) {
+        if (!bytes) return detail::CopyOver(settingsPath, destination, error);
+        std::ofstream copy(destination, std::ios::binary | std::ios::trunc);
+        copy.write(bytes->raw.data(), static_cast<std::streamsize>(bytes->raw.size()));
+        copy.close();
+        if (copy) return true;
+        error = "could not write '" + destination.string() + "'";
+        return false;
+    };
     if (firstSaveThisSession) {
         std::string error;
-        result.previousCopied = detail::CopyOver(settingsPath, PreviousCopyPath(settingsPath), error);
+        result.previousCopied = keepCopy(PreviousCopyPath(settingsPath), error);
         if (!result.previousCopied) result.errors.push_back(error);
     }
 
@@ -345,7 +307,7 @@ inline PrepareResult PrepareForSave(
     std::string error;
     if (!backupPath) {
         error = "no free backup name next to '" + settingsPath.string() + "'";
-    } else if (detail::CopyOver(settingsPath, *backupPath, error)) {
+    } else if (keepCopy(*backupPath, error)) {
         result.unloadedBackup = *backupPath;
         result.unloadedBackupIsPrecaution = precaution;
         PruneUnloadedBackups(settingsPath, kUnloadedBackupsKept, *backupPath, result.errors);

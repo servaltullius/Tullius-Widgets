@@ -1,6 +1,7 @@
 #pragma once
 
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
@@ -440,6 +441,22 @@ inline std::optional<std::uint32_t> TryReadUIntMember(
 {
     const auto token = detail::FindMemberToken(input, path);
     return token ? detail::ToUInt(*token) : std::nullopt;
+}
+
+// Integers representable on both sides of the JavaScript bridge.
+inline std::optional<std::uint64_t> TryReadIntegerMember(
+    std::string_view input, std::initializer_list<std::string_view> path)
+{
+    const auto token = detail::FindMemberToken(input, path);
+    if (!token) return std::nullopt;
+    double value = 0;
+    const auto end = token->data() + token->size();
+    const auto [ptr, error] = std::from_chars(token->data(), end, value);
+    if (error != std::errc{} || ptr != end || !std::isfinite(value)
+        || value < 0 || value > 9007199254740991.0 || std::trunc(value) != value) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint64_t>(value);
 }
 
 inline std::optional<std::string> TryReadStringMember(

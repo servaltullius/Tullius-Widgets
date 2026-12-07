@@ -1,6 +1,7 @@
 export const BRIDGE_HANDLERS = {
   updateStats: 'updateStats',
   updateSettings: 'updateSettings',
+  settingsState: 'settingsState',
   updateRuntimeStatus: 'updateRuntimeStatus',
   importSettingsFromNative: 'importSettingsFromNative',
   toggleSettings: 'toggleSettings',
@@ -19,6 +20,8 @@ export const BRIDGE_HANDLERS = {
 
 export const BRIDGE_CALLBACKS = {
   onSettingsChanged: 'onSettingsChanged',
+  requestSettings: 'requestSettings',
+  onSettingsReceived: 'onSettingsReceived',
   onSettingsSyncResult: 'onSettingsSyncResult',
   onExportSettings: 'onExportSettings',
   onImportSettings: 'onImportSettings',

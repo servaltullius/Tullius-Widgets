@@ -533,23 +533,3 @@ export function warnFutureSettingsSchemaVersion(
     `[TulliusWidgets] Received settings schemaVersion ${schemaVersion}, but UI supports up to ${SETTINGS_SCHEMA_VERSION}. Falling back to tolerant parsing.`,
   );
 }
-
-export function acceptIncomingSettingsRevision(
-  parsed: Record<string, unknown>,
-  lastAppliedSettingsRevisionRef: { current: number | null },
-  settingsRevisionRef: { current: number },
-): boolean {
-  const incomingRevision = readRevision(parsed.rev);
-  if (incomingRevision === null) {
-    return true;
-  }
-
-  const lastAppliedRevision = lastAppliedSettingsRevisionRef.current;
-  if (lastAppliedRevision !== null && incomingRevision < lastAppliedRevision) {
-    return false;
-  }
-
-  lastAppliedSettingsRevisionRef.current = incomingRevision;
-  settingsRevisionRef.current = Math.max(settingsRevisionRef.current, incomingRevision);
-  return true;
-}

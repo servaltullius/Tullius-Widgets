@@ -3,6 +3,7 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettings } from './useSettings';
+import { repeatSettingsFile, sendMissingSettings, sendSettingsFile, sendSettingsState } from '../test-fixtures/settingsState';
 import { mergeWithDefaults } from './settingsSchema';
 import { createSelectedItemLayoutActions } from './useSelectedItemLayoutActions';
 import { PresetsTabSections } from '../components/settings/SettingsTabSections';
@@ -47,6 +48,7 @@ describe('cluster storage through the settings bridge', () => {
     host = document.createElement('div');
     root = createRoot(host);
     await act(async () => root.render(<Harness />));
+    await act(async () => sendMissingSettings());
   });
   afterEach(async () => {
     await act(async () => root.unmount());
@@ -54,7 +56,7 @@ describe('cluster storage through the settings bridge', () => {
     vi.useRealTimers();
   });
   async function receive(payload: unknown) {
-    await act(async () => window.updateSettings?.(JSON.stringify(payload)));
+    await act(async () => sendSettingsFile(JSON.stringify(payload)));
   }
   async function click(selector: string) {
     const button = host.querySelector<HTMLButtonElement>(selector);
@@ -70,40 +72,6 @@ describe('cluster storage through the settings bridge', () => {
     await act(async () => window.toggleSettings?.());
   }
 
-  it.each([30, undefined])('protects revision %s through dispatch and retry until the write succeeds', async rev => {
-    const disk = { schemaVersion: 7, rev };
-    await receive(disk);
-    await act(async () => api.setSettingsOpen(true));
-    await act(async () => api.handleClusterNotice('switch'));
-    const expectLocal = async () => {
-      await receive(disk);
-      expect(api.settings.general.compactLayout).toBe('cluster');
-      expect(api.canUndoClusterSwitch).toBe(true);
-    };
-    await expectLocal();
-    await stored();
-    const written = JSON.parse(save.mock.lastCall![0]);
-    await expectLocal();
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      await act(async () => window.onSettingsSyncResult?.(false, written.rev));
-      expect(api.settingsSyncState).toBe('retrying');
-      await expectLocal();
-      await stored();
-      expect(save).toHaveBeenCalledTimes(2);
-      await expectLocal();
-      await act(async () => window.onSettingsSyncResult?.(true, written.rev));
-      expect(api.settingsSyncState).toBe('saved');
-      await receive(rev === undefined ? disk : { ...disk, rev: written.rev - 1 });
-      expect(api.canUndoClusterSwitch).toBe(true);
-      await receive({ ...disk, rev: written.rev + 1 });
-      expect(api.clusterNoticeVisible).toBe(true);
-      expect(api.canUndoClusterSwitch).toBe(false);
-    } finally {
-      error.mockRestore();
-    }
-  });
-
   const disk10 = { schemaVersion: 8, rev: 10, general: { compactLayout: 'cluster', opacity: 50 } };
   async function sendOpacity(value: number) {
     await act(async () => api.updateSetting('general.opacity', value));
@@ -111,71 +79,17 @@ describe('cluster storage through the settings bridge', () => {
     return JSON.parse(save.mock.lastCall![0]);
   }
   async function ack(success: boolean, rev?: number) {
-    await act(async () => window.onSettingsSyncResult?.(success, rev));
+    await act(async () => window.onSettingsSyncResult?.(rev!, success ? 'ok' : 'failed'));
   }
 
-  it('sends a manual edit with loadedFile false after the initial settings read fails', async () => {
-    await act(async () => window.showSettingsLoadFailure?.());
+  it('sends a manual edit with loadedFile false after the first identified file fails to apply', async () => {
+    await act(async () => sendSettingsFile('{"general":'));
     expect(api.settingsFileNotice?.kind).toBe('loadFailed');
     await act(async () => vi.advanceTimersByTimeAsync(300));
     expect(save).not.toHaveBeenCalled();
 
     const payload = await sendOpacity(67);
     expect(payload).toMatchObject({ rev: 1, loadedFile: false, loadedRev: null, general: { opacity: 67 } });
-  });
-
-  it('preserves the queued edit when the previous write echoes before acknowledgement', async () => {
-    await receive(disk10);
-    const first = await sendOpacity(61);
-    await act(async () => api.updateSetting('general.opacity', 62));
-    await receive(first);
-    expect(api.settings.general.opacity).toBe(62);
-    await ack(true, first.rev);
-    expect((await stored()).general.opacity).toBe(62);
-    await ack(true, first.rev + 1);
-    await act(async () => vi.advanceTimersByTimeAsync(500));
-    expect(save).toHaveBeenCalledTimes(2);
-  });
-
-  it('processes the real success after the only outstanding write echoes through the file bridge', async () => {
-    await receive(disk10);
-    const latest = await sendOpacity(61);
-    const session = api.layoutSession;
-    await receive(latest);
-    expect(api.layoutSession).toBe(session);
-    await ack(true, latest.rev);
-    expect(api.settingsSyncState).toBe('saved');
-    await act(async () => vi.advanceTimersByTimeAsync(300));
-    expect(save).toHaveBeenCalledOnce();
-    await receive({ ...disk10, rev: latest.rev });
-    expect(api.settings.general.opacity).toBe(50);
-  });
-
-  it.each(['previous write', 'original file'])('reapplies the latest dispatched hotkeys after reading the %s', async source => {
-    await receive(disk10);
-    const previous = await sendOpacity(61);
-    await act(async () => api.updateSetting('general.settingsHotkey', 76));
-    await stored();
-    const latest = JSON.parse(save.mock.lastCall![0]);
-    await receive(source === 'previous write' ? previous : disk10);
-    await act(async () => vi.advanceTimersByTimeAsync(250));
-    expect(save).toHaveBeenCalledTimes(2);
-    await ack(true, latest.rev);
-    expect((await stored()).general.settingsHotkey).toBe(76);
-    await ack(true, JSON.parse(save.mock.lastCall![0]).rev);
-    await act(async () => vi.advanceTimersByTimeAsync(250));
-    expect(save).toHaveBeenCalledTimes(3);
-  });
-
-  it('reapplies current policy when an old disk file arrives after acknowledgement', async () => {
-    await receive(disk10);
-    const latest = await sendOpacity(61);
-    await ack(true, latest.rev);
-    await receive(disk10);
-    expect((await stored()).general.opacity).toBe(61);
-    await ack(true, JSON.parse(save.mock.lastCall![0]).rev);
-    await act(async () => vi.advanceTimersByTimeAsync(250));
-    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('accepts a revisionless preset after acknowledging a local write', async () => {
@@ -194,7 +108,6 @@ describe('cluster storage through the settings bridge', () => {
     await ack(false, latest.rev);
     expect(api.settings.general.opacity).toBe(50);
     expect(api.settingsSyncState).toBe('idle');
-    expect(api.lastSettingsSyncOk).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(500));
     expect(save).toHaveBeenCalledOnce();
   });
@@ -205,11 +118,11 @@ describe('cluster storage through the settings bridge', () => {
       await receive(disk10);
       const latest = await sendOpacity(61);
       await ack(false, latest.rev);
-      await stored();
-      await ack(false, latest.rev);
-      expect(api.lastSettingsSyncOk).toBe(false);
+      await ack(false, JSON.parse(save.mock.lastCall![0]).rev);
+      expect(api.settingsSyncState).toBe('failed');
       await receive({ ...disk10, rev: 20 });
-      expect(api.lastSettingsSyncOk).toBeNull();
+      expect(api.settingsSyncState).toBe('idle');
+      expect(api.settings.general.opacity).toBe(50);
     } finally {
       vi.restoreAllMocks();
     }
@@ -261,9 +174,9 @@ describe('cluster storage through the settings bridge', () => {
       api.updateSetting('clusterLayouts.clusterMain.dx', 85, { persist: false });
       api.updateSetting('general.onboardingSeen', true);
     });
-    await receive(disk);
+    await act(async () => repeatSettingsFile(JSON.stringify(disk)));
     expect((await stored()).clusterLayouts.clusterMain?.dx).toBe(85);
-    await receive(disk);
+    await act(async () => repeatSettingsFile(JSON.stringify(disk)));
     expect(api.settings.clusterLayouts.clusterMain?.dx).toBe(85);
   });
 
@@ -272,7 +185,7 @@ describe('cluster storage through the settings bridge', () => {
     await stored();
     const written = JSON.parse(save.mock.lastCall![0]);
     expect(written.loadedFile).toBe(false);
-    await act(async () => window.onSettingsSyncResult?.(true, written.rev));
+    await act(async () => window.onSettingsSyncResult?.(written.rev, 'ok'));
     await receive({ schemaVersion: 8, rev: 0, general: { compactLayout: 'cluster', opacity: 74 } });
     expect(api.settings.general.opacity).toBe(74);
   });
@@ -288,25 +201,12 @@ describe('cluster storage through the settings bridge', () => {
     const { rev } = JSON.parse(save.mock.lastCall![0]);
     expect(rev).toBeGreaterThan(11);
     await receive({ ...disk, rev: 11 });
-    await act(async () => window.onSettingsSyncResult?.(true, rev));
+    await act(async () => window.onSettingsSyncResult?.(rev, 'ok'));
     expect(api.settingsSyncState).toBe('idle');
     await receive({ ...disk, rev: 11, general: { ...disk.general, opacity: 65 } });
     expect(api.settings.general.opacity).toBe(65);
   });
 
-  it('protects the last acknowledged revision while another write is queued', async () => {
-    const disk = { schemaVersion: 8, rev: 10, general: { compactLayout: 'cluster' } };
-    await receive(disk);
-    await act(async () => api.updateSetting('general.opacity', 81));
-    await stored();
-    const first = JSON.parse(save.mock.lastCall![0]);
-    await act(async () => api.updateSetting('general.opacity', 82));
-    await act(async () => window.onSettingsSyncResult?.(true, first.rev));
-    await receive(first);
-    expect(api.settings.general.opacity).toBe(82);
-    await stored();
-    expect(JSON.parse(save.mock.lastCall![0]).general.opacity).toBe(82);
-  });
 
   it('seeds, stamps and reconciles classic rows when a remembered cluster mode reloads', async () => {
     const row = { visible: true, x: 60, y: 110, scale: 1, locked: false, zIndex: 2 };
@@ -381,7 +281,7 @@ describe('cluster storage through the settings bridge', () => {
     expect(api.settings.cluster.noticeState).toBe('switched');
     await act(async () => {
       api.setSettingsOpen(true);
-      window.updateSettings?.(JSON.stringify({ schemaVersion: 12, rev: 30, general: { compactLayout: 'free' }, cluster: { noticeState: 'pending' } }));
+      sendSettingsFile(JSON.stringify({ schemaVersion: 12, rev: 30, general: { compactLayout: 'free' }, cluster: { noticeState: 'pending' } }));
       handle('switch');
     });
     expect(api.settings.general.compactLayout).toBe('free');
@@ -482,7 +382,7 @@ describe('cluster storage through the settings bridge', () => {
     expect(saved.clusterLayouts.clusterEffects).toBeUndefined();
   });
 
-  it('keeps the local card choice against a duplicate rev and only copies visibility on first activation', async () => {
+  it('keeps the local card choice against a duplicate generation and only copies visibility on first activation', async () => {
     await openLegacyFile();
     const seeded = await stored();
     expect(seeded.cluster.noticeState).toBe('pending');
@@ -491,7 +391,10 @@ describe('cluster storage through the settings bridge', () => {
     await act(async () => api.handleClusterNotice('switch'));
     expect(api.canUndoClusterSwitch).toBe(true);
     expect(api.settings.cluster.parts).toMatchObject({ voice: true, potion: false, realTime: true });
-    await receive({ schemaVersion: 7, rev: 30 });
+    const written = JSON.parse(save.mock.lastCall![0]);
+    await act(async () => sendSettingsState({
+      gen: written.baseGen, kind: 'file', external: false, body: JSON.stringify(written), lastCommit: written.rev,
+    }));
     expect(api.settings.general.compactLayout).toBe('cluster');
     expect(api.canUndoClusterSwitch).toBe(true);
     expect((await stored()).cluster.noticeState).toBe('switched');
@@ -548,9 +451,9 @@ describe('cluster storage through the settings bridge', () => {
     const { rev } = JSON.parse(save.mock.lastCall![0]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      await act(async () => window.onSettingsSyncResult?.(false, rev));
+      await act(async () => window.onSettingsSyncResult?.(rev, 'failed'));
       await act(async () => vi.advanceTimersByTimeAsync(250));
-      await act(async () => window.onSettingsSyncResult?.(false, rev));
+      await act(async () => window.onSettingsSyncResult?.(JSON.parse(save.mock.lastCall![0]).rev, 'failed'));
       expect(api.settingsSyncState).toBe('failed');
       await receive({ schemaVersion: 7, rev: 30 });
       expect(api.clusterNoticeVisible).toBe(true);
@@ -650,11 +553,9 @@ describe('cluster storage through the settings bridge', () => {
     expect(api.settings.cluster.noticeState).toBe('dismissed');
   });
 
-  it('normalizes pending when a partial cluster preset replaces a free HUD and honors the preset revision check', async () => {
+  it('normalizes pending when a partial cluster preset replaces a free HUD regardless of preset revision', async () => {
     await openLegacyFile();
     await act(async () => window.importSettingsFromNative?.(JSON.stringify({ general: { compactLayout: 'cluster' }, rev: 1 })));
-    expect(api.settings.general.compactLayout).toBe('free');
-    await act(async () => window.importSettingsFromNative?.(JSON.stringify({ general: { compactLayout: 'cluster' } })));
     expect(api.settings.general).toMatchObject({ hudStyle: 'compact', compactLayout: 'cluster' });
     expect(api.settings.cluster.noticeState).toBe('switched');
   });
@@ -714,7 +615,7 @@ describe('cluster storage through the settings bridge', () => {
   });
 
   it('preserves the 1080p free arrangement through 4K cluster edits, disk reload and return to free', async () => {
-    await act(async () => window.updateSettings?.(JSON.stringify({
+    await act(async () => sendSettingsFile(JSON.stringify({
       schemaVersion: 7, rev: 7,
       positions: { defense: { x: 42, y: 76 } }, layouts: { defense: 'horizontal' }, groupScales: { defense: 1.3 },
       general: { compactAnchor: 'bottomRight', size: 'small' },
@@ -763,7 +664,7 @@ describe('cluster storage through the settings bridge', () => {
     host = document.createElement('div');
     root = createRoot(host);
     await act(async () => root.render(<Harness />));
-    await act(async () => window.updateSettings?.(disk));
+    await act(async () => sendSettingsFile(disk));
     viewport(1920, 1080);
     await act(async () => api.switchCompactLayout('free'));
     expect(api.freeLayoutThemeMismatch).toBe(true);
