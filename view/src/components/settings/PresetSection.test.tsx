@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { sendSettingsFile } from '../../test-fixtures/settingsState';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { defaultSettings } from '../../data/defaultSettings';
 import type { WidgetSettings } from '../../types/settings';
 import { useSettings } from '../../hooks/useSettings';
+import { t } from '../../i18n/translations';
 import { PresetSection } from './PresetSection';
 
 function cloneSettings(): WidgetSettings {
@@ -48,10 +50,33 @@ describe('PresetSection', () => {
     delete window.onExportSettings;
   });
 
+  it('asks before replacing the current layouts with an imported preset', async () => {
+    const onImportSettings = vi.fn();
+    vi.stubGlobal('onImportSettings', onImportSettings);
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<PresetSection lang="ko" settings={cloneSettings()} />);
+      });
+      const importButton = Array.from(container.querySelectorAll('button')).find(
+        button => button.textContent === t('ko', 'importPreset'),
+      );
+      await act(async () => importButton?.click());
+      expect(container.textContent).toContain(t('ko', 'presetImportConfirm'));
+      expect(onImportSettings).not.toHaveBeenCalled();
+      const confirm = container.querySelector<HTMLButtonElement>('[data-testid="confirm-preset-import"]');
+      await act(async () => confirm?.click());
+      expect(onImportSettings).toHaveBeenCalledExactlyOnceWith('');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('exports itemLayouts as canonical preset layout data without legacy layout fields', async () => {
     const settings = cloneSettings();
     const onExportSettings = vi.fn();
     window.onExportSettings = onExportSettings;
+    settings.general.compactLayout = 'free';
     settings.positions = { playerInfo: { x: 10, y: 20 } };
     settings.layouts = { playerInfo: 'horizontal' };
     settings.groupScales = { playerInfo: 1.4 };
@@ -96,14 +121,14 @@ describe('PresetSection', () => {
       root = createRoot(container);
       root.render(<PresetRoundTrip />);
     });
-    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { userFont } })));
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { userFont } })));
     const exportButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('프리셋 내보내기'));
     expect(exportButton).toBeDefined();
     await act(async () => exportButton!.click());
     const exported = exportSettings.mock.calls[0][0];
     expect(JSON.parse(exported).general.userFont).toBe(userFont);
 
-    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { userFont: '' } })));
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { userFont: '' } })));
     expect(container.querySelector('output')?.textContent).toBe('');
     await act(async () => window.importSettingsFromNative?.(exported));
     expect(container.querySelector('output')?.textContent).toBe(userFont);
@@ -119,7 +144,7 @@ describe('PresetSection', () => {
     });
 
     const autoHide = { ...defaultSettings.general.autoHide, enabled: true, showSneaking: true, hideDelaySeconds: 17 };
-    await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: {
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: {
       autoHide, freeCameraDisplay: 'vitals', settingsHotkey: 0xD2, visibilityHotkey: 0x57,
     } })));
     const exportButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('프리셋 내보내기'))!;
@@ -136,7 +161,7 @@ describe('PresetSection', () => {
       savedAt: 42, hudStyle: 'compact', compactAnchor: 'bottomLeft',
       itemLayouts: { 'player.gold': { visible: true, x: 1, y: 2, scale: 1, locked: false, zIndex: 1 } },
     };
-    await act(async () => window.updateSettings?.(JSON.stringify({
+    await act(async () => sendSettingsFile(JSON.stringify({
       schemaVersion: 7, general: { settingsHotkey: 0xC7, visibilityHotkey: 0xCF }, layoutSlots: [slot, null, null],
     })));
     const destination = onSettings.mock.lastCall![0];

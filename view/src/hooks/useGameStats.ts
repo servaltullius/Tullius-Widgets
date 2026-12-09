@@ -60,6 +60,13 @@ function readOptionalPercent(value: unknown): number | null {
   return Math.min(100, value);
 }
 
+const MAX_RESOURCE_VALUE = 100_000;
+
+function readResourceMax(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+  return Math.min(value, MAX_RESOURCE_VALUE);
+}
+
 // Older plugins do not send a hand kind; fall back to what the item name alone can tell us.
 function readEquippedItemKind(value: unknown, name: string): EquippedItemKind {
   if (typeof value === 'string' && (EQUIPPED_ITEM_KINDS as readonly string[]).includes(value)) {
@@ -305,6 +312,17 @@ function normalizeTimedEffects(value: unknown): TimedEffect[] {
   return out;
 }
 
+function readXpThreshold(player: Record<string, unknown> | null, previous: number): number {
+  // Fast partial updates can carry combat or inventory alone, without an XP sample.
+  if (!player) return previous;
+  const threshold = quantize2(readNumber(player.nextLevelTotalXp, 0, 0, 999999999));
+  if (threshold > 0) return threshold;
+  // An explicit zero with zero remaining XP is a reported lack of a threshold.
+  if (player.nextLevelTotalXp === 0 && player.expToNextLevel === 0) return 0;
+  if (!Number.isFinite(player.experience) || !Number.isFinite(player.expToNextLevel)) return previous;
+  return quantize2(readNumber(player.experience, 0, 0, 999999999) + readNumber(player.expToNextLevel, 0, 0, 999999999));
+}
+
 function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStats {
   if (!isPlainObject(value)) {
     return fallback;
@@ -323,17 +341,6 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
   const rawCalcFlags = isPlainObject(rawCalcMeta?.flags) ? rawCalcMeta.flags : null;
   const normalizedExperience = quantize2(readNumber(rawPlayerInfo?.experience, fallback.playerInfo.experience, 0, 999999999));
   const normalizedExpToNextLevel = quantize2(readNumber(rawPlayerInfo?.expToNextLevel, fallback.playerInfo.expToNextLevel, 0, 999999999));
-  const parsedNextLevelTotalXp = quantize2(readNumber(
-    rawPlayerInfo?.nextLevelTotalXp,
-    fallback.playerInfo.nextLevelTotalXp,
-    0,
-    999999999,
-  ));
-  // The plugin sends the engine threshold. XP past it is a pending level-up, so the total
-  // must not be raised to the XP (565/495 would read 565/565).
-  const normalizedNextLevelTotalXp = parsedNextLevelTotalXp > 0
-    ? parsedNextLevelTotalXp
-    : quantize2(normalizedExperience + normalizedExpToNextLevel);
 
   return {
     resistances: {
@@ -393,15 +400,18 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
       level: Math.trunc(readNumber(rawPlayerInfo?.level, fallback.playerInfo.level, 1, 9999)),
       experience: normalizedExperience,
       expToNextLevel: normalizedExpToNextLevel,
-      nextLevelTotalXp: normalizedNextLevelTotalXp,
+      nextLevelTotalXp: readXpThreshold(rawPlayerInfo, fallback.playerInfo.nextLevelTotalXp),
       expectedLevelThreshold: quantize2(readNumber(rawPlayerInfo?.expectedLevelThreshold, fallback.playerInfo.expectedLevelThreshold, 0, 999999999)),
       gold: Math.trunc(readNumber(rawPlayerInfo?.gold, fallback.playerInfo.gold, 0, 999999999)),
       carryWeight: readNumber(rawPlayerInfo?.carryWeight, fallback.playerInfo.carryWeight, -100000, 100000),
       maxCarryWeight: readNumber(rawPlayerInfo?.maxCarryWeight, fallback.playerInfo.maxCarryWeight, 1, 100000),
-      health: readNumber(rawPlayerInfo?.health, fallback.playerInfo.health, 0, 100000),
-      magicka: readNumber(rawPlayerInfo?.magicka, fallback.playerInfo.magicka, 0, 100000),
-      stamina: readNumber(rawPlayerInfo?.stamina, fallback.playerInfo.stamina, 0, 100000),
+      health: readNumber(rawPlayerInfo?.health, fallback.playerInfo.health, 0, MAX_RESOURCE_VALUE),
+      magicka: readNumber(rawPlayerInfo?.magicka, fallback.playerInfo.magicka, 0, MAX_RESOURCE_VALUE),
+      stamina: readNumber(rawPlayerInfo?.stamina, fallback.playerInfo.stamina, 0, MAX_RESOURCE_VALUE),
       playtimeHours: readNumber(rawPlayerInfo?.playtimeHours, fallback.playerInfo.playtimeHours ?? 0, 0, 1_000_000),
+      healthMax: readResourceMax(rawPlayerInfo?.healthMax),
+      magickaMax: readResourceMax(rawPlayerInfo?.magickaMax),
+      staminaMax: readResourceMax(rawPlayerInfo?.staminaMax),
     },
     alertData: {
       healthPct: readNumber(rawAlertData?.healthPct, fallback.alertData.healthPct, 0, 1000),

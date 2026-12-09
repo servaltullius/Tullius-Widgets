@@ -1,12 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { defaultSettings } from '../data/defaultSettings';
 import {
-  acceptIncomingSettingsRevision,
   mergeWithDefaults,
   warnFutureSettingsSchemaVersion,
 } from './settingsSchema';
 
 describe('settingsSchema', () => {
+  it('uses an explicit preset version before inferring one from its layout mode', () => {
+    const general = { compactLayout: 'cluster' };
+    for (const schemaVersion of [0, 6, 7]) {
+      const settings = mergeWithDefaults({ schemaVersion, general, clusterLayouts: { clusterMain: { dx: 112 } } }, { preset: true });
+      expect(settings.general.compactLayout).toBe('free');
+      expect(settings.clusterLayouts).toEqual({});
+    }
+    expect(mergeWithDefaults({ general }, { preset: true }).general.compactLayout).toBe('cluster');
+    expect(mergeWithDefaults({ schemaVersion: 8, general }, { preset: true }).general.compactLayout).toBe('cluster');
+    expect(mergeWithDefaults({ general: {} }, { preset: true }).general.compactLayout).toBe('free');
+  });
+
   it.each([[true, false], [false, true], [true, true], [false, false]])(
     'migrates legacy combatOnly=%s and showOnChangeOnly=%s when autoHide is absent',
     (combatOnly, showOnChangeOnly) => {
@@ -103,6 +114,16 @@ describe('settingsSchema', () => {
     expect(fresh.time.weather).toBe(false);
     expect(fresh.equipped.potion).toBe(false);
     expect(fresh.offense.rightHandDamage).toBe(true);
+  });
+
+  it('defaults equipment names to on-change in a v8 cluster and respects explicit choices', () => {
+    const merged = (compactLayout: string, nameDisplay?: string) => mergeWithDefaults({
+      schemaVersion: 8, general: { compactLayout }, equipped: { nameDisplay },
+    }).equipped.nameDisplay;
+    expect(merged('cluster')).toBe('onChange');
+    expect(merged('free')).toBe('always');
+    expect(merged('cluster', 'always')).toBe('always');
+    expect(merged('cluster', 'never')).toBe('never');
   });
 
   it('keeps up to three valid layout slots and drops broken ones', () => {
@@ -550,19 +571,5 @@ describe('settingsSchema', () => {
     warnFutureSettingsSchemaVersion({ schemaVersion: 100 }, warnedFutureSettingsSchemaRef);
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects stale incoming revisions', () => {
-    const lastAppliedSettingsRevisionRef = { current: 5 };
-    const settingsRevisionRef = { current: 5 };
-
-    const accepted = acceptIncomingSettingsRevision(
-      { ...defaultSettings, rev: 4 },
-      lastAppliedSettingsRevisionRef,
-      settingsRevisionRef,
-    );
-
-    expect(accepted).toBe(false);
-    expect(settingsRevisionRef.current).toBe(5);
   });
 });

@@ -22,6 +22,7 @@ function cloneSettings(): WidgetSettings {
 describe('itemLayoutEditing', () => {
   it('moves items to the target style defaults while keeping the chosen visibility', () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     settings.general.hudStyle = 'classic';
     settings.positions = { playerInfo: { x: 10, y: 10 } };
     settings.itemLayouts = {
@@ -38,7 +39,8 @@ describe('itemLayoutEditing', () => {
   });
 
   it('captures a layout slot at the current screen so it round-trips on non-16:9 screens', () => {
-    const settings = cloneSettings();
+    const original = cloneSettings();
+    const settings = { ...original, general: { ...original.general, compactLayout: 'free' as const } };
     settings.itemLayouts = {
       'player.gold': { visible: true, x: 900, y: 300, scale: 1.2, locked: false, zIndex: 3, viewportWidth: 2560, viewportHeight: 1080 },
     };
@@ -53,6 +55,7 @@ describe('itemLayoutEditing', () => {
 
   it('stores the effect list direction with a layout slot', () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     settings.timedEffects.growDirection = 'up';
     expect(captureLayoutSlot(settings, 1, { width: 1920, height: 1080 }).effectsGrowDirection).toBe('up');
   });
@@ -352,6 +355,7 @@ describe('itemLayoutEditing', () => {
 
   it('keeps the effect list right edge in place when its layout changes in a right corner', () => {
     const settings = structuredClone(defaultSettings);
+    settings.general.compactLayout = 'free';
     settings.general.compactAnchor = 'bottomRight';
     settings.itemLayouts = buildItemLayoutsForHudStyle(settings, 'compact');
     const before = settings.itemLayouts['timedEffects.list'];

@@ -24,6 +24,7 @@ describe('App item layout actions', () => {
 
   it('updates selected item visibility, scale, and lock through canonical itemLayouts paths', () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const itemLayouts = resolveWidgetItemLayouts({
       settings,
       viewportWidth: 1920,
@@ -55,6 +56,7 @@ describe('App item layout actions', () => {
 
   it('resets the selected item position without changing scale, lock, or zIndex', () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const itemLayouts = resolveWidgetItemLayouts({
       settings,
       viewportWidth: 1440,
@@ -99,6 +101,7 @@ describe('App item layout actions', () => {
 
   it('reorders visible selected items but blocks reorder when hidden or locked', () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const itemLayouts = resolveWidgetItemLayouts({
       settings,
       viewportWidth: 1920,
@@ -168,6 +171,7 @@ describe('App item layout actions', () => {
 
   it('nudges the selected item through canonical itemLayouts updates', () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const itemLayouts = resolveWidgetItemLayouts({
       settings,
       viewportWidth: 1920,

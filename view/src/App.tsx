@@ -10,11 +10,11 @@ import { useWidgetEditSelection } from './hooks/useWidgetEditSelection';
 import { useWidgetWheelAdjust } from './hooks/useWidgetWheelAdjust';
 import { createSelectedItemLayoutActions } from './hooks/useSelectedItemLayoutActions';
 import { useWidgetKeyboardNudge } from './hooks/useWidgetKeyboardNudge';
-import { useLayoutHistory } from './hooks/useLayoutHistory';
+import { useHudLayoutHistory } from './components/cluster/useHudLayoutHistory';
 import { useLocalization } from './i18n/useLocalization';
-import { useWidgetItemLayouts } from './hooks/useWidgetItemLayouts';
+import { resolveWidgetItemLayouts } from './hooks/useWidgetItemLayouts';
 import type { WidgetItemLayout } from './types/settings';
-import { isBottomAnchoredItem } from './data/widgetItemRegistry';
+import { COMPACT_EFFECT_COLUMN_WIDTH, COMPACT_EFFECT_ROW_WIDTH, isBottomAnchoredItem } from './data/widgetItemRegistry';
 import { getRuntimeWarningText, getSettingsSyncWarningText } from './utils/hudPresentation';
 import { t } from './i18n/translations';
 import { formatHotkey } from './utils/hotkeys';
@@ -28,6 +28,13 @@ import { UserFontsContext, useUserFontsBridge } from './hooks/useUserFonts';
 import { useUserFontFace } from './hooks/useUserFontFace';
 import './assets/ui-theme.css';
 import './assets/compact-theme.css';
+import './assets/cluster.css';
+import { CLUSTER_IDS, clusterRowAtViewport, isClusterId, resolveClusterRow, usesCluster } from './data/clusterRegistry';
+import { moveClusterRow, scaleCluster } from './utils/clusterLayoutEditing';
+import { attachedEffectCapacity } from './utils/clusterPresentation';
+import { useClusterPresentation } from './components/cluster/useClusterPresentation';
+import { commitClusterMove, detachedEffectPlacement, measuredClusterPosition } from './components/cluster/clusterEditing';
+import type { UpdateSettingFn } from './types/settings';
 
 const SNAP_THRESHOLD = 15;
 const GRID = 10;
@@ -59,9 +66,20 @@ export function App() {
     updateSetting,
     accentColor,
     runtimeDiagnostics,
-    lastSettingsSyncOk,
+    settingsReady,
+    settingsReadRetrying,
     settingsSyncState,
     settingsFileNotice,
+    allowOnboardingSave,
+    onboardingVisible,
+    dismissOnboarding,
+    layoutSession,
+    switchCompactLayout,
+    handleClusterNotice,
+    clusterNoticeVisible,
+    canUndoClusterSwitch,
+    freeLayoutThemeMismatch,
+    resolveFreeLayoutTheme,
     dismissSettingsFileNotice,
   } = useSettings();
   const stats = useMemo(
@@ -104,24 +122,31 @@ export function App() {
     () => resolveFontPresetVariables(settings.general.fontPreset, settings.general.hudStyle, userFamily),
     [settings.general.fontPreset, settings.general.hudStyle, userFamily],
   );
-  const canonicalItemLayouts = useWidgetItemLayouts({
-    settings,
-    viewportWidth: viewport.width,
-    viewportHeight: viewport.height,
-  });
+  const clustered = usesCluster(settings);
+  const clusterModel = useClusterPresentation(clustered, settings, stats, settingsOpen);
+  const canonicalItemLayouts = useMemo<Record<string, WidgetItemLayout>>(() => {
+    if (!clustered) return resolveWidgetItemLayouts({ settings, viewportWidth: viewport.width, viewportHeight: viewport.height });
+    return Object.fromEntries(CLUSTER_IDS.map(id => {
+      const row = resolveClusterRow(settings, id);
+      return [id, { ...clusterRowAtViewport(row, viewport.width, viewport.height), locked: row.locked, zIndex: row.zIndex, visible: true }];
+    }));
+  }, [clustered, settings, viewport]);
   const [previewLayouts, setPreviewLayouts] = useState<Record<string, WidgetItemLayout>>({});
   const [activeGuides, setActiveGuides] = useState<AlignmentGuide[]>([]);
   const itemElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const keyboardGuideTimeoutRef = useRef<number | null>(null);
   const {
-    selectedItemId,
+    selectedItemId: selection,
     interactionMode,
     interactionResetToken,
     selectItem,
     clearSelection,
     startInteraction,
     endInteraction,
-  } = useWidgetEditSelection({ settingsOpen });
+  } = useWidgetEditSelection({ settingsOpen: settingsOpen && settingsReady });
+  const hiddenEffects = selection === 'clusterEffects'
+    && (!clusterModel?.effects || settings.cluster.effectsPlacement !== 'free');
+  const selectedItemId = selection && isClusterId(selection) === clustered && !hiddenEffects ? selection : null;
   const itemLayouts = useMemo(() => {
     return {
       ...canonicalItemLayouts,
@@ -129,7 +154,7 @@ export function App() {
     };
   }, [canonicalItemLayouts, previewLayouts]);
   const selectedItemLayoutActions = useMemo(() => {
-    return createSelectedItemLayoutActions({
+    const actions = createSelectedItemLayoutActions({
       selectedItemId,
       itemLayouts: canonicalItemLayouts,
       settings,
@@ -137,7 +162,19 @@ export function App() {
       viewportHeight: viewport.height,
       updateSetting,
     });
-  }, [canonicalItemLayouts, selectedItemId, settings, updateSetting, viewport.height, viewport.width]);
+    if (!selectedItemId || !isClusterId(selectedItemId) || !clustered) return actions;
+    const layout = canonicalItemLayouts[selectedItemId];
+    return {
+      ...actions,
+      nudgeSelectedItem(dx: number, dy: number) {
+        if (layout.locked) return false;
+        const box = measureWidgetBounds(itemElementRefs.current[selectedItemId]);
+        const target = measuredClusterPosition(settings, selectedItemId, layout.x + dx, layout.y + dy,
+          viewport.width, viewport.height, box);
+        return actions.nudgeSelectedItem(target.x - layout.x, target.y - layout.y);
+      },
+    };
+  }, [clustered, canonicalItemLayouts, selectedItemId, settings, updateSetting, viewport.height, viewport.width]);
 
   const clearKeyboardGuideTimeout = useCallback(() => {
     if (keyboardGuideTimeoutRef.current !== null) {
@@ -151,6 +188,14 @@ export function App() {
     setPreviewLayouts(previous => (Object.keys(previous).length === 0 ? previous : {}));
     setActiveGuides(previous => (previous.length === 0 ? previous : []));
   }, [clearKeyboardGuideTimeout]);
+
+  const sessionKey = `${layoutSession}:${clustered}:${clustered ? settings.cluster.effectsPlacement : ''}`;
+  const lastSession = useRef(sessionKey);
+  useLayoutEffect(() => {
+    if (lastSession.current === sessionKey && !hiddenEffects) return;
+    lastSession.current = sessionKey;
+    queueMicrotask(() => { clearSelection(); clearPreviewState(); });
+  }, [sessionKey, hiddenEffects, clearSelection, clearPreviewState]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -182,18 +227,36 @@ export function App() {
     });
   }, [clearPreviewState, interactionResetToken]);
 
-  // Not while the saved settings could not be read: opening the window to read that notice must
-  // not save over the file the notice says is untouched.
-  const savedSettingsUnread = settingsFileNotice?.kind === 'loadFailed';
   useEffect(() => {
-    if (!settingsOpen || settings.general.onboardingSeen || savedSettingsUnread) return;
+    if (!settingsOpen || settings.general.onboardingSeen || !allowOnboardingSave) return;
     updateSetting('general.onboardingSeen', true);
-  }, [savedSettingsUnread, settings.general.onboardingSeen, settingsOpen, updateSetting]);
+  }, [allowOnboardingSave, settings.general.onboardingSeen, settingsOpen, updateSetting]);
 
+  const attachedEffectsHaveRoom = useCallback(() => {
+    const main = itemElementRefs.current.clusterMain;
+    const list = main?.querySelector('.cluster-effects')?.getBoundingClientRect();
+    const row = resolveClusterRow(settings, 'clusterMain');
+    const layout = itemLayouts.clusterMain;
+    const up = row.corner.startsWith('bottom');
+    let edge = layout.y;
+    if (list) {
+      edge = up ? list.bottom : list.top;
+    } else {
+      const stack = main?.querySelector('.cluster-stack');
+      if (stack && stack.parentElement) {
+        const gap = parseFloat(getComputedStyle(stack.parentElement).rowGap) || 0;
+        const bounds = stack.getBoundingClientRect();
+        edge = up ? bounds.top - gap * layout.scale : bounds.bottom + gap * layout.scale;
+      }
+    }
+    return attachedEffectCapacity(edge, layout.scale, viewport.height, up) >= 13;
+  }, [settings, itemLayouts, viewport.height]);
   const { visibility, itemPresence } = useAutoHide({
     visible,
     hasLiveStats,
     general: settings.general,
+    clusterItemIds: clusterModel?.itemIds,
+    attachedEffectsHaveRoom: clustered && settings.cluster.effectsPlacement === 'attached' ? attachedEffectsHaveRoom : undefined,
     stats,
     settingsOpen,
     itemLayouts,
@@ -209,10 +272,46 @@ export function App() {
   );
 
   const runtimeWarningText = getRuntimeWarningText(lang, runtimeDiagnostics);
-  const settingsSyncWarningText = getSettingsSyncWarningText(lang, settingsSyncState, lastSettingsSyncOk);
+  const settingsSyncWarningText = getSettingsSyncWarningText(lang, settingsSyncState);
 
-  const handleOnboardingDismiss = () => {
-    updateSetting('general.onboardingSeen', true);
+  const changedEffectFormat = useRef(false);
+  useLayoutEffect(() => {
+    if (!changedEffectFormat.current) return;
+    changedEffectFormat.current = false;
+    const row = resolveClusterRow(settings, 'clusterEffects');
+    const point = clusterRowAtViewport(row, viewport.width, viewport.height);
+    const bounds = itemElementRefs.current.clusterEffects?.getBoundingClientRect();
+    const width = (settings.cluster.effectsLayout === 'horizontal' ? COMPACT_EFFECT_ROW_WIDTH : COMPACT_EFFECT_COLUMN_WIDTH) * point.scale;
+    const height = bounds?.height || 19 * point.scale;
+    const right = row.corner.endsWith('Right');
+    const up = settings.cluster.effectsGrowDirection === 'up';
+    const left = Math.max(0, Math.min(viewport.width - width, point.x - (right ? width : 0)));
+    const top = Math.max(0, Math.min(viewport.height - height, point.y - (up ? height : 0)));
+    const x = left + (right ? width : 0);
+    const y = top + (up ? height : 0);
+    if (x === point.x && y === point.y) return;
+    const dx = (right ? viewport.width - x : x) * 1080 / viewport.height;
+    const dy = (row.corner.startsWith('bottom') ? viewport.height - y : y) * 1080 / viewport.height;
+    updateSetting('clusterLayouts', { ...settings.clusterLayouts, clusterEffects: { ...row, dx, dy } });
+  }, [settings, updateSetting, viewport]);
+
+  const updateFromPanel: UpdateSettingFn = (path, value, options) => {
+    if (clustered) {
+      if (path === 'cluster.effectsLayout' && value !== settings.cluster.effectsLayout && settings.cluster.effectsPlacement === 'free') {
+        changedEffectFormat.current = true;
+      }
+      const firstDetach = path === 'cluster.effectsPlacement' && value === 'free'
+        && settings.cluster.effectsPlacement === 'attached' && !settings.clusterLayouts.clusterEffects;
+      const switchGrowth = path === 'cluster.effectsGrowDirection' && value !== settings.cluster.effectsGrowDirection
+        && settings.cluster.effectsPlacement === 'free';
+      if (firstDetach || switchGrowth) {
+        const element = firstDetach ? itemElementRefs.current.clusterMain?.querySelector('.cluster-effects') : itemElementRefs.current.clusterEffects;
+        const up = (switchGrowth ? value : settings.cluster.effectsGrowDirection) === 'up';
+        const row = detachedEffectPlacement(settings, element?.getBoundingClientRect() ?? null, firstDetach, up, viewport.width, viewport.height);
+        updateSetting('clusterLayouts', { ...settings.clusterLayouts, clusterEffects: row }, { persist: false });
+      }
+    }
+    updateSetting(path, value, options);
   };
 
   const handleOnboardingOpenSettings = () => {
@@ -229,6 +328,7 @@ export function App() {
 
   const effectsGrowDirection = settings.timedEffects.growDirection;
   const computeMovePreview = useCallback((itemId: string, rawX: number, rawY: number) => {
+    const corner = isClusterId(itemId) ? resolveClusterRow(settings, itemId).corner : null;
     return snapWidgetMoveWithAnchor({
       activeId: itemId,
       rawX,
@@ -236,9 +336,10 @@ export function App() {
       boundsById: measureWidgetBoundsMap(itemElementRefs.current),
       snapThreshold: SNAP_THRESHOLD,
       grid: GRID,
-      anchorBottom: isBottomAnchoredItem(itemId, { timedEffects: { growDirection: effectsGrowDirection } }),
+      anchorRight: corner?.endsWith('Right'),
+      anchorBottom: itemId === 'clusterEffects' ? settings.cluster.effectsGrowDirection === 'up' : corner ? corner.startsWith('bottom') : isBottomAnchoredItem(itemId, { timedEffects: { growDirection: effectsGrowDirection } }),
     });
-  }, [effectsGrowDirection]);
+  }, [effectsGrowDirection, settings]);
 
   const handleMoveItem = useCallback((itemId: string, rawX: number, rawY: number) => {
     const snapped = computeMovePreview(itemId, rawX, rawY);
@@ -266,7 +367,7 @@ export function App() {
     }
 
     const baseLayout = canonicalItemLayouts[selectedItemId];
-    if (!baseLayout) {
+    if (!baseLayout || baseLayout.locked) {
       return;
     }
 
@@ -279,28 +380,10 @@ export function App() {
     }, 300);
   }, [canonicalItemLayouts, clearKeyboardGuideTimeout, computeMovePreview, selectedItemId]);
 
-  const restoreItemLayouts = useCallback((layouts: Record<string, WidgetItemLayout>) => {
-    updateSetting('itemLayouts', layouts);
-  }, [updateSetting]);
-  const layoutHistory = useLayoutHistory({
-    enabled: settingsOpen,
-    itemLayouts: settings.itemLayouts,
-    onRestore: restoreItemLayouts,
-    // Starts over when these change, as they change what a saved position means; the effect list
-    // direction does too (its y is its top or its bottom edge).
-    resetKey: `${settings.general.hudStyle}:${settings.general.compactAnchor}:${settings.general.size}:${settings.timedEffects.growDirection}`,
-  });
-
-  useWidgetWheelAdjust({
-    enabled: settingsOpen && interactionMode === null,
-    itemLayouts: canonicalItemLayouts,
-    opacity: settings.general.opacity,
-    updateSetting,
-    selectItem,
-  });
+  const layoutHistory = useHudLayoutHistory(settings, settingsOpen && settingsReady, sessionKey, updateSetting);
 
   useWidgetKeyboardNudge({
-    enabled: settingsOpen && selectedItemId !== null,
+    enabled: settingsReady && settingsOpen && selectedItemId !== null,
     selectedItemId,
     selectedItemLayoutActions,
     onKeyboardNudge: handleKeyboardNudge,
@@ -308,8 +391,16 @@ export function App() {
 
   const handleMoveItemEnd = useCallback((itemId: string, rawX: number, rawY: number) => {
     const snapped = computeMovePreview(itemId, rawX, rawY);
-    updateSetting(`itemLayouts.${itemId}.x`, snapped.position.x, { persist: false });
-    updateSetting(`itemLayouts.${itemId}.y`, snapped.position.y);
+    if (isClusterId(itemId)) {
+      if (resolveClusterRow(settings, itemId).locked) return;
+      const target = measuredClusterPosition(settings, itemId, snapped.position.x, snapped.position.y,
+        viewport.width, viewport.height, measureSelectedItemBounds(itemId));
+      const layouts = moveClusterRow(settings, itemId, target.x, target.y, viewport.width, viewport.height);
+      commitClusterMove(settings, itemId, layouts, updateSetting);
+    } else {
+      updateSetting(`itemLayouts.${itemId}.x`, snapped.position.x, { persist: false });
+      updateSetting(`itemLayouts.${itemId}.y`, snapped.position.y);
+    }
     setPreviewLayouts(previous => {
       if (!(itemId in previous)) {
         return previous;
@@ -320,7 +411,7 @@ export function App() {
       return next;
     });
     setActiveGuides([]);
-  }, [computeMovePreview, updateSetting]);
+  }, [computeMovePreview, updateSetting, settings, viewport, measureSelectedItemBounds]);
 
   const handleResizeItem = useCallback((itemId: string, scale: number) => {
     setPreviewLayouts(previous => {
@@ -341,7 +432,10 @@ export function App() {
   }, [canonicalItemLayouts]);
 
   const handleResizeItemEnd = useCallback((itemId: string, scale: number) => {
-    updateSetting(`itemLayouts.${itemId}.scale`, scale);
+    if (isClusterId(itemId)) {
+      const row = scaleCluster(settings, itemId, scale, viewport.height)[itemId];
+      if (row && !row.locked) updateSetting(`clusterLayouts.${itemId}.scale`, row.scale);
+    } else updateSetting(`itemLayouts.${itemId}.scale`, scale);
     setPreviewLayouts(previous => {
       if (!(itemId in previous)) {
         return previous;
@@ -352,7 +446,16 @@ export function App() {
       return next;
     });
     setActiveGuides([]);
-  }, [updateSetting]);
+  }, [updateSetting, settings, viewport.height]);
+
+  useWidgetWheelAdjust({
+    enabled: settingsReady && settingsOpen && interactionMode === null,
+    itemLayouts: canonicalItemLayouts,
+    opacity: settings.general.opacity,
+    updateSetting,
+    selectItem,
+    onClusterScale: handleResizeItemEnd,
+  });
 
   useEffect(() => {
     return () => {
@@ -379,7 +482,8 @@ export function App() {
       )}
 
       {/* Points to the details in the settings window, where the notice can be dismissed. */}
-      {settingsFileNotice && !settingsOpen && (
+      {settingsFileNotice && settingsFileNotice.kind !== 'external'
+        && !(settingsFileNotice.kind === 'loadFailed' && settingsFileNotice.retained) && !settingsOpen && (
         <SettingsSyncWarningBanner
           text={t(lang, settingsFileNotice.kind === 'backup' ? 'settingsBackupBanner' : 'settingsLoadFailedBanner')}
           hasRuntimeWarning={Boolean(runtimeWarningText && runtimeDiagnostics)}
@@ -388,13 +492,13 @@ export function App() {
         />
       )}
 
-      {!settings.general.onboardingSeen && (
+      {onboardingVisible && (
         <OnboardingPanel
           lang={lang}
           settingsKeyLabel={formatHotkey(settings.general.settingsHotkey)}
           visibilityKeyLabel={formatHotkey(settings.general.visibilityHotkey)}
           onOpenSettings={handleOnboardingOpenSettings}
-          onDismiss={handleOnboardingDismiss}
+          onDismiss={dismissOnboarding}
         />
       )}
 
@@ -410,6 +514,7 @@ export function App() {
         }}
       >
         <HudWidgetItems
+          clusterModel={clusterModel}
           shouldShow={visibility.render}
           visibility={visibility}
           stats={stats}
@@ -419,7 +524,7 @@ export function App() {
           itemLayouts={itemLayouts}
           itemPresence={itemPresence}
           accentColor={accentColor}
-          editable={settingsOpen}
+          editable={settingsOpen && settingsReady}
           selectedItemId={selectedItemId}
           onSelectItem={selectItem}
           onInteractionStart={startInteraction}
@@ -432,17 +537,20 @@ export function App() {
         />
       </div>
 
-      <WidgetEditGuides visible={settingsOpen} guides={activeGuides} />
+      <WidgetEditGuides visible={settingsOpen && settingsReady} guides={activeGuides} />
 
 
       <UserFontsContext.Provider value={{ fonts: userFonts, status: userFontStatus }}>
         <SettingsPanel
+          layoutSession={sessionKey}
           settings={settings}
           lang={lang}
           effectiveVisible={visible}
           open={settingsOpen}
+          loading={!settingsReady}
+          retryingSettingsRead={settingsReadRetrying}
           onClose={handleCloseSettings}
-          onUpdate={updateSetting}
+          onUpdate={updateFromPanel}
           accentColor={accentColor}
           availableLanguages={availableLanguages}
           selectedItemId={selectedItemId}
@@ -455,6 +563,12 @@ export function App() {
           onLayoutCheckpoint={layoutHistory.checkpoint}
           settingsFileNotice={settingsFileNotice}
           onDismissSettingsFileNotice={dismissSettingsFileNotice}
+          onCompactLayoutChange={switchCompactLayout}
+          clusterNoticeVisible={clusterNoticeVisible}
+          canUndoClusterSwitch={canUndoClusterSwitch}
+          onClusterNotice={handleClusterNotice}
+          freeLayoutThemeMismatch={freeLayoutThemeMismatch}
+          onResolveFreeLayoutTheme={resolveFreeLayoutTheme}
         />
       </UserFontsContext.Provider>
     </div>

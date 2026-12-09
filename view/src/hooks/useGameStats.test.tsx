@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot, type Root } from 'react-dom/client';
 import { useGameStats, useGameStatsState } from './useGameStats';
+import { resolveExperienceProgress } from '../utils/hudPresentation';
 import type { CombatStats } from '../types/stats';
 import { createStatsPayload, readPlayerInfo } from '../test-fixtures/bridgePayloads';
 
@@ -96,6 +97,48 @@ describe('useGameStats', () => {
     const playerInfo = readPlayerInfo(latest!);
     expect(playerInfo.experience).toBe(565);
     expect(playerInfo.nextLevelTotalXp).toBe(495);
+  });
+
+  it('reconstructs a legacy XP threshold from the current packet at level-up', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+    const sample = async (playerInfo: Record<string, unknown>) => {
+      await act(async () => window.updateStats?.(JSON.stringify({ playerInfo })));
+      return resolveExperienceProgress(latest!.playerInfo);
+    };
+    expect(await sample({ experience: 99, expToNextLevel: 1 })).toEqual({
+      currentXp: 99, totalXpForNextLevel: 100, levelUpPending: false,
+    });
+    expect(await sample({ experience: 100, expToNextLevel: 0 })).toEqual({
+      currentXp: 100, totalXpForNextLevel: 100, levelUpPending: true,
+    });
+    expect(await sample({ experience: 100, expToNextLevel: 0, nextLevelTotalXp: 0 })).toEqual({
+      currentXp: 100, totalXpForNextLevel: 100, levelUpPending: false,
+    });
+    expect(await sample({ experience: 565, nextLevelTotalXp: 495 })).toEqual({
+      currentXp: 565, totalXpForNextLevel: 495, levelUpPending: true,
+    });
+    // A packet with no XP sample must not wake the HUD.
+    expect((await sample({ gold: 120 })).totalXpForNextLevel).toBe(495);
+    for (const nextLevelTotalXp of [0, -100, '500', null]) {
+      expect((await sample({ experience: 120, expToNextLevel: 20, nextLevelTotalXp })).totalXpForNextLevel).toBe(140);
+    }
+    expect((await sample({ experience: 30 })).totalXpForNextLevel).toBe(140);
+  });
+
+  it('keeps the threshold on remaining-only XP packets and bounds both sides of each resource equally', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+    await act(async () => window.updateStats?.(JSON.stringify({ playerInfo: { nextLevelTotalXp: 850 } })));
+    await act(async () => window.updateStats?.(JSON.stringify({ playerInfo: { expToNextLevel: 5, health: 130000,
+      healthMax: 130000, magicka: 130000, magickaMax: 130000, stamina: 130000, staminaMax: 130000 } })));
+    const player = latest!.playerInfo;
+    expect(player.nextLevelTotalXp).toBe(850);
+    for (const part of ['health', 'magicka', 'stamina'] as const) expect(player[part]).toBe(player[`${part}Max`]);
   });
 
   it('accepts updateStats from namespaced bridge handler', async () => {
@@ -304,6 +347,99 @@ describe('useGameStats', () => {
     expect(latest!.playerInfo.health).toBe(0);
     expect(latest!.playerInfo.magicka).toBe(0);
     expect(latest!.playerInfo.stamina).toBe(0);
+  });
+
+  it('leaves resource maxima undefined for a legacy payload', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+
+    await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload())));
+
+    expect(latest!.playerInfo).toMatchObject({
+      health: 300,
+      healthMax: undefined,
+      magickaMax: undefined,
+      staminaMax: undefined,
+    });
+  });
+
+  it.each([
+    ['zero, negative, and string', '0', '-10', '"236"'],
+    ['non-finite and null', '1e999', '-1e999', 'null'],
+  ])('ignores %s resource maxima', async (_case, healthMax, magickaMax, staminaMax) => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+
+    await act(async () => window.updateStats?.(
+      `{"playerInfo":{"healthMax":${healthMax},"magickaMax":${magickaMax},"staminaMax":${staminaMax}}}`,
+    ));
+
+    expect(latest!.playerInfo).toMatchObject({
+      healthMax: undefined,
+      magickaMax: undefined,
+      staminaMax: undefined,
+    });
+  });
+
+  it('accepts a single resource maximum independently', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+
+    await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload({
+      playerInfo: { magicka: 101.25, magickaMax: 115.5 },
+    }))));
+
+    expect(latest!.playerInfo).toMatchObject({
+      healthMax: undefined,
+      magicka: 101.25,
+      magickaMax: 115.5,
+      staminaMax: undefined,
+    });
+  });
+
+  it('preserves current and maximum values and clears maxima omitted by the next payload', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+
+    await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload({
+      seq: 101,
+      playerInfo: { health: 167.6, healthMax: 280, magicka: 115.5, magickaMax: 115.5, stamina: 190, staminaMax: 236 },
+    }))));
+    expect(latest!.playerInfo).toMatchObject({
+      health: 167.6,
+      healthMax: 280,
+      magicka: 115.5,
+      magickaMax: 115.5,
+      stamina: 190,
+      staminaMax: 236,
+    });
+
+    await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload({
+      seq: 102,
+      playerInfo: { health: 167.6, healthMax: 340 },
+    }))));
+    expect(latest!.playerInfo).toMatchObject({
+      health: 167.6,
+      healthMax: 340,
+      magickaMax: undefined,
+      staminaMax: undefined,
+    });
+
+    await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload({ seq: 103 }))));
+    expect(latest!.playerInfo).toMatchObject({
+      health: 300,
+      healthMax: undefined,
+      magickaMax: undefined,
+      staminaMax: undefined,
+    });
   });
 
   it('keeps the last live stats when an empty payload arrives', async () => {

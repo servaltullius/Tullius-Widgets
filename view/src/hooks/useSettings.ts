@@ -1,25 +1,26 @@
+import { prepareFreeLayout } from './freeLayoutMigration';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { BRIDGE_CALLBACKS } from '../constants/bridge';
 import { callNative } from '../utils/nativeCalls';
 import type {
   UpdateSettingFn,
-  UpdateSettingOptions,
+  CompactLayout,
   WidgetSettings,
 } from '../types/settings';
 import { defaultSettings } from '../data/defaultSettings';
 import {
-  DEFAULT_ITEM_LAYOUT_BASELINE_VIEWPORT,
-  NORDIC_DEFAULT_BASELINE_VIEWPORT,
   getWidgetItemIdByVisibilityPath,
-  hasLegacyWidgetPlacementOverrides,
   resolveWidgetItemLayouts,
 } from '../data/widgetItemRegistry';
 import type { RuntimeDiagnostics } from '../types/runtime';
 import type { SettingsFileNotice } from '../types/settingsFileNotice';
-import { isPlainObject } from '../utils/normalize';
-import { NO_LOADED_SETTINGS_FILE, readRevision, updateValueByPath, type LoadedSettingsFile } from './settingsShared';
+import type { SettingsStateMessage } from '../types/settingsSync';
+import { isPlainObject, readNumber } from '../utils/normalize';
 import {
-  acceptIncomingSettingsRevision,
+  SETTINGS_SCHEMA_VERSION, NO_LOADED_SETTINGS_FILE, isNewerSettingsRevision,
+  isSettingsRevision, readRevision, updateValueByPath, type LoadedSettingsFile,
+} from './settingsShared';
+import {
   mergeWithDefaults,
   warnFutureSettingsSchemaVersion,
 } from './settingsSchema';
@@ -27,115 +28,9 @@ import { isEscapeKey } from '../utils/escapeOwners';
 import { useSettingsBridge } from './useSettingsBridge';
 import { useSettingsSync } from './useSettingsSync';
 
-function stampMissingItemLayoutViewportMetadata(settings: WidgetSettings): WidgetSettings {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  let changed = false;
-  const nextItemLayouts: WidgetSettings['itemLayouts'] = {};
-
-  for (const [itemId, layout] of Object.entries(settings.itemLayouts)) {
-    if (layout.viewportWidth !== undefined && layout.viewportHeight !== undefined) {
-      nextItemLayouts[itemId] = layout;
-      continue;
-    }
-
-    changed = true;
-    nextItemLayouts[itemId] = {
-      ...layout,
-      viewportWidth,
-      viewportHeight,
-    };
-  }
-
-  if (!changed) {
-    return settings;
-  }
-
-  return {
-    ...settings,
-    itemLayouts: nextItemLayouts,
-  };
-}
-
-function resolveCanonicalViewportBaseline(settings: WidgetSettings): { width: number; height: number } {
-  const counts = new Map<string, { width: number; height: number; count: number }>();
-
-  for (const layout of Object.values(settings.itemLayouts)) {
-    if (
-      layout.viewportWidth === undefined
-      || layout.viewportHeight === undefined
-      || layout.viewportWidth <= 0
-      || layout.viewportHeight <= 0
-    ) {
-      continue;
-    }
-
-    const key = `${layout.viewportWidth}x${layout.viewportHeight}`;
-    const current = counts.get(key);
-    if (current) {
-      current.count += 1;
-      continue;
-    }
-
-    counts.set(key, {
-      width: layout.viewportWidth,
-      height: layout.viewportHeight,
-      count: 1,
-    });
-  }
-
-  let best: { width: number; height: number; count: number } | null = null;
-  for (const candidate of counts.values()) {
-    if (!best || candidate.count > best.count) {
-      best = candidate;
-    }
-  }
-
-  if (best) {
-    return { width: best.width, height: best.height };
-  }
-
-  return {
-    width: DEFAULT_ITEM_LAYOUT_BASELINE_VIEWPORT.width,
-    height: DEFAULT_ITEM_LAYOUT_BASELINE_VIEWPORT.height,
-  };
-}
-
-function seedVisibleLegacyItemLayouts(settings: WidgetSettings): WidgetSettings {
-  const baseline = Object.keys(settings.itemLayouts).length === 0
-    && !hasLegacyWidgetPlacementOverrides(settings)
-    ? NORDIC_DEFAULT_BASELINE_VIEWPORT
-    : resolveCanonicalViewportBaseline(settings);
-  const fallbackLayouts = resolveWidgetItemLayouts({
-    settings,
-    viewportWidth: baseline.width,
-    viewportHeight: baseline.height,
-  });
-  let changed = false;
-  const nextItemLayouts: WidgetSettings['itemLayouts'] = { ...settings.itemLayouts };
-
-  for (const [itemId, layout] of Object.entries(fallbackLayouts)) {
-    if (settings.itemLayouts[itemId] || !layout.visible) {
-      continue;
-    }
-
-    changed = true;
-    nextItemLayouts[itemId] = {
-      ...layout,
-      viewportWidth: baseline.width,
-      viewportHeight: baseline.height,
-    };
-  }
-
-  if (!changed) {
-    return settings;
-  }
-
-  return {
-    ...settings,
-    itemLayouts: nextItemLayouts,
-  };
-}
+import { isClusterCorner, isClusterSize, usesCluster } from '../data/clusterRegistry';
+import { applyClusterPreset, changeCompactLayout, clusterNoticeAction } from '../utils/clusterLayoutEditing';
+import { hasFreeLayoutThemeMismatch, resolveFreeLayoutTheme } from '../utils/itemLayoutEditing';
 
 function prepareCanonicalItemLayoutForCurrentViewport(settings: WidgetSettings, path: string): WidgetSettings {
   if (!path.startsWith('itemLayouts.')) {
@@ -190,9 +85,20 @@ function prepareCanonicalItemLayoutForCurrentViewport(settings: WidgetSettings, 
   };
 }
 
+// Bridge callbacks and UI events may run before React renders again.
+function useCurrentFlag(initial: boolean) {
+  const [value, setValue] = useState(initial);
+  const current = useRef(initial);
+  const set = useCallback((next: boolean) => {
+    current.current = next;
+    setValue(next);
+  }, []);
+  return [value, current, set] as const;
+}
+
 export function useSettings() {
   const [settings, setSettings] = useState<WidgetSettings>(defaultSettings);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, openRef, setPanelOpen] = useCurrentFlag(false);
   const [hudColor, setHudColor] = useState('#ffffff');
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<RuntimeDiagnostics | null>(null);
   // Tells the player when the saved settings could not be read: first that the view started from
@@ -210,108 +116,185 @@ export function useSettings() {
     null,
   );
   const settingsRevisionRef = useRef(0);
-  const lastAppliedSettingsRevisionRef = useRef<number | null>(null);
   const loadedSettingsFileRef = useRef<LoadedSettingsFile>(NO_LOADED_SETTINGS_FILE);
+  const retainedSettings = useRef(false);
+  const deferredOnboarding = useRef(false);
   const warnedFutureSettingsSchemaRef = useRef(false);
   const settingsRef = useRef(settings);
+  const [allowNoticeActions, noticeActionsRef, setAllowNoticeActions] = useCurrentFlag(true);
+  const [onboardingBlocked, onboardingBlockedRef, setOnboardingBlocked] = useCurrentFlag(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [noticeUndo, noticeUndoRef, setNoticeUndo] = useCurrentFlag(false);
+  const [layoutSession, resetLayoutSession] = useReducer((version: number) => version + 1, 0);
+  const unsavedChangeRef = useRef(false);
+  const baseGen = useRef<number | null>(null);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [settingsReadRetrying, setSettingsReadRetrying] = useState(false);
+  const automaticSaveAllowed = useCallback(() => (
+    noticeActionsRef.current && !onboardingBlockedRef.current
+  ), [noticeActionsRef, onboardingBlockedRef]);
+  const noteSavedSettings = useCallback((saved: WidgetSettings, automatic: boolean) => {
+    retainedSettings.current = true;
+    if (saved.general.onboardingSeen) deferredOnboarding.current = false;
+    if (!automatic) {
+      setAllowNoticeActions(true);
+      setOnboardingBlocked(false);
+    }
+  }, [setAllowNoticeActions, setOnboardingBlocked]);
+
   const {
-    lastSettingsSyncOk,
     settingsSyncState,
     notifySettingsChanged,
-    rememberQueuedSettings,
     handleSettingsSyncResult,
-    retryPersistedSettings,
-  } = useSettingsSync({ settingsRevisionRef, loadedSettingsFileRef });
+    discardPendingSave,
+    cancelQueuedAutomaticSave,
+    hasLocalSave,
+    resumeAutomaticSave,
+    retryFailedSave,
+    recoverSave,
+    confirmCommit,
+    noteAdoption,
+    requestSettings,
+  } = useSettingsSync({
+    baseGen, settingsRevisionRef, loadedSettingsFileRef, automaticSaveAllowed, onSave: noteSavedSettings,
+  });
 
-  useEffect(() => {
-    settingsRef.current = settings;
-  }, [settings]);
+  const showSettingsLoadFailure = useCallback(() => {
+    const retained = retainedSettings.current;
+    setOnboardingBlocked(true);
+    if (!retained) setAllowNoticeActions(false);
+    setSettingsFileNotice(retained ? { kind: 'loadFailed', retained } : { kind: 'loadFailed' });
+  }, [setAllowNoticeActions, setOnboardingBlocked]);
 
   const applyIncomingSettings = useCallback((jsonString: string, persist: boolean): boolean => {
-    // The saved file (not an imported preset, which reports its own result) could not be taken
-    // in: the plugin logs why, so the next occurrence can be traced.
-    const reportLoadFailure = (reason: string) => {
-      if (persist) return;
-      // Only news while nothing was read yet: a copy that fails later leaves the settings in use.
-      if (!loadedSettingsFileRef.current.taken) {
-        setSettingsFileNotice(current => current ?? { kind: 'loadFailed' });
-      }
-      try {
-        callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, `${reason} (${jsonString.length} chars)`);
-      } catch (error) {
-        console.error('[TulliusWidgets] Failed to report a settings load failure:', error);
-      }
-    };
-    // Restored when the settings are not applied after all, so a file that failed is not counted
-    // as taken in (and a good copy of it that follows is not turned away as stale).
-    let revisionsBeforeAccept: { lastApplied: number | null; settings: number } | null = null;
+    if (baseGen.current === null) return false;
     try {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(jsonString);
-      } catch (e) {
-        console.error('Failed to parse settings JSON:', e);
-        reportLoadFailure(`JSON parse error: ${e instanceof Error ? e.message : String(e)}`);
-        return false;
-      }
-      if (!isPlainObject(parsed)) {
-        console.error('Failed to apply settings: payload is not an object');
-        reportLoadFailure('payload is not an object');
-        return false;
-      }
-
+      const parsed: unknown = JSON.parse(jsonString);
+      if (!isPlainObject(parsed)) throw new Error('payload is not an object');
+      const incomingRev = isSettingsRevision(parsed.rev) ? parsed.rev : null;
+      const future = (readRevision(parsed.schemaVersion) ?? 0) > SETTINGS_SCHEMA_VERSION;
       warnFutureSettingsSchemaVersion(parsed, warnedFutureSettingsSchemaRef);
-      revisionsBeforeAccept = {
-        lastApplied: lastAppliedSettingsRevisionRef.current,
-        settings: settingsRevisionRef.current,
-      };
-      if (!acceptIncomingSettingsRevision(parsed, lastAppliedSettingsRevisionRef, settingsRevisionRef)) {
-        return true;
-      }
-
       const mergedWithDefaults = mergeWithDefaults(parsed, {
         allowLegacyStandaloneLevelFallback: persist,
+        preset: persist,
       });
       if (persist) {
-        // Imported presets never rebind the player's keys or replace their saved layout slots.
         mergedWithDefaults.general.settingsHotkey = settingsRef.current.general.settingsHotkey;
         mergedWithDefaults.general.visibilityHotkey = settingsRef.current.general.visibilityHotkey;
         mergedWithDefaults.layoutSlots = settingsRef.current.layoutSlots;
+        const history = settingsRef.current.cluster.noticeState;
+        mergedWithDefaults.cluster.noticeState = history === 'pending' && usesCluster(mergedWithDefaults) ? 'switched' : history;
       }
-      const seededLegacyLayouts = seedVisibleLegacyItemLayouts(mergedWithDefaults);
-      const merged = stampMissingItemLayoutViewportMetadata(seededLegacyLayouts);
-      const shouldPersistStampedLayouts = !persist && merged !== mergedWithDefaults;
+      const prepared = usesCluster(mergedWithDefaults)
+        ? mergedWithDefaults
+        : prepareFreeLayout(mergedWithDefaults);
+      const resumeOnboarding = !persist && !future && deferredOnboarding.current && !prepared.general.onboardingSeen;
+      const merged = resumeOnboarding ? updateValueByPath(prepared, 'general.onboardingSeen', true) : prepared;
+      const shouldPersistStampedLayouts = !persist && !future && prepared !== mergedWithDefaults;
+      if (persist || merged.general.compactLayout !== settingsRef.current.general.compactLayout
+        || merged.general.hudStyle !== settingsRef.current.general.hudStyle || future) {
+        setNoticeUndo(false);
+      }
+      resetLayoutSession();
+      unsavedChangeRef.current = false;
+      settingsRef.current = merged;
       setSettings(merged);
-      dispatchVisibleOverride({ type: 'reset' });
+      if (persist) dispatchVisibleOverride({ type: 'reset' });
       if (!persist) {
-        loadedSettingsFileRef.current = { taken: true, rev: readRevision(parsed.rev) };
-        // A later copy of the saved file was read after all; only a kept backup is still news.
-        setSettingsFileNotice(current => (current?.kind === 'loadFailed' ? null : current));
+        settingsRevisionRef.current = incomingRev ?? 0;
+        setAllowNoticeActions(!future);
+        setOnboardingBlocked(false);
+        loadedSettingsFileRef.current = { taken: true, rev: incomingRev };
+        retainedSettings.current = !future;
+        if (prepared.general.onboardingSeen) deferredOnboarding.current = false;
+        setSettingsFileNotice(current => current?.kind === 'backup' ? current : null);
       }
-
-      if (persist || shouldPersistStampedLayouts) {
-        notifySettingsChanged(merged);
-      } else {
-        rememberQueuedSettings(merged, settingsRevisionRef.current);
-      }
+      if (persist || shouldPersistStampedLayouts || resumeOnboarding) notifySettingsChanged(merged, !persist);
       return true;
-    } catch (e) {
-      console.error('Failed to apply settings:', e);
-      if (revisionsBeforeAccept) {
-        lastAppliedSettingsRevisionRef.current = revisionsBeforeAccept.lastApplied;
-        settingsRevisionRef.current = revisionsBeforeAccept.settings;
+    } catch (error) {
+      console.error('Failed to apply settings:', error);
+      if (!persist) {
+        showSettingsLoadFailure();
+        callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({
+          gen: baseGen.current, reason: `${error instanceof SyntaxError ? 'JSON parse error: ' : ''}${error instanceof Error ? error.message : String(error)} (${jsonString.length} chars)`,
+        }));
       }
-      reportLoadFailure(`apply error: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
-  }, [notifySettingsChanged, rememberQueuedSettings]);
+  }, [notifySettingsChanged, showSettingsLoadFailure, setAllowNoticeActions, setOnboardingBlocked, setNoticeUndo]);
 
-  // The plugin found the saved file but could not read it (empty, too large or locked), so it
-  // never reached this view.
-  const showSettingsLoadFailure = useCallback(() => {
-    if (loadedSettingsFileRef.current.taken) return;
-    setSettingsFileNotice(current => current ?? { kind: 'loadFailed' });
-  }, []);
+  const receiveSettingsState = useCallback((message: SettingsStateMessage) => {
+    const first = baseGen.current === null;
+    if (baseGen.current !== null && message.gen < baseGen.current) return;
+    if (message.trigger === 'gameLoad') dispatchVisibleOverride({ type: 'reset' });
+    if (message.kind === 'unreadable') {
+      if (first && message.gen === 0) setSettingsReadRetrying(true);
+      return;
+    }
+    if (message.gen === baseGen.current) {
+      const confirmed = confirmCommit(message.lastCommit);
+      const loaded = loadedSettingsFileRef.current;
+      if (message.kind === 'file' && loaded.taken && noticeActionsRef.current) {
+        setOnboardingBlocked(false);
+      }
+      const unseenCommit = message.lastCommit !== undefined
+        && (loaded.rev === null || isNewerSettingsRevision(message.lastCommit, loaded.rev));
+      if (message.kind === 'file' && message.body !== undefined && unseenCommit
+        && !hasLocalSave() && !unsavedChangeRef.current && applyIncomingSettings(message.body, false)) {
+        if (!confirmed) noteAdoption();
+      }
+      recoverSave(message.lastWrite);
+      resumeAutomaticSave(settingsRef.current);
+      return;
+    }
+    discardPendingSave(message.lastWrite, message.lastCommit);
+    loadedSettingsFileRef.current = NO_LOADED_SETTINGS_FILE;
+    baseGen.current = message.gen;
+    setSettingsReadRetrying(false);
+    setSettingsReady(true);
+    callNative(BRIDGE_CALLBACKS.onSettingsReceived, String(message.gen));
+    const failedRevision = first && message.lastWrite?.result === 'failed'
+      && (message.lastCommit === undefined || isNewerSettingsRevision(message.lastWrite.rev, message.lastCommit))
+      ? message.lastWrite.rev : undefined;
+    if (message.kind === 'file') {
+      if (message.body !== undefined && applyIncomingSettings(message.body, false)) {
+        if (failedRevision === undefined) noteAdoption();
+        if (message.external && message.lastCommit === undefined) setSettingsFileNotice({ kind: 'external' });
+      }
+    } else if (message.kind === 'missing') {
+      if (failedRevision === undefined) noteAdoption();
+      settingsRef.current = defaultSettings;
+      setSettings(defaultSettings);
+      setAllowNoticeActions(true);
+      setOnboardingBlocked(false);
+      setOnboardingDismissed(false);
+      retainedSettings.current = false;
+      deferredOnboarding.current = false;
+      unsavedChangeRef.current = false;
+      setNoticeUndo(false);
+      resetLayoutSession();
+      setSettingsFileNotice(message.external ? { kind: 'external' } : null);
+    } else {
+      showSettingsLoadFailure();
+      callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({ gen: message.gen, reason: message.kind }));
+    }
+    if (failedRevision !== undefined) noteAdoption(failedRevision);
+  }, [applyIncomingSettings, noticeActionsRef, discardPendingSave, hasLocalSave, noteAdoption, confirmCommit, recoverSave, resumeAutomaticSave, setAllowNoticeActions, setNoticeUndo, setOnboardingBlocked, showSettingsLoadFailure]);
+
+  const updateSettings = useCallback((body: string) => {
+    receiveSettingsState({ gen: 0, kind: 'file', body, external: false });
+  }, [receiveSettingsState]);
+
+  const legacyLoadFailure = useCallback(() => {
+    cancelQueuedAutomaticSave();
+    if (baseGen.current === null) {
+      receiveSettingsState({ gen: 0, kind: 'unreadable', external: false });
+    } else if (retainedSettings.current) {
+      setOnboardingBlocked(true);
+    } else {
+      showSettingsLoadFailure();
+    }
+  }, [cancelQueuedAutomaticSave, receiveSettingsState, setOnboardingBlocked, showSettingsLoadFailure]);
 
   const showSettingsBackupNotice = useCallback((fileName: string) => {
     if (typeof fileName !== 'string' || fileName.trim() === '') return;
@@ -322,9 +305,15 @@ export function useSettings() {
     setSettingsFileNotice(null);
   }, []);
 
+  const setSettingsOpen = useCallback((open: boolean) => {
+    if (!open) setNoticeUndo(false);
+    setPanelOpen(open);
+  }, [setNoticeUndo, setPanelOpen]);
+
   const toggleSettings = useCallback(() => {
-    setSettingsOpen(prev => !prev);
-  }, []);
+    setNoticeUndo(false);
+    setPanelOpen(!openRef.current);
+  }, [openRef, setNoticeUndo, setPanelOpen]);
 
   const toggleWidgetsVisibility = useCallback(() => {
     dispatchVisibleOverride({ type: 'toggle', settingsVisible: settingsRef.current.general.visible });
@@ -332,7 +321,7 @@ export function useSettings() {
 
   const closeSettingsFromBridge = useCallback(() => {
     setSettingsOpen(false);
-  }, []);
+  }, [setSettingsOpen]);
 
   const setHUDColor = useCallback((hex: string) => {
     setHudColor(hex);
@@ -340,6 +329,8 @@ export function useSettings() {
 
   useSettingsBridge({
     applyIncomingSettings,
+    receiveSettingsState,
+    updateSettings,
     setRuntimeDiagnostics,
     toggleSettings,
     toggleWidgetsVisibility,
@@ -347,8 +338,25 @@ export function useSettings() {
     setHUDColor,
     handleSettingsSyncResult,
     showSettingsBackupNotice,
-    showSettingsLoadFailure,
+    showSettingsLoadFailure: legacyLoadFailure,
   });
+
+  useEffect(() => {
+    if (settingsReady) return;
+    const tryRequest = () => {
+      if (baseGen.current !== null) return;
+      const sent = requestSettings();
+      if (!sent && import.meta.env.DEV && import.meta.env.MODE === 'development') {
+        receiveSettingsState({ gen: 1, kind: 'missing', external: false });
+      }
+    };
+    const first = window.setTimeout(tryRequest, 0);
+    const retry = window.setInterval(tryRequest, 1_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(retry);
+    };
+  }, [receiveSettingsState, requestSettings, settingsReady]);
 
   // ESC key closes settings and requests unfocus.
   useEffect(() => {
@@ -360,7 +368,7 @@ export function useSettings() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settingsOpen]);
+  }, [settingsOpen, setSettingsOpen]);
 
   useEffect(() => {
     callNative(BRIDGE_CALLBACKS.onSettingsVisibilityChanged, settingsOpen ? 'open' : 'closed');
@@ -369,55 +377,93 @@ export function useSettings() {
   // A change made with persist: false waits for the next saving update to carry it. When that
   // update turns out to change nothing (a drag that kept its Y, the same option picked again),
   // the waiting change is saved anyway instead of being lost on restart.
-  const unsavedChangeRef = useRef(false);
+  const applyLocalChange = useCallback((next: WidgetSettings, persist = true, automatic = false) => {
+    if (baseGen.current === null) return;
+    const current = settingsRef.current;
+    if (next === current && !unsavedChangeRef.current) {
+      if (persist) retryFailedSave(current);
+      return;
+    }
+    settingsRef.current = next;
+    setSettings(next);
+    if (persist) notifySettingsChanged(next, automatic && !unsavedChangeRef.current);
+    unsavedChangeRef.current = !persist;
+  }, [notifySettingsChanged, retryFailedSave]);
 
-  const updateSetting = useCallback<UpdateSettingFn>((path: string, value: unknown, options?: UpdateSettingOptions) => {
-    const canonicalItemId = typeof value === 'boolean'
-      ? getWidgetItemIdByVisibilityPath(path)
-      : null;
-    const effectivePath = canonicalItemId
-      ? `itemLayouts.${canonicalItemId}.visible`
-      : path;
+  const switchCompactLayout = useCallback((mode: CompactLayout) => {
+    setNoticeUndo(false);
+    if (settingsRef.current.general.compactLayout !== mode) resetLayoutSession();
+    applyLocalChange(changeCompactLayout(settingsRef.current, mode));
+  }, [applyLocalChange, setNoticeUndo]);
 
+  const handleClusterNotice = (action: 'switch' | 'dismiss' | 'undo') => {
+    if (baseGen.current === null || !noticeActionsRef.current || !openRef.current) return;
+    const next = clusterNoticeAction(settingsRef.current, action, noticeUndoRef.current);
+    if (next === settingsRef.current) return;
+    setNoticeUndo(action === 'switch');
+    if (next.general.compactLayout !== settingsRef.current.general.compactLayout) resetLayoutSession();
+    applyLocalChange(next);
+  };
+
+  const updateSetting = useCallback<UpdateSettingFn>((path, value, options) => {
+    if (baseGen.current === null) return;
+    const current = settingsRef.current;
     const persist = options?.persist !== false;
-    if (persist && !unsavedChangeRef.current) {
-      const currentSettings = settingsRef.current;
-      const seededCurrentSettings = prepareCanonicalItemLayoutForCurrentViewport(currentSettings, effectivePath);
-      if (updateValueByPath(seededCurrentSettings, effectivePath, value) === seededCurrentSettings && retryPersistedSettings(currentSettings)) {
+    if (path === 'general.onboardingSeen') {
+      if (!automaticSaveAllowed()) return;
+      if (value === true && !current.general.onboardingSeen && persist) deferredOnboarding.current = true;
+    }
+    if (path === 'general.compactLayout') {
+      if (value !== 'free' && value !== 'cluster') return;
+      if (options?.fromLayoutSlot) {
+        setNoticeUndo(false);
+        resetLayoutSession();
+        applyLocalChange(updateValueByPath(current, path, value), persist);
+      } else {
+        switchCompactLayout(value);
+      }
+      return;
+    }
+    const itemId = typeof value === 'boolean' ? getWidgetItemIdByVisibilityPath(path) : null;
+    const clustered = usesCluster(current);
+    if (!clustered && /^(cluster|clusterLayouts)(\.|$)/.test(path)) return;
+    const effectivePath = itemId ? `itemLayouts.${itemId}.visible` : path;
+    if (clustered) {
+      if (/^(itemLayouts|positions|layouts|groupScales)(\.|$)/.test(effectivePath)
+        || ['general.compactAnchor', 'general.size', 'timedEffects.growDirection', 'timedEffects.listLayout'].includes(path)) return;
+      if (path === 'cluster' && options?.fromLayoutSlot && isPlainObject(value)) {
+        const noticeState = current.cluster.noticeState === 'pending' ? 'switched' : current.cluster.noticeState;
+        applyLocalChange(updateValueByPath(current, path, { ...value, partsInitialized: true, noticeState }), persist);
+        return;
+      }
+      if (path === 'cluster.anchor') {
+        if (isClusterCorner(value)) applyLocalChange(applyClusterPreset(current, value, current.cluster.size), persist);
+        return;
+      }
+      if (path === 'cluster.size') {
+        if (isClusterSize(value)) applyLocalChange(applyClusterPreset(current, current.cluster.anchor, value), persist);
         return;
       }
     }
-
-    setSettings(prev => {
-      const seededPrev = prepareCanonicalItemLayoutForCurrentViewport(prev, effectivePath);
-      const next = updateValueByPath(seededPrev, effectivePath, value);
-      if (next === seededPrev) {
-        if (persist && unsavedChangeRef.current) {
-          unsavedChangeRef.current = false;
-          notifySettingsChanged(prev);
-        }
-        return prev;
-      }
-
-      if (effectivePath === 'general.visible') {
-        dispatchVisibleOverride({ type: 'reset' });
-      }
-
-      if (persist) {
-        unsavedChangeRef.current = false;
-        notifySettingsChanged(next);
-      } else {
-        unsavedChangeRef.current = true;
-      }
-
-      return next;
-    });
-  }, [notifySettingsChanged, retryPersistedSettings]);
+    const prepared = prepareCanonicalItemLayoutForCurrentViewport(current, effectivePath);
+    const input = path === 'cluster.holdSeconds' ? readNumber(value, current.cluster.holdSeconds, 0, 10) : value;
+    const updated = updateValueByPath(prepared, effectivePath, input);
+    let next = updated === prepared ? current : updated;
+    if (path === 'general.iconTheme' && !clustered) {
+      next = updateValueByPath(next, 'general.freeLayoutTheme', value);
+    }
+    if (path === 'general.hudStyle' && next !== current) {
+      setNoticeUndo(false);
+      resetLayoutSession();
+    }
+    if (path === 'general.visible' && next !== current) dispatchVisibleOverride({ type: 'reset' });
+    applyLocalChange(next, persist, path === 'general.onboardingSeen');
+  }, [applyLocalChange, automaticSaveAllowed, setNoticeUndo, switchCompactLayout]);
 
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
     callNative(BRIDGE_CALLBACKS.onRequestUnfocus, '');
-  }, []);
+  }, [setSettingsOpen]);
 
   // Resolved accent color: manual override > auto HUD color.
   const accentColor = settings.general.accentColor || hudColor;
@@ -427,6 +473,29 @@ export function useSettings() {
 
   return {
     settings,
+    settingsReady,
+    settingsReadRetrying,
+    allowAutomaticSave: settingsReady && allowNoticeActions && !onboardingBlocked,
+    allowOnboardingSave: settingsReady && allowNoticeActions && !onboardingBlocked,
+    onboardingVisible: settingsReady && !settings.general.onboardingSeen && !onboardingDismissed,
+    dismissOnboarding: () => {
+      if (baseGen.current === null) return;
+      if (noticeActionsRef.current && !onboardingBlockedRef.current) updateSetting('general.onboardingSeen', true);
+      else setOnboardingDismissed(true);
+    },
+    layoutSession,
+    switchCompactLayout,
+    handleClusterNotice,
+    clusterNoticeVisible: settingsOpen && allowNoticeActions && (noticeUndo || (
+      settings.general.hudStyle === 'compact' && !usesCluster(settings) && settings.cluster.noticeState === 'pending'
+    )),
+    canUndoClusterSwitch: settingsOpen && noticeUndo,
+    freeLayoutThemeMismatch: hasFreeLayoutThemeMismatch(settings),
+    resolveFreeLayoutTheme: (choice: 'match' | 'keep') => {
+      const next = resolveFreeLayoutTheme(settingsRef.current, choice);
+      if (choice === 'match' && next !== settingsRef.current) resetLayoutSession();
+      applyLocalChange(next);
+    },
     visible,
     settingsOpen,
     setSettingsOpen,
@@ -435,7 +504,6 @@ export function useSettings() {
     accentColor,
     hudColor,
     runtimeDiagnostics,
-    lastSettingsSyncOk,
     settingsSyncState,
     settingsFileNotice,
     dismissSettingsFileNotice,

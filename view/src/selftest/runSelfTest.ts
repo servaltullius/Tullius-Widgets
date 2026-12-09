@@ -54,20 +54,22 @@ let heldCalls: HeldCall[] = [];
 const heldCounts: Record<string, number> = {};
 let running = false;
 let lastReport: SelfTestReport | null = null;
+let scenarioSettings: object | string | undefined = NEUTRAL_SETTINGS;
 
 function holdNativeCalls(): void {
   if (releaseNativeCalls) return;
   releaseNativeCalls = interceptNativeCalls((name, argument) => {
     heldCalls.push({ name, argument });
     heldCounts[name] = (heldCounts[name] ?? 0) + 1;
+    if (name === BRIDGE_CALLBACKS.requestSettings) sendSettingsPayload(scenarioSettings);
   });
 }
 
-function sendSettingsPayload(settings: object | string): void {
-  const json = typeof settings === 'string'
+function sendSettingsPayload(settings?: object | string): void {
+  const body = typeof settings === 'string'
     ? settings
-    : JSON.stringify({ schemaVersion: SETTINGS_SCHEMA_VERSION, ...settings });
-  window.updateSettings?.(json);
+    : settings && JSON.stringify({ schemaVersion: SETTINGS_SCHEMA_VERSION, ...settings });
+  window.settingsState?.(JSON.stringify({ gen: 1, kind: body === undefined ? 'missing' : 'file', external: false, body }));
 }
 
 function sendReport(report: SelfTestReport): void {
@@ -79,25 +81,25 @@ function sendReport(report: SelfTestReport): void {
 }
 
 /** A fresh app, as a page reload would give, without ending the run. */
-async function remountApp(): Promise<void> {
-  const before = window.updateSettings;
+async function remountApp(settings?: object | string): Promise<void> {
+  scenarioSettings = settings;
+  const before = window.settingsState;
   bumpAppKey();
   await waitFor('the app to mount again', () =>
-    typeof window.updateSettings === 'function'
-    && window.updateSettings !== before
+    typeof window.settingsState === 'function'
+    && window.settingsState !== before
     && typeof window.updateStats === 'function', 5000);
   await nextFrame();
 }
 
 function createContext(measurements: Record<string, unknown>): ScenarioContext {
   return {
-    async openHud(settings) {
-      await remountApp();
+    async openHud(settings, { expectWidgets = true } = {}) {
       heldCalls = [];
-      sendSettingsPayload(settings);
+      await remountApp(settings);
       // In the game nothing is drawn until the first stats arrive.
       window.updateStats?.(JSON.stringify({ timedEffects: [] }));
-      await waitFor('the HUD to draw', () => document.querySelector('[data-widget-item-id]'));
+      if (expectWidgets) await waitFor('the HUD to draw', () => document.querySelector('[data-widget-item-id]'));
       await nextFrame();
     },
     sendStats(stats) {
@@ -157,7 +159,7 @@ export async function enterSelfTestSession(): Promise<void> {
   if (getSelfTestProgress().phase !== 'off') return;
   setSelfTestProgress({ phase: 'waiting', total: SCENARIOS.length });
   try {
-    await waitFor('the app', () => typeof window.updateSettings === 'function', 5000);
+    await waitFor('the app', () => typeof window.settingsState === 'function', 5000);
     // A run that began meanwhile has given the page its own settings.
     if (running || getSelfTestProgress().phase !== 'waiting') return;
     sendSettingsPayload(NEUTRAL_SETTINGS);
@@ -215,8 +217,7 @@ export async function runSelfTest(runId: string, pluginVersion = '', scenarios: 
 
     let cleanupError: string | undefined;
     try {
-      await remountApp();
-      sendSettingsPayload(NEUTRAL_SETTINGS);
+      await remountApp(NEUTRAL_SETTINGS);
     } catch (error) {
       cleanupError = error instanceof Error ? error.message : String(error);
     }

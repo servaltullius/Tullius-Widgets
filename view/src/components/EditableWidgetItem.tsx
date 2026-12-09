@@ -31,6 +31,7 @@ interface EditableWidgetItemProps {
    * up). Drawn by moving it up its own height and scaling about the bottom-left corner.
    */
   anchorBottom?: boolean;
+  anchorRight?: boolean;
   editable: boolean;
   selected: boolean;
   onSelect: (itemId: string) => void;
@@ -88,6 +89,7 @@ export const EditableWidgetItem = memo(function EditableWidgetItem({
   transparentBg,
   surface = 'card',
   anchorBottom = false,
+  anchorRight = false,
   editable,
   selected,
   onSelect,
@@ -151,6 +153,9 @@ export const EditableWidgetItem = memo(function EditableWidgetItem({
   }, [itemId, onElementRef]);
 
   const activePointerMode = editable && selected ? pointerMode : null;
+  // Deselecting mid-gesture removes the mouseup listener. End the gesture here so a
+  // subsequent wheel selection cannot resume the drag or resize after release.
+  if (pointerMode !== null && activePointerMode === null) setPointerMode(null);
 
   const handleMouseDown = useCallback((event: React.MouseEvent) => {
     if (!editable) {
@@ -193,16 +198,17 @@ export const EditableWidgetItem = memo(function EditableWidgetItem({
       return;
     }
     callbacksRef.current.onInteractionStart(itemId, 'resize');
+    const originX = anchorRight ? rect.right : rect.left;
     const originY = anchorBottom ? rect.bottom : rect.top;
     resizeStateRef.current = {
-      originX: rect.left,
+      originX,
       originY,
-      originDistance: Math.max(1, Math.hypot(event.clientX - rect.left, event.clientY - originY)),
+      originDistance: Math.max(1, Math.hypot(event.clientX - originX, event.clientY - originY)),
       originScale: scale,
       currentScale: scale,
     };
     setPointerMode('resize');
-  }, [anchorBottom, editable, itemId, locked, scale, selected]);
+  }, [anchorBottom, anchorRight, editable, itemId, locked, scale, selected]);
 
   useEffect(() => {
     if (!activePointerMode) {
@@ -320,11 +326,11 @@ export const EditableWidgetItem = memo(function EditableWidgetItem({
         position: 'fixed',
         left: `${x}px`,
         top: `${y}px`,
-        ...wrapRoomStyle(x, scale),
+        ...wrapRoomStyle(x, scale, anchorRight),
         opacity: bare ? 1 : opacity / 100,
         ...(bare ? { '--c-surface-alpha': String(Math.round((opacity / 100) * 0.42 * 100) / 100) } : {}),
-        transform: anchorBottom ? `translateY(-100%) scale(${scale})` : `scale(${scale})`,
-        transformOrigin: anchorBottom ? 'bottom left' : 'top left',
+        transform: anchorRight ? `translate(-100%, ${anchorBottom ? '-100%' : '0'}) scale(${scale})` : anchorBottom ? `translateY(-100%) scale(${scale})` : `scale(${scale})`,
+        transformOrigin: `${anchorBottom ? 'bottom' : 'top'} ${anchorRight ? 'right' : 'left'}`,
         background: showBg
           ? `linear-gradient(135deg, ${hexToRgba(accentColor, 0.045)} 0%, rgba(16,20,24,0.9) 34%, rgba(7,9,12,0.86) 100%)`
           : 'transparent',
@@ -371,7 +377,7 @@ export const EditableWidgetItem = memo(function EditableWidgetItem({
           onMouseDown={handleResizeMouseDown}
           style={{
             position: 'absolute',
-            right: `${-Math.round(RESIZE_HANDLE_SIZE / 2)}px`,
+            [anchorRight ? 'left' : 'right']: `${-Math.round(RESIZE_HANDLE_SIZE / 2)}px`,
             ...(anchorBottom
               ? { top: `${-Math.round(RESIZE_HANDLE_SIZE / 2)}px` }
               : { bottom: `${-Math.round(RESIZE_HANDLE_SIZE / 2)}px` }),
@@ -381,7 +387,7 @@ export const EditableWidgetItem = memo(function EditableWidgetItem({
             border: `1px solid ${hexToRgba('#fff8dc', 0.95)}`,
             background: `linear-gradient(135deg, ${hexToRgba('#ffd700', 0.95)} 0%, ${hexToRgba('#ffb300', 0.9)} 100%)`,
             boxShadow: `0 0 10px ${hexToRgba('#ffd700', 0.35)}`,
-            cursor: locked ? 'not-allowed' : anchorBottom ? 'nesw-resize' : 'nwse-resize',
+            cursor: locked ? 'not-allowed' : anchorBottom !== anchorRight ? 'nesw-resize' : 'nwse-resize',
             opacity: locked ? 0.55 : 1,
           }}
         />

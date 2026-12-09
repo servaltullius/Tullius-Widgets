@@ -4,5 +4,6 @@
  * old file under `fileName`.
  */
 export type SettingsFileNotice =
-  | { kind: 'loadFailed' }
+  | { kind: 'external' }
+  | { kind: 'loadFailed'; retained?: boolean }
   | { kind: 'backup'; fileName: string };

@@ -22,7 +22,7 @@ import {
 import { standardStatIconMap } from '../../data/standardStatIcons';
 import { CompactIconThemeContext, getCompactSlotArt, getCompactStatArt } from './compactIconTheme';
 import type { EquippedItemKind, PotionKind } from '../../types/stats';
-import { formatThousands } from '../../utils/hudPresentation';
+import { formatDeltaMagnitude, formatThousands, isResistanceOverCap } from '../../utils/hudPresentation';
 import { useCooldown } from '../../hooks/useCooldown';
 
 export type CompactTone = 'default' | 'warning' | 'danger' | 'capped' | 'muted';
@@ -49,12 +49,6 @@ function useValueDelta(value: number | undefined): { delta: number; key: number 
   }, [value]);
 
   return state;
-}
-
-function formatDeltaMagnitude(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
-  return formatThousands(value);
 }
 
 // Below the value by default: above it the badge sits right under the combat row and reads
@@ -174,7 +168,7 @@ export const CompactResistance = memo(function CompactResistance({
 }: CompactResistanceProps) {
   const rounded = Math.round(value);
   const differs = Math.abs(raw - value) > 0.5;
-  const capped = cap !== undefined && raw > cap + 0.05;
+  const capped = isResistanceOverCap(raw, cap);
   const tone: CompactTone = rounded < 0 || (min !== undefined && raw < min - 0.05)
     ? 'danger'
     : capped ? 'capped' : rounded === 0 ? 'muted' : 'default';

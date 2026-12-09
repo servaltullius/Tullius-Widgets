@@ -33,9 +33,13 @@ export function defineNativeTest(title, name, { prepare } = {}) {
     try {
       prepare?.(workDir);
       const binary = join(workDir, process.platform === 'win32' ? `${name}.exe` : name);
+      // On Windows a MinGW binary loads libstdc++/winpthread DLLs from PATH, and Git Bash puts
+      // its own older copies first, so tests that start threads failed to load (0xC0000139).
+      // A static link carries the runtime the compiler built against.
+      const platformFlags = process.platform === 'win32' ? ['-static'] : [];
       const build = spawnSync(
         compiler,
-        ['-std=c++20', '-O1', '-Wall', '-Wextra', '-Werror', `-I${srcDir}`, `-I${workDir}`, testSource, '-o', binary],
+        ['-std=c++20', '-O1', '-Wall', '-Wextra', '-Werror', ...platformFlags, `-I${srcDir}`, `-I${workDir}`, testSource, '-o', binary],
         { encoding: 'utf8' },
       );
       assert.equal(build.status, 0, `compile failed:\n${build.stdout}${build.stderr}`);
