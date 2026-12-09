@@ -37,12 +37,10 @@ function assertChecksSessionFirst(body, label) {
   assert.match(body.trimStart(), new RegExp(`^(?://[^\\n]*\\n\\s*)*${SESSION_CHECK}`), `${label} must check the session first`);
 }
 
-test('every settings and preset write refuses in a self-test session before touching the disk', () => {
-  assertChecksSessionFirst(bodyOf(storageText, /bool SaveSettingsSync\(/), 'SaveSettingsSync');
+test('every settings and preset write checks the self-test session before disk access', () => {
   assertChecksSessionFirst(bodyOf(storageText, /\nbool SaveSettingsAsync\(/), 'SaveSettingsAsync');
   assertChecksSessionFirst(bodyOf(storageText, /\nbool ExportPreset\(/), 'ExportPreset');
-  // Those are the only writers: the async writer and the public SaveSettings go through SaveSettingsSync.
-  assert.match(bodyOf(storageText, /\nbool SaveSettings\(/), /return SaveSettingsSync\(/);
+  assert.match(storageText, /if \(!SelfTestSession::IsActive\(\)\) \{\s*std::optional<std::string> backup;\s*const auto result = g_settings.Write/);
   assert.equal((storageText.match(/std::ofstream /g) ?? []).length, 2, 'a new file writer needs the session check too');
 });
 
@@ -68,17 +66,14 @@ test('the page cannot save, export or import in a self-test session', () => {
 });
 
 test('a self-test session never reads the settings file or sends the page the real settings or game stats', () => {
-  // Every reader (the page's settings, the startup hotkey bindings) goes through LoadSettings.
-  assertChecksSessionFirst(bodyOf(storageText, /\nstd::string LoadSettings\(/), 'LoadSettings');
-  assert.equal(
-    (storageText.match(/GetSettingsPath\(gameRootPath\), kMaxSettingsFileBytes/g) ?? []).length,
-    1,
-    'a new reader of the settings file needs the session check too',
-  );
+  assertChecksSessionFirst(bodyOf(storageText, /\nvoid LoadSettings\(/), 'LoadSettings');
+  assertChecksSessionFirst(bodyOf(storageText, /\nvoid ReadSettingsAsync\(/), 'ReadSettingsAsync');
+  assertChecksSessionFirst(bodyOf(storageText, /\nbool LoadPreset\(/), 'LoadPreset');
+  assert.match(storageText, /if \(!SelfTestSession::IsActive\(\)\) \{\s*g_settings.Read/);
 
-  const sendSettings = bodyOf(mainText, /static void SendSettingsToView\(\)/);
+  const sendSettings = bodyOf(mainText, /static void SendSettingsToView\(bool gameLoad\)/);
   assert.ok(
-    sendSettings.search(/SelfTestSession::IsActive\(\)/) < sendSettings.search(/LoadSettings\(/),
+    sendSettings.search(/SelfTestSession::IsActive\(\)/) < sendSettings.search(/ReadSettingsAsync\(/),
     'the session check comes before reading the settings file',
   );
   assert.match(sendSettings, /kEnterSelfTestSessionScript/);

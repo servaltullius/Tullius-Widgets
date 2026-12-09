@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { defaultSettings } from '../data/defaultSettings';
 import { buildItemLayoutsFromLegacySettings, resolveWidgetItemLayouts } from '../data/widgetItemRegistry';
 import { useSettings } from './useSettings';
+import type { SettingsSyncState } from './useSettingsSync';
+import { sendMissingSettings, sendSettingsFile } from '../test-fixtures/settingsState';
 import type { UpdateSettingFn, WidgetSettings } from '../types/settings';
 import type { SettingsFileNotice } from '../types/settingsFileNotice';
 
@@ -17,11 +19,10 @@ function Harness({ onSettings }: { onSettings: (settings: WidgetSettings) => voi
   return null;
 }
 
-function SyncResultHarness({ onSync }: { onSync: (result: boolean | null) => void }) {
-  const { lastSettingsSyncOk } = useSettings();
-  useEffect(() => {
-    onSync(lastSettingsSyncOk);
-  }, [lastSettingsSyncOk, onSync]);
+function SyncResultHarness({ onSync }: { onSync: (result: SettingsSyncState) => void }) {
+  const { settingsReady, settingsSyncState, updateSetting } = useSettings();
+  useEffect(() => { if (settingsReady) updateSetting('general.opacity', 72); }, [settingsReady, updateSetting]);
+  useEffect(() => { onSync(settingsSyncState); }, [settingsSyncState, onSync]);
   return null;
 }
 
@@ -118,7 +119,7 @@ describe('useSettings', () => {
       });
       // Supply saved layouts so the existing layout backfill does not independently persist them.
       const itemLayouts = resolveWidgetItemLayouts({ settings: defaultSettings, viewportWidth: 1920, viewportHeight: 1080 });
-      await act(async () => window.updateSettings?.(JSON.stringify({ schemaVersion: 7, general: { combatOnly: true }, itemLayouts })));
+      await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { combatOnly: true }, itemLayouts })));
       await act(async () => vi.advanceTimersByTimeAsync(250));
       expect(latest!.general.autoHide).toMatchObject({ enabled: true, showInCombat: true, hideDelaySeconds: 0 });
       expect(onSettingsChanged).not.toHaveBeenCalled();
@@ -127,7 +128,7 @@ describe('useSettings', () => {
       await act(async () => vi.advanceTimersByTimeAsync(250));
       expect(onSettingsChanged).toHaveBeenCalledTimes(1);
       expect(JSON.parse(onSettingsChanged.mock.calls[0][0])).toMatchObject({
-        schemaVersion: 7,
+        schemaVersion: 8,
         general: { opacity: 80, combatOnly: false, showOnChangeOnly: false, autoHide: latest!.general.autoHide },
       });
     } finally {
@@ -170,7 +171,7 @@ describe('useSettings', () => {
     });
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({
+      sendSettingsFile(JSON.stringify({
         schemaVersion: 5,
         itemLayouts: {
           'resistance.fire': {
@@ -208,7 +209,7 @@ describe('useSettings', () => {
     });
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({
+      sendSettingsFile(JSON.stringify({
         schemaVersion: 5,
         rev: 117,
         itemLayouts: {
@@ -256,7 +257,7 @@ describe('useSettings', () => {
     });
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({
+      sendSettingsFile(JSON.stringify({
         schemaVersion: 5,
         rev: 118,
         general: {
@@ -318,7 +319,7 @@ describe('useSettings', () => {
     });
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({
+      sendSettingsFile(JSON.stringify({
         schemaVersion: 5,
         rev: 121,
         itemLayouts: {},
@@ -353,6 +354,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<SettingsAndUpdateHarness onSettings={settings => { latest = settings; }} onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => sendMissingSettings());
     const mine = { savedAt: 1, hudStyle: 'compact' as const, compactAnchor: 'bottomLeft' as const, itemLayouts: { 'player.gold': { visible: true, x: 1, y: 2, scale: 1, locked: false, zIndex: 1 } } };
     await act(async () => {
       updateSetting?.('layoutSlots', [mine, null, null]);
@@ -379,6 +381,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<SettingsAndUpdateHarness onSettings={settings => { latest = settings; }} onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     expect(typeof window.importSettingsFromNative).toBe('function');
 
@@ -428,47 +431,40 @@ describe('useSettings', () => {
     });
   });
 
-  it('ignores stale settings payload revision', async () => {
+  it('rejects a late generation and adopts external content even with a lower revision', async () => {
     await act(async () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
-
-    await act(async () => {
-      window.updateSettings?.(JSON.stringify({
-        schemaVersion: 1,
-        rev: 5,
-        general: { opacity: 77 },
-      }));
-    });
-
-    await act(async () => {
-      window.updateSettings?.(JSON.stringify({
-        schemaVersion: 1,
-        rev: 3,
-        general: { opacity: 22 },
-      }));
-    });
-
-    expect(latest).not.toBeNull();
+    await act(async () => sendSettingsFile(JSON.stringify({ rev: 5, general: { opacity: 77 } }), 9000));
+    await act(async () => sendSettingsFile(JSON.stringify({ rev: 7, general: { opacity: 22 } }), 8999));
     expect(latest!.general.opacity).toBe(77);
+    await act(async () => sendSettingsFile(JSON.stringify({ rev: 1, general: { opacity: 33 } }), 9001));
+    expect(latest!.general.opacity).toBe(33);
   });
 
   it('exposes native settings sync result callback', async () => {
-    let syncResult: boolean | null = null;
+    vi.useFakeTimers();
+    const save = vi.fn();
+    vi.stubGlobal('onSettingsChanged', save);
+    let syncResult: SettingsSyncState = 'idle';
 
     await act(async () => {
       root = createRoot(container);
       root.render(<SyncResultHarness onSync={result => { syncResult = result; }} />);
     });
 
+    await act(async () => sendMissingSettings());
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(save).toHaveBeenCalledOnce();
     expect(typeof window.onSettingsSyncResult).toBe('function');
 
     await act(async () => {
-      window.onSettingsSyncResult?.(false);
+      window.onSettingsSyncResult?.(JSON.parse(save.mock.lastCall![0]).rev, 'failed');
     });
 
-    expect(syncResult).toBe(false);
+    expect(syncResult).toBe('retrying');
+    vi.unstubAllGlobals();
   });
 
   it('saves a change made without saving when the saving update that follows changes nothing', async () => {
@@ -481,6 +477,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     // A sideways drag: X changes without saving, Y is written again with the value it had.
     await act(async () => {
@@ -516,6 +513,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       updateSetting?.('general.opacity', 77);
@@ -526,12 +524,14 @@ describe('useSettings', () => {
     const firstRevision = (JSON.parse(onSettingsChanged.mock.calls[0]?.[0] as string) as { rev?: number }).rev;
 
     await act(async () => {
-      window.onSettingsSyncResult?.(false, firstRevision);
+      window.onSettingsSyncResult?.(firstRevision!, 'failed');
       vi.advanceTimersByTime(200);
     });
 
     expect(onSettingsChanged).toHaveBeenCalledTimes(2);
-    expect(onSettingsChanged.mock.calls[1]?.[0]).toBe(onSettingsChanged.mock.calls[0]?.[0]);
+    const first = JSON.parse(onSettingsChanged.mock.calls[0]![0]);
+    const retry = JSON.parse(onSettingsChanged.mock.calls[1]![0]);
+    expect(retry).toEqual({ ...first, rev: first.rev + 1 });
     vi.useRealTimers();
   });
 
@@ -545,6 +545,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       updateSetting?.('general.opacity', 77);
@@ -554,12 +555,12 @@ describe('useSettings', () => {
     const firstRevision = (JSON.parse(onSettingsChanged.mock.calls[0]?.[0] as string) as { rev?: number }).rev;
 
     await act(async () => {
-      window.onSettingsSyncResult?.(false, firstRevision);
+      window.onSettingsSyncResult?.(firstRevision!, 'failed');
       vi.advanceTimersByTime(200);
     });
 
     await act(async () => {
-      window.onSettingsSyncResult?.(false, firstRevision);
+      window.onSettingsSyncResult?.(JSON.parse(onSettingsChanged.mock.lastCall![0]).rev, 'failed');
       updateSetting?.('general.opacity', 77);
       vi.advanceTimersByTime(200);
     });
@@ -582,6 +583,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={value => { updateSetting = value; }} />);
     });
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('general.opacity', 77);
@@ -591,12 +593,12 @@ describe('useSettings', () => {
     const firstRevision = (JSON.parse(onSettingsChanged.mock.calls[0]?.[0] as string) as { rev?: number }).rev;
 
     await act(async () => {
-      window.onSettingsSyncResult?.(false, firstRevision);
+      window.onSettingsSyncResult?.(firstRevision!, 'failed');
       vi.advanceTimersByTime(200);
     });
 
     await act(async () => {
-      window.onSettingsSyncResult?.(false, firstRevision);
+      window.onSettingsSyncResult?.(JSON.parse(onSettingsChanged.mock.lastCall![0]).rev, 'failed');
       updateSetting?.('itemLayouts.player.health.visible', false);
       vi.advanceTimersByTime(200);
     });
@@ -617,6 +619,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.('[]');
@@ -637,11 +640,12 @@ describe('useSettings', () => {
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
     await act(async () => {
-      window.updateSettings?.(payload);
+      sendSettingsFile(payload);
     });
 
     expect(onSettingsLoadFailed).toHaveBeenCalledTimes(1);
-    expect(onSettingsLoadFailed.mock.calls[0]?.[0]).toMatch(reason);
+    expect(onSettingsLoadFailed.mock.calls[0]?.[0]).toEqual(expect.any(String));
+    expect(JSON.parse(onSettingsLoadFailed.mock.calls[0]?.[0]).reason).toMatch(reason);
     expect(onSettingsLoadFailed.mock.calls[0]?.[0]).toContain(`(${payload.length} chars)`);
     expect(latest!.general.iconTheme).toBe(defaultSettings.general.iconTheme);
   });
@@ -655,6 +659,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
     await act(async () => {
       window.importSettingsFromNative?.('[]');
     });
@@ -681,7 +686,7 @@ describe('useSettings', () => {
     expect(notice).toBeNull();
 
     await act(async () => {
-      window.updateSettings?.('{"general":{"iconTheme":"doro');
+      sendSettingsFile('{"general":{"iconTheme":"doro');
     });
     expect(notice).toEqual({ kind: 'loadFailed' });
 
@@ -697,7 +702,7 @@ describe('useSettings', () => {
 
     // A later copy of the file that reads fine does not hide news of a kept backup.
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({ general: { iconTheme: 'dororong' }, rev: 3 }));
+      sendSettingsFile(JSON.stringify({ general: { iconTheme: 'dororong' }, rev: 3 }));
     });
     expect(notice).toEqual({ kind: 'backup', fileName: 'TulliusWidgets.json.unloaded-20261125-133800.bak' });
 
@@ -722,12 +727,12 @@ describe('useSettings', () => {
       root.render(<NoticeHarness />);
     });
     await act(async () => {
-      window.updateSettings?.('[]');
+      sendSettingsFile('[]');
     });
     expect(notice).toEqual({ kind: 'loadFailed' });
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({ general: { iconTheme: 'dororong' }, rev: 3 }));
+      sendSettingsFile(JSON.stringify({ general: { iconTheme: 'dororong' }, rev: 3 }));
     });
     expect(notice).toBeNull();
   });
@@ -742,6 +747,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={fn => { updateSetting = fn; }} />);
     });
+    await act(async () => sendMissingSettings());
     await act(async () => {
       updateSetting?.('general.opacity', 61);
     });
@@ -753,7 +759,7 @@ describe('useSettings', () => {
     expect(beforeLoad.loadedRev).toBeNull();
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({ general: { opacity: 50 }, rev: 40 }));
+      sendSettingsFile(JSON.stringify({ general: { opacity: 50 }, rev: 40 }));
     });
     await act(async () => {
       updateSetting?.('general.opacity', 62);
@@ -777,12 +783,13 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<UpdateSettingHarness onReady={fn => { updateSetting = fn; }} />);
     });
+    await act(async () => sendMissingSettings());
     await act(async () => {
       updateSetting?.('general.opacity', 61);
     });
     // The file arrives inside the 200 ms the change waits before it is sent.
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({ general: { opacity: 50 }, rev: 40 }));
+      sendSettingsFile(JSON.stringify({ general: { opacity: 50 }, rev: 40 }));
     });
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -796,7 +803,7 @@ describe('useSettings', () => {
     delete window.onSettingsChanged;
   });
 
-  it('shows the plugin\'s load failure only while no saved file was taken in, and keeps it off once one was', async () => {
+  it('keeps the legacy read failure notice off before the first observation and after applying a file', async () => {
     let notice: SettingsFileNotice | null | undefined;
     function NoticeHarness() {
       const { settingsFileNotice } = useSettings();
@@ -813,10 +820,10 @@ describe('useSettings', () => {
     await act(async () => {
       window.showSettingsLoadFailure?.();
     });
-    expect(notice).toEqual({ kind: 'loadFailed' });
+    expect(notice).toBeNull();
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({ general: { opacity: 50 }, rev: 40 }));
+      sendSettingsFile(JSON.stringify({ general: { opacity: 50 }, rev: 40 }));
     });
     expect(notice).toBeNull();
 
@@ -864,6 +871,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('itemLayouts.player.level.visible', false);
@@ -896,6 +904,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('itemLayouts.player.health.visible', true);
@@ -931,6 +940,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.(JSON.stringify({
@@ -998,6 +1008,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.(JSON.stringify({
@@ -1035,6 +1046,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.(JSON.stringify({
@@ -1053,6 +1065,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.(JSON.stringify({
@@ -1072,7 +1085,7 @@ describe('useSettings', () => {
     });
 
     await act(async () => {
-      window.updateSettings?.(JSON.stringify({
+      sendSettingsFile(JSON.stringify({
         playerInfo: {
           gold: 777,
         },
@@ -1088,6 +1101,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.(JSON.stringify({
@@ -1107,6 +1121,7 @@ describe('useSettings', () => {
       root = createRoot(container);
       root.render(<Harness onSettings={settings => { latest = settings; }} />);
     });
+    await act(async () => sendMissingSettings());
 
     await act(async () => {
       window.importSettingsFromNative?.(JSON.stringify({
@@ -1141,6 +1156,7 @@ describe('useSettings', () => {
         />,
       );
     });
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {
       updateSetting?.('playerInfo.carryWeightDisplay', 'meterOnly');
@@ -1163,7 +1179,7 @@ describe('useSettings', () => {
     expect(onSettingsChanged).toHaveBeenCalledTimes(1);
     const payload = JSON.parse(onSettingsChanged.mock.calls[0]?.[0] as string) as WidgetSettings & { schemaVersion?: number };
 
-    expect(payload.schemaVersion).toBe(7);
+    expect(payload.schemaVersion).toBe(8);
     expect(payload.playerInfo.carryWeightDisplay).toBe('meterOnly');
     expect(payload.resistances.displayMode).toBe('rawOnly');
     expect(payload.time.gameDisplay).toBe('timeOnly');

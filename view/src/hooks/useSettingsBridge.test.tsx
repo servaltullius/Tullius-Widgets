@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEffect } from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot, type Root } from 'react-dom/client';
+import type { SettingsResult } from '../types/settingsSync';
 import type { RuntimeDiagnostics } from '../types/runtime';
 import { useSettingsBridge } from './useSettingsBridge';
 import { createRuntimeDiagnosticsPayload } from '../test-fixtures/bridgePayloads';
@@ -14,11 +15,11 @@ function BridgeHarness(props: {
   toggleWidgetsVisibility: () => void;
   closeSettings: () => void;
   setHUDColor: (hex: string) => void;
-  handleSettingsSyncResult: (success: boolean, revision?: number) => void;
+  handleSettingsSyncResult: (revision: number | undefined, result: SettingsResult, baseGen?: number) => void;
   showSettingsBackupNotice?: (fileName: string) => void;
   showSettingsLoadFailure?: () => void;
 }) {
-  useSettingsBridge({ showSettingsBackupNotice: () => {}, showSettingsLoadFailure: () => {}, ...props });
+  useSettingsBridge({ receiveSettingsState: () => {}, updateSettings: body => { props.applyIncomingSettings(body, false); }, showSettingsBackupNotice: () => {}, showSettingsLoadFailure: () => {}, ...props });
   useEffect(() => undefined, []);
   return null;
 }

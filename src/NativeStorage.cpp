@@ -1,9 +1,9 @@
 #include "NativeStorage.h"
 
 #include "SelfTestSession.h"
-#include "SettingsBackups.h"
+#include "SettingsStore.h"
+#include "WidgetHotkeys.h"
 
-#include <atomic>
 #include <chrono>
 #include <ctime>
 #include <condition_variable>
@@ -18,24 +18,25 @@ namespace {
 
 struct PendingSettingsWrite {
     std::filesystem::path gameRootPath;
-    std::string jsonData;
+    std::string payload;
+    std::uint64_t baseGen;
+    std::uint64_t revision;
+    SettingsPublish publish;
     SaveCompletion onComplete;
 };
 
-// Declared before the writer thread so they outlive it: statics are destroyed in reverse order,
-// and the writer may still finish a save while the plugin unloads. See SettingsBackups.h.
-std::mutex g_backupStateMutex;
-// The ".prev" copy for this game session has been made (or there was no file to copy).
-bool g_sessionCopyKept = false;
-// The revision this plugin last wrote, so its own earlier saves count as followed on from.
-std::optional<std::uint32_t> g_lastWrittenRevision;
-// A backup the view has not been told about yet.
-std::optional<std::string> g_pendingBackupNotice;
+struct SettingsRead {
+    std::filesystem::path gameRootPath;
+    SettingsPublish publish;
+};
 
+// These outlive the writer, which can finish work while the plugin unloads.
+SettingsSync::Store g_settings{kMaxSettingsFileBytes};
 std::mutex g_asyncSettingsMutex;
 std::condition_variable_any g_asyncSettingsCv;
 std::optional<PendingSettingsWrite> g_pendingSettingsWrite;
-std::atomic<bool> g_asyncSettingsWriterStarted{ false };
+SettingsSync::PendingReadQueue<SettingsRead> g_pendingReads;
+bool g_writing = false;
 std::jthread g_asyncSettingsWriter;
 
 bool EnsureSettingsDirectory(const std::filesystem::path& gameRootPath)
@@ -44,7 +45,7 @@ bool EnsureSettingsDirectory(const std::filesystem::path& gameRootPath)
     std::error_code ec;
     std::filesystem::create_directories(dirPath, ec);
     if (ec) {
-        logger::error("Failed to create settings directory '{}': {}", dirPath.generic_string(), ec.message());
+        logger::error("Failed to create settings directory '{}': {}", SettingsBackups::PathToUtf8(dirPath), ec.message());
         return false;
     }
     return true;
@@ -61,26 +62,26 @@ bool ReadTextFileWithLimit(
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) {
         if (ec) {
-            logger::warn("Failed to check {} file '{}': {}", label, path.string(), ec.message());
+            logger::warn("Failed to check {} file '{}': {}", label, SettingsBackups::PathToUtf8(path), ec.message());
         }
         return false;
     }
 
     const auto bytes = std::filesystem::file_size(path, ec);
     if (ec) {
-        logger::warn("Failed to read {} file size '{}': {}", label, path.string(), ec.message());
+        logger::warn("Failed to read {} file size '{}': {}", label, SettingsBackups::PathToUtf8(path), ec.message());
         return false;
     }
     if (bytes == 0) return false;
     if (bytes > maxBytes) {
-        logger::warn("{} file too large ({} bytes), ignoring: {}", label, bytes, path.string());
+        logger::warn("{} file too large ({} bytes), ignoring: {}", label, bytes, SettingsBackups::PathToUtf8(path));
         return false;
     }
 
     try {
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open()) {
-            logger::warn("Failed to open {} file '{}'", label, path.string());
+            logger::warn("Failed to open {} file '{}'", label, SettingsBackups::PathToUtf8(path));
             return false;
         }
 
@@ -93,7 +94,7 @@ bool ReadTextFileWithLimit(
             logger::warn(
                 "Incomplete read for {} file '{}' (expected {} bytes, got {})",
                 label,
-                path.string(),
+                SettingsBackups::PathToUtf8(path),
                 expectedBytes,
                 readBytes);
             out.clear();
@@ -101,7 +102,7 @@ bool ReadTextFileWithLimit(
         }
         return true;
     } catch (const std::exception& e) {
-        logger::warn("Failed to load {} file '{}': {}", label, path.string(), e.what());
+        logger::warn("Failed to load {} file '{}': {}", label, SettingsBackups::PathToUtf8(path), e.what());
         return false;
     }
 }
@@ -123,7 +124,7 @@ bool ReplaceFileWithRollback(
         logger::error(
             "Failed to check existing {} file '{}' before replace: {}",
             label,
-            targetPath.string(),
+            SettingsBackups::PathToUtf8(targetPath),
             existsEc.message());
         std::error_code cleanupEc;
         std::filesystem::remove(tempPath, cleanupEc);
@@ -143,8 +144,8 @@ bool ReplaceFileWithRollback(
             logger::error(
                 "Failed to move existing {} file '{}' to backup '{}': {}",
                 label,
-                targetPath.string(),
-                backupPath.string(),
+                SettingsBackups::PathToUtf8(targetPath),
+                SettingsBackups::PathToUtf8(backupPath),
                 backupEc.message());
             std::error_code cleanupEc;
             std::filesystem::remove(tempPath, cleanupEc);
@@ -158,8 +159,8 @@ bool ReplaceFileWithRollback(
         logger::error(
             "Failed to replace {} file '{}' from temp '{}': {}",
             label,
-            targetPath.string(),
-            tempPath.string(),
+            SettingsBackups::PathToUtf8(targetPath),
+            SettingsBackups::PathToUtf8(tempPath),
             ec.message());
 
         if (targetExists) {
@@ -169,8 +170,8 @@ bool ReplaceFileWithRollback(
                 logger::error(
                     "Failed to restore previous {} file '{}' from backup '{}': {}",
                     label,
-                    targetPath.string(),
-                    backupPath.string(),
+                    SettingsBackups::PathToUtf8(targetPath),
+                    SettingsBackups::PathToUtf8(backupPath),
                     restoreEc.message());
             }
         }
@@ -187,7 +188,7 @@ bool ReplaceFileWithRollback(
             logger::warn(
                 "Failed to remove {} backup file '{}': {}",
                 label,
-                backupPath.string(),
+                SettingsBackups::PathToUtf8(backupPath),
                 cleanupBackupEc.message());
         }
     }
@@ -201,7 +202,12 @@ std::string MakeBackupStamp()
 {
     const auto now = std::time(nullptr);
     std::tm parts{};
-    if (localtime_s(&parts, &now) != 0 && gmtime_s(&parts, &now) != 0) {
+#ifdef _WIN32
+    const bool formatted = localtime_s(&parts, &now) == 0 || gmtime_s(&parts, &now) == 0;
+#else
+    const bool formatted = localtime_r(&now, &parts) || gmtime_r(&now, &parts);
+#endif
+    if (!formatted) {
         return "00000000-000000";
     }
     char buffer[32]{};
@@ -211,67 +217,9 @@ std::string MakeBackupStamp()
     return buffer;
 }
 
-std::string FormatRevision(const std::optional<std::uint32_t>& revision)
-{
-    return revision ? std::to_string(*revision) : std::string("unreadable");
-}
-
-// Makes the copies due before a save and says whether the file may be replaced; see
-// SettingsBackups.h. Runs on the settings writer thread (or the caller's, for SaveSettings).
-SettingsBackups::PrepareResult KeepCopiesBeforeSave(const std::filesystem::path& gameRootPath, std::string_view jsonData)
-{
-    bool firstSaveThisSession = false;
-    std::optional<std::uint32_t> lastWrittenRevision;
-    {
-        std::scoped_lock lock(g_backupStateMutex);
-        firstSaveThisSession = !g_sessionCopyKept;
-        lastWrittenRevision = g_lastWrittenRevision;
-    }
-
-    const auto settingsPath = GetSettingsPath(gameRootPath);
-    auto result = SettingsBackups::PrepareForSave(
-        settingsPath, jsonData, firstSaveThisSession, MakeBackupStamp(), kMaxSettingsFileBytes, lastWrittenRevision);
-
-    for (const auto& error : result.errors) {
-        logger::warn("Settings backup problem: {}", error);
-    }
-    if (firstSaveThisSession && (result.previousCopied || !result.hadExistingFile)) {
-        std::scoped_lock lock(g_backupStateMutex);
-        g_sessionCopyKept = true;
-    }
-    if (result.previousCopied) {
-        logger::info(
-            "Kept the settings file from before this session's first save: {}",
-            SettingsBackups::PreviousCopyPath(settingsPath).string());
-    }
-    if (result.unloadedBackup && result.unloadedBackupIsPrecaution) {
-        logger::info(
-            "Kept a copy of the settings file saved before revisions were recorded: {}",
-            result.unloadedBackup->string());
-    } else if (result.unloadedBackup) {
-        logger::warn(
-            "Saving revision {} over settings revision {} that the view did not take in; kept the old file as {}",
-            FormatRevision(result.incomingRevision),
-            FormatRevision(result.existingRevision),
-            result.unloadedBackup->string());
-    }
-    if (result.mustNotReplace) {
-        logger::error("Not saving settings, to keep the existing file: {}", result.refusal);
-    }
-    return result;
-}
-
-// After the file was replaced: remembers the revision and queues the notice for a kept backup.
-void RecordWrittenSave(const SettingsBackups::PrepareResult& prepared)
-{
-    std::scoped_lock lock(g_backupStateMutex);
-    g_lastWrittenRevision = prepared.incomingRevision;
-    if (prepared.unloadedBackup && !prepared.unloadedBackupIsPrecaution) {
-        g_pendingBackupNotice = prepared.unloadedBackup->filename().string();
-    }
-}
-
-bool WriteSettingsFile(const std::filesystem::path& gameRootPath, std::string_view jsonData)
+template<class CanReplace>
+bool WriteSettingsFile(
+    const std::filesystem::path& gameRootPath, std::string_view jsonData, CanReplace canReplace)
 {
     if (!EnsureSettingsDirectory(gameRootPath)) return false;
 
@@ -288,16 +236,22 @@ bool WriteSettingsFile(const std::filesystem::path& gameRootPath, std::string_vi
     {
         std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
         if (!file.is_open()) {
-            logger::error("Failed to open temp settings file for write: {}", tempPath.string());
+            logger::error("Failed to open temp settings file for write: {}", SettingsBackups::PathToUtf8(tempPath));
             return false;
         }
 
         file.write(jsonData.data(), static_cast<std::streamsize>(jsonLen));
-        file.flush();
+        file.close();
         if (!file.good()) {
-            logger::error("Failed to write temp settings file: {}", tempPath.string());
+            logger::error("Failed to write temp settings file: {}", SettingsBackups::PathToUtf8(tempPath));
             return false;
         }
+    }
+
+    if (!canReplace()) {
+        std::error_code cleanupError;
+        std::filesystem::remove(tempPath, cleanupError);
+        return false;
     }
 
     if (!ReplaceFileWithRollback(tempPath, settingsPath, "settings")) {
@@ -308,83 +262,94 @@ bool WriteSettingsFile(const std::filesystem::path& gameRootPath, std::string_vi
     return true;
 }
 
-// One save with its copies. A write that fails is tried once more; a save refused to protect the
-// file (it could not be checked or kept) is prepared once more after a moment, since the usual
-// cause is another program holding the file briefly.
-bool SaveSettingsSync(const std::filesystem::path& gameRootPath, std::string_view jsonData)
-{
-    if (SelfTestSession::IsActive()) {
-        logger::warn("Self-test session: refusing to write the settings file");
-        return false;
-    }
-    if (jsonData.size() > kMaxSettingsFileBytes) {
-        logger::error("Refusing to save settings larger than {} bytes: {}", kMaxSettingsFileBytes, jsonData.size());
-        return false;
-    }
-
-    auto prepared = KeepCopiesBeforeSave(gameRootPath, jsonData);
-    if (prepared.mustNotReplace) {
-        constexpr auto kRefusalRetryDelay = std::chrono::milliseconds(200);
-        std::this_thread::sleep_for(kRefusalRetryDelay);
-        prepared = KeepCopiesBeforeSave(gameRootPath, jsonData);
-        if (prepared.mustNotReplace) return false;
-    }
-
-    if (!WriteSettingsFile(gameRootPath, jsonData)) {
-        logger::warn("Settings save failed, retrying once");
-        if (!WriteSettingsFile(gameRootPath, jsonData)) {
-            logger::error("Settings save retry also failed");
-            return false;
-        }
-    }
-    RecordWrittenSave(prepared);
-    return true;
-}
-
 void RunAsyncSettingsWriter(std::stop_token stopToken)
 {
+    struct RelockGuard {
+        std::unique_lock<std::mutex>& lock;
+        bool clearWriting;
+        ~RelockGuard()
+        {
+            if (!lock.owns_lock()) lock.lock();
+            if (clearWriting) g_writing = false;
+        }
+    };
+
+    const auto notifyWriteFailure = [](SaveCompletion& onComplete) {
+        if (!onComplete) return;
+        try {
+            onComplete(SettingsSync::Result::Failed, std::nullopt);
+        } catch (const std::exception& callbackError) {
+            logger::error("Settings save completion callback threw: {}", callbackError.what());
+        } catch (...) {
+            logger::error("Settings save completion callback threw an unknown exception");
+        }
+    };
+
     std::unique_lock lock(g_asyncSettingsMutex);
     while (true) {
-        g_asyncSettingsCv.wait(lock, stopToken, []() { return g_pendingSettingsWrite.has_value(); });
+        g_asyncSettingsCv.wait(lock, stopToken, []() {
+            return g_pendingSettingsWrite || !g_pendingReads.Empty();
+        });
+        if (g_pendingSettingsWrite) {
+            auto write = std::move(*g_pendingSettingsWrite);
+            g_pendingSettingsWrite.reset();
+            g_writing = true;
+            {
+                RelockGuard guard{lock, true};
+                lock.unlock();
+                bool completed = false;
+                try {
+                    if (!SelfTestSession::IsActive()) {
+                        std::optional<std::string> backup;
+                        const auto result = g_settings.Write(
+                            GetSettingsPath(write.gameRootPath), write.baseGen, write.revision,
+                            write.payload, MakeBackupStamp(), WidgetHotkeys::ApplyHotkeysFromSettingsJson,
+                            write.publish, [&](const auto& canReplace) {
+                                return WriteSettingsFile(write.gameRootPath, write.payload, canReplace);
+                            },
+                            [](std::string_view error) { logger::warn("Settings backup problem: {}", error); }, backup);
+                        completed = true;
+                        write.onComplete(result, std::move(backup));
+                    }
+                } catch (const std::exception& e) {
+                    logger::error("Unexpected exception while saving settings: {}", e.what());
+                    if (!completed) notifyWriteFailure(write.onComplete);
+                } catch (...) {
+                    logger::error("Unexpected unknown exception while saving settings");
+                    if (!completed) notifyWriteFailure(write.onComplete);
+                }
+            }
+            continue;
+        }
 
-        if (!g_pendingSettingsWrite.has_value()) {
+        auto read = g_pendingReads.Dequeue();
+        if (!read) {
             if (stopToken.stop_requested()) break;
             continue;
         }
-
-        auto write = std::move(*g_pendingSettingsWrite);
-        g_pendingSettingsWrite.reset();
-        lock.unlock();
-
-        if (!SaveSettingsSync(write.gameRootPath, write.jsonData)) {
-            if (write.onComplete) {
-                write.onComplete(false);
+        {
+            RelockGuard guard{lock, false};
+            lock.unlock();
+            try {
+                if (!SelfTestSession::IsActive()) {
+                    g_settings.Read(GetSettingsPath(read->payload.gameRootPath),
+                        WidgetHotkeys::ApplyHotkeysFromSettingsJson, read->payload.publish, read->gameLoad);
+                }
+            } catch (const std::exception& e) {
+                logger::error("Unexpected exception while reading settings: {}", e.what());
+            } catch (...) {
+                logger::error("Unexpected unknown exception while reading settings");
             }
-            lock.lock();
-            if (stopToken.stop_requested() && !g_pendingSettingsWrite.has_value()) {
-                break;
-            }
-            continue;
-        }
-
-        if (write.onComplete) {
-            write.onComplete(true);
-        }
-
-        lock.lock();
-        if (stopToken.stop_requested() && !g_pendingSettingsWrite.has_value()) {
-            break;
         }
     }
 }
 
+// Called with the queue mutex held.
 void EnsureAsyncSettingsWriterStarted()
 {
-    if (g_asyncSettingsWriterStarted.exchange(true)) return;
-
-    g_asyncSettingsWriter = std::jthread([](std::stop_token stopToken) {
-        RunAsyncSettingsWriter(stopToken);
-    });
+    if (!g_asyncSettingsWriter.joinable()) {
+        g_asyncSettingsWriter = std::jthread(RunAsyncSettingsWriter);
+    }
 }
 
 }  // namespace
@@ -404,65 +369,40 @@ std::filesystem::path GetPresetPath(const std::filesystem::path& gameRootPath)
     return GetSettingsDirectoryPath(gameRootPath) / "TulliusWidgets_preset.json";
 }
 
-std::optional<std::string> TakeUnloadedBackupNotice()
-{
-    std::scoped_lock lock(g_backupStateMutex);
-    auto notice = std::move(g_pendingBackupNotice);
-    g_pendingBackupNotice.reset();
-    return notice;
-}
-
-bool SaveSettings(const std::filesystem::path& gameRootPath, std::string_view jsonData)
-{
-    return SaveSettingsSync(gameRootPath, jsonData);
-}
-
 bool SaveSettingsAsync(
-    const std::filesystem::path& gameRootPath,
-    std::string_view jsonData,
-    SaveCompletion onComplete)
+    const std::filesystem::path& gameRootPath, std::string payload, std::uint64_t baseGen,
+    std::uint64_t revision, SettingsPublish publish, SaveCompletion onComplete)
 {
-    if (SelfTestSession::IsActive()) {
-        logger::warn("Self-test session: refusing to queue a settings save");
-        return false;
-    }
-    if (jsonData.size() > kMaxSettingsFileBytes) {
-        logger::error("Refusing to queue settings larger than {} bytes: {}", kMaxSettingsFileBytes, jsonData.size());
-        return false;
-    }
+    if (SelfTestSession::IsActive()) return false;
 
-    EnsureAsyncSettingsWriterStarted();
     {
         std::scoped_lock lock(g_asyncSettingsMutex);
-        g_pendingSettingsWrite = PendingSettingsWrite{ gameRootPath, std::string(jsonData), std::move(onComplete) };
+        EnsureAsyncSettingsWriterStarted();
+        g_pendingSettingsWrite = PendingSettingsWrite{
+            gameRootPath, std::move(payload), baseGen, revision, std::move(publish), std::move(onComplete)};
     }
     g_asyncSettingsCv.notify_one();
     return true;
 }
 
-std::string LoadSettings(const std::filesystem::path& gameRootPath)
+void ReadSettingsAsync(
+    const std::filesystem::path& gameRootPath, SettingsSync::ReadRequest request,
+    SettingsPublish publish)
 {
-    // A self-test session runs on the page's own settings, hotkey bindings included.
-    if (SelfTestSession::IsActive()) {
-        logger::info("Self-test session: not reading the settings file");
-        return "";
+    if (SelfTestSession::IsActive()) return;
+    {
+        std::scoped_lock lock(g_asyncSettingsMutex);
+        EnsureAsyncSettingsWriterStarted();
+        g_pendingReads.Enqueue(
+            request, g_writing || g_pendingSettingsWrite.has_value(), SettingsRead{gameRootPath, std::move(publish)});
     }
-    std::string out;
-    if (!ReadTextFileWithLimit(GetSettingsPath(gameRootPath), kMaxSettingsFileBytes, "Settings", out)) return "";
-    // A file saved by a text editor may start with a byte order mark, which the view cannot parse.
-    const auto withoutBom = SettingsBackups::StripUtf8Bom(out);
-    if (withoutBom.size() != out.size()) {
-        logger::info("Removed a byte order mark from the start of the settings file before reading it");
-        return std::string(withoutBom);
-    }
-    return out;
+    g_asyncSettingsCv.notify_one();
 }
 
-bool SettingsFileExists(const std::filesystem::path& gameRootPath)
+void LoadSettings(const std::filesystem::path& gameRootPath)
 {
-    std::error_code ec;
-    const bool exists = std::filesystem::exists(GetSettingsPath(gameRootPath), ec);
-    return exists || ec;
+    if (SelfTestSession::IsActive()) return;
+    g_settings.Load(GetSettingsPath(gameRootPath), WidgetHotkeys::ApplyHotkeysFromSettingsJson);
 }
 
 bool ExportPreset(const std::filesystem::path& gameRootPath, std::string_view jsonData)
@@ -480,14 +420,14 @@ bool ExportPreset(const std::filesystem::path& gameRootPath, std::string_view js
     {
         std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
         if (!file.is_open()) {
-            logger::error("Failed to open temp preset file for write: {}", tempPath.string());
+            logger::error("Failed to open temp preset file for write: {}", SettingsBackups::PathToUtf8(tempPath));
             return false;
         }
 
         file.write(jsonData.data(), static_cast<std::streamsize>(jsonData.size()));
         file.flush();
         if (!file.good()) {
-            logger::error("Preset export write failed: {}", tempPath.string());
+            logger::error("Preset export write failed: {}", SettingsBackups::PathToUtf8(tempPath));
             return false;
         }
     }
@@ -502,6 +442,7 @@ bool ExportPreset(const std::filesystem::path& gameRootPath, std::string_view js
 
 bool LoadPreset(const std::filesystem::path& gameRootPath, std::string& outJson)
 {
+    if (SelfTestSession::IsActive()) return false;
     return ReadTextFileWithLimit(GetPresetPath(gameRootPath), kMaxSettingsFileBytes, "Preset", outJson);
 }
 

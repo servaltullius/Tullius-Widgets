@@ -19,6 +19,7 @@
 // Standard library only, so the native tests can build it with the host compiler.
 
 #include "JsonUtils.h"
+#include "SettingsDisk.h"
 
 #include <algorithm>
 #include <cctype>
@@ -33,6 +34,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace TulliusWidgets::SettingsBackups {
@@ -41,6 +43,17 @@ inline constexpr std::size_t kUnloadedBackupsKept = 5;
 inline constexpr std::string_view kPreviousSuffix = ".prev";
 inline constexpr std::string_view kUnloadedInfix = ".unloaded-";
 inline constexpr std::string_view kUnloadedSuffix = ".bak";
+
+/** Formats a path as UTF-8 for logs and error messages without throwing on non-ACP names. */
+inline std::string PathToUtf8(const std::filesystem::path& path)
+{
+    try {
+        const auto utf8 = path.u8string();
+        return std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+    } catch (const std::exception&) {
+        return "<unrepresentable path>";
+    }
+}
 
 /** What a save says about the saved file its view took in. */
 struct LoadedFile {
@@ -63,10 +76,7 @@ inline LoadedFile ReadLoadedFile(std::string_view incomingJson)
     return loaded;
 }
 
-/**
- * True when a save would replace a file the view never took in. `existingRevision` is the file's
- * revision when it has a readable one; `lastWrittenRevision` the revision this plugin last wrote.
- */
+/** True when a save would replace a file the view never took in. */
 inline bool IsUnloadedReplacement(
     std::optional<std::uint32_t> existingRevision,
     bool existingPredatesRevisions,
@@ -110,6 +120,7 @@ inline std::filesystem::path UnloadedBackupPath(const std::filesystem::path& set
 struct PrepareResult {
     /** The settings file existed. */
     bool hadExistingFile = false;
+    bool sourceChanged = false;
     std::optional<std::uint32_t> existingRevision;
     std::optional<std::uint32_t> incomingRevision;
     /** The existing file is valid settings from before revisions were saved. */
@@ -131,49 +142,48 @@ struct PrepareResult {
 
 namespace detail {
 
-enum class ReadOutcome {
-    Read,
-    /** Empty or over the size limit: the plugin would not have sent it to the view either. */
-    NotSendable,
-    /** Could not be sized, opened or read in full, as when another program holds it. */
-    Unavailable,
-};
-
-inline ReadOutcome ReadWholeFileOnce(const std::filesystem::path& path, std::uintmax_t maxBytes, std::string& out)
-{
-    std::error_code ec;
-    const auto size = std::filesystem::file_size(path, ec);
-    if (ec) return ReadOutcome::Unavailable;
-    if (size == 0 || size > maxBytes) return ReadOutcome::NotSendable;
-    std::ifstream file(path, std::ios::binary);
-    if (!file.is_open()) return ReadOutcome::Unavailable;
-    out.assign(static_cast<std::size_t>(size), '\0');
-    file.read(out.data(), static_cast<std::streamsize>(size));
-    if (file.gcount() != static_cast<std::streamsize>(size)) return ReadOutcome::Unavailable;
-    return ReadOutcome::Read;
-}
-
-inline ReadOutcome ReadWholeFile(const std::filesystem::path& path, std::uintmax_t maxBytes, std::string& out)
-{
-    constexpr auto kRetryDelay = std::chrono::milliseconds(50);
-    auto outcome = ReadWholeFileOnce(path, maxBytes, out);
-    if (outcome == ReadOutcome::Unavailable) {
-        std::this_thread::sleep_for(kRetryDelay);
-        outcome = ReadWholeFileOnce(path, maxBytes, out);
-    }
-    return outcome;
-}
-
 inline bool CopyOver(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
 {
     std::error_code ec;
     std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
-        error = "copy '" + from.string() + "' to '" + to.string() + "': " + ec.message();
+        error = "copy '" + PathToUtf8(from) + "' to '" + PathToUtf8(to) + "': " + ec.message();
         return false;
     }
     return true;
 }
+
+struct TemporaryCopy {
+    std::filesystem::path path;
+
+    TemporaryCopy() = default;
+    explicit TemporaryCopy(std::filesystem::path initialPath) : path(std::move(initialPath)) {}
+    TemporaryCopy(const TemporaryCopy&) = delete;
+    TemporaryCopy& operator=(const TemporaryCopy&) = delete;
+
+    ~TemporaryCopy()
+    {
+        if (path.empty()) return;
+        std::error_code ec;
+        if (!std::filesystem::remove(path, ec) && ec) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            ec.clear();
+            std::filesystem::remove(path, ec);
+        }
+    }
+
+    bool Commit(const std::filesystem::path& destination, std::string& error)
+    {
+        std::error_code ec;
+        std::filesystem::rename(path, destination, ec);
+        if (!ec) {
+            path.clear();
+            return true;
+        }
+        error = "rename '" + PathToUtf8(path) + "' to '" + PathToUtf8(destination) + "': " + ec.message();
+        return false;
+    }
+};
 
 inline bool IsDigits(std::string_view text)
 {
@@ -214,28 +224,23 @@ inline std::vector<std::filesystem::path> ListUnloadedBackups(const std::filesys
 {
     std::vector<std::filesystem::path> backups;
     const auto folder = settingsPath.parent_path();
-    const auto prefix = settingsPath.filename().string() + std::string(kUnloadedInfix);
+    const auto prefix = PathToUtf8(settingsPath.filename()) + std::string(kUnloadedInfix);
     std::error_code ec;
     std::filesystem::directory_iterator it(folder, ec);
     if (ec) {
-        errors.push_back("list '" + folder.string() + "': " + ec.message());
+        errors.push_back("list '" + PathToUtf8(folder) + "': " + ec.message());
         return backups;
     }
     // Stepped with error codes: a folder that changes under the walk must not throw on the
     // settings writer thread.
     for (const std::filesystem::directory_iterator end; it != end; it.increment(ec)) {
         if (ec) {
-            errors.push_back("list '" + folder.string() + "': " + ec.message());
+            errors.push_back("list '" + PathToUtf8(folder) + "': " + ec.message());
             break;
         }
         std::error_code entryEc;
         if (!it->is_regular_file(entryEc)) continue;
-        std::string name;
-        try {
-            name = it->path().filename().string();
-        } catch (const std::exception&) {
-            continue;  // A name that does not convert is not one of ours.
-        }
+        const auto name = PathToUtf8(it->path().filename());
         if (name.size() <= prefix.size() + kUnloadedSuffix.size()
             || name.compare(0, prefix.size(), prefix) != 0
             || name.compare(name.size() - kUnloadedSuffix.size(), kUnloadedSuffix.size(), kUnloadedSuffix) != 0) {
@@ -270,7 +275,7 @@ inline void PruneUnloadedBackups(
         if (std::filesystem::remove(backup, ec)) {
             --excess;
         } else if (ec) {
-            errors.push_back("remove '" + backup.string() + "': " + ec.message());
+            errors.push_back("remove '" + PathToUtf8(backup) + "': " + ec.message());
         }
     }
 }
@@ -280,45 +285,40 @@ inline void PruneUnloadedBackups(
  * whether it may be replaced. Call it before every save; `firstSaveThisSession` asks for the
  * ".prev" copy.
  */
+template<class CopySource = decltype(&detail::CopyOver)>
 inline PrepareResult PrepareForSave(
     const std::filesystem::path& settingsPath,
     std::string_view incomingJson,
     bool firstSaveThisSession,
     std::string_view stamp,
     std::uintmax_t maxBytes,
-    std::optional<std::uint32_t> lastWrittenRevision)
+    std::optional<std::uint32_t> lastWrittenRevision,
+    const SettingsSync::Observation* expected = nullptr,
+    CopySource copySource = detail::CopyOver)
 {
     PrepareResult result;
-    result.incomingRevision = JsonUtils::TryReadUIntMember(incomingJson, { "rev" });
+    result.incomingRevision = SettingsSync::ReadRevision(incomingJson);
 
-    std::error_code ec;
-    const bool exists = std::filesystem::exists(settingsPath, ec);
-    if (ec) {
+    const auto observed = SettingsSync::Observe(settingsPath, maxBytes);
+    if (!observed) {
         result.mustNotReplace = true;
-        result.refusal = "could not check '" + settingsPath.string() + "': " + ec.message();
+        result.refusal = "could not observe '" + PathToUtf8(settingsPath) + "' before saving";
         return result;
     }
-    if (!exists) return result;
+    if (expected && observed != *expected) {
+        result.sourceChanged = true;
+        return result;
+    }
+    if (std::holds_alternative<SettingsSync::Missing>(*observed)) return result;
     result.hadExistingFile = true;
 
-    std::string existing;
-    const auto readOutcome = detail::ReadWholeFile(settingsPath, maxBytes, existing);
-    if (readOutcome == detail::ReadOutcome::Unavailable) {
-        result.mustNotReplace = true;
-        result.refusal = "could not read '" + settingsPath.string() + "' to check it before saving";
-        return result;
-    }
-    if (readOutcome == detail::ReadOutcome::Read) {
-        result.existingRevision = JsonUtils::TryReadUIntMember(existing, { "rev" });
+    const auto* bytes = std::get_if<SettingsSync::Bytes>(&*observed);
+    if (bytes) {
+        const auto& existing = bytes->raw;
+        result.existingRevision = SettingsSync::ReadRevision(existing);
         const auto general = JsonUtils::detail::FindMemberToken(existing, { "general" });
         result.existingPredatesRevisions = !JsonUtils::detail::FindMemberToken(existing, { "rev" }).has_value()
             && general.has_value() && !general->empty() && general->front() == '{';
-    }
-
-    if (firstSaveThisSession) {
-        std::string error;
-        result.previousCopied = detail::CopyOver(settingsPath, PreviousCopyPath(settingsPath), error);
-        if (!result.previousCopied) result.errors.push_back(error);
     }
 
     const auto loaded = ReadLoadedFile(incomingJson);
@@ -327,13 +327,67 @@ inline PrepareResult PrepareForSave(
     // A valid file from before revisions that the view did take in gets a copy too, as a
     // precaution for the first save in the new format.
     const bool precaution = !unloaded && result.existingPredatesRevisions;
+    if (!firstSaveThisSession && !unloaded && !precaution) return result;
+
+    detail::TemporaryCopy snapshot;
+    if (!bytes) {
+        // The approved identity is all we have for this file. Verify a single snapshot
+        // before publishing either backup, so both copies come from the same bytes.
+        snapshot.path = settingsPath;
+        snapshot.path += ".backup.tmp";
+        std::string error;
+        const bool copied = copySource(settingsPath, snapshot.path, error);
+        const auto identity = copied ? SettingsSync::Observe(snapshot.path, maxBytes) : std::nullopt;
+        const auto current = SettingsSync::Observe(settingsPath, maxBytes);
+        if (!current) {
+            result.mustNotReplace = true;
+            result.refusal = copied
+                ? "could not observe '" + PathToUtf8(settingsPath) + "' after copying"
+                : error;
+            return result;
+        }
+        if ((identity && identity != observed) || current != observed) {
+            result.sourceChanged = true;
+            if (!expected) {
+                result.mustNotReplace = true;
+                result.refusal = "settings file '" + PathToUtf8(settingsPath) + "' changed while copying";
+            }
+            return result;
+        }
+        if (!identity) {
+            result.mustNotReplace = true;
+            result.refusal = copied ? "could not verify '" + PathToUtf8(snapshot.path) + "'" : error;
+            return result;
+        }
+    }
+
+    const auto keepCopy = [&](const std::filesystem::path& destination, std::string& error, bool reserveSnapshot = false) {
+        if (!bytes) {
+            if (!reserveSnapshot) return snapshot.Commit(destination, error);
+            detail::TemporaryCopy copy{destination};
+            copy.path += ".tmp";
+            return detail::CopyOver(snapshot.path, copy.path, error) && copy.Commit(destination, error);
+        }
+        std::ofstream copy(destination, std::ios::binary | std::ios::trunc);
+        copy.write(bytes->raw.data(), static_cast<std::streamsize>(bytes->raw.size()));
+        copy.close();
+        if (copy) return true;
+        error = "could not write '" + PathToUtf8(destination) + "'";
+        return false;
+    };
+    if (firstSaveThisSession) {
+        std::string error;
+        result.previousCopied = keepCopy(PreviousCopyPath(settingsPath), error, unloaded || precaution);
+        if (!result.previousCopied) result.errors.push_back(error);
+    }
+
     if (!unloaded && !precaution) return result;
 
     const auto backupPath = detail::FreeUnloadedBackupPath(settingsPath, stamp);
     std::string error;
     if (!backupPath) {
-        error = "no free backup name next to '" + settingsPath.string() + "'";
-    } else if (detail::CopyOver(settingsPath, *backupPath, error)) {
+        error = "no free backup name next to '" + PathToUtf8(settingsPath) + "'";
+    } else if (keepCopy(*backupPath, error)) {
         result.unloadedBackup = *backupPath;
         result.unloadedBackupIsPrecaution = precaution;
         PruneUnloadedBackups(settingsPath, kUnloadedBackupsKept, *backupPath, result.errors);

@@ -13,11 +13,13 @@ export interface BoxPx {
 declare global {
   interface Window {
     __e2eSaves?: string[];
+    __e2eGen?: number;
   }
 }
 
 /** Loads the HUD and gives it saved settings, as the plugin does when the view is ready. */
 export async function openHud(page: Page, settings: unknown): Promise<void> {
+  await page.addInitScript(() => { window.requestSettings = () => undefined; });
   await page.goto('/');
   await page.waitForFunction(() => typeof window.updateSettings === 'function' && typeof window.updateStats === 'function');
   await page.evaluate(() => {
@@ -30,9 +32,13 @@ export async function openHud(page: Page, settings: unknown): Promise<void> {
 }
 
 /** Sends a settings payload as the plugin would: an object is serialized, a string goes as is. */
-export async function sendSettings(page: Page, settings: unknown): Promise<void> {
+export async function sendSettings(page: Page, settings: unknown, repeat = false): Promise<void> {
   const json = typeof settings === 'string' ? settings : JSON.stringify({ schemaVersion: 7, ...(settings as object) });
-  await page.evaluate(payload => window.updateSettings?.(payload), json);
+  await page.evaluate(({ body, repeat }) => {
+    const gen = (window.__e2eGen ?? 0) + Number(!repeat);
+    window.__e2eGen = gen;
+    window.settingsState?.(JSON.stringify({ gen, kind: 'file', external: false, body }));
+  }, { body: json, repeat });
 }
 
 export async function sendStats(page: Page, stats: unknown): Promise<void> {

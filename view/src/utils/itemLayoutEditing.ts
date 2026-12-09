@@ -5,7 +5,9 @@ import {
   resolveWidgetItemLayouts,
   getWidgetItemDefaultZIndex,
 } from '../data/widgetItemRegistry';
-import type { HudStyle, LayoutSlot, WidgetItemLayout, WidgetSettings } from '../types/settings';
+import { usesCluster } from '../data/clusterRegistry';
+import { clusterPreferences } from './clusterLayoutEditing';
+import type { FreeLayoutSlot, HudStyle, LayoutSlot, WidgetItemLayout, WidgetSettings } from '../types/settings';
 import type { WidgetBounds } from './widgetBounds';
 
 function stampLayoutViewport(
@@ -189,7 +191,7 @@ export function nudgeItemLayout(
   viewportHeight: number,
 ): Record<string, WidgetItemLayout> {
   const currentLayout = itemLayouts[itemId];
-  if (!currentLayout || (deltaX === 0 && deltaY === 0)) {
+  if (!currentLayout || currentLayout.locked || (deltaX === 0 && deltaY === 0)) {
     return itemLayouts;
   }
 
@@ -240,15 +242,31 @@ export function buildItemLayoutsForHudStyle(
 // Snapshot of the arrangement the player currently sees, stamped with the current screen size
 // so loading it on the same screen restores it exactly (any resolution or aspect ratio).
 export function captureLayoutSlot(
+  settings: WidgetSettings & { general: { compactLayout: 'free' } },
+  savedAt: number,
+  viewport: { width: number; height: number },
+): FreeLayoutSlot;
+export function captureLayoutSlot(
+  settings: WidgetSettings, savedAt: number, viewport: { width: number; height: number },
+): LayoutSlot;
+export function captureLayoutSlot(
   settings: WidgetSettings,
   savedAt: number,
   viewport: { width: number; height: number },
 ): LayoutSlot {
+  if (usesCluster(settings)) {
+    return {
+      savedAt, hudStyle: 'compact', compactLayout: 'cluster',
+      cluster: clusterPreferences(settings.cluster),
+      clusterLayouts: Object.fromEntries(Object.entries(settings.clusterLayouts).map(([id, row]) => [id, { ...row }])),
+    };
+  }
   const baseline = { width: Math.round(viewport.width), height: Math.round(viewport.height) };
   const resolved = resolveWidgetItemLayouts({ settings, viewportWidth: baseline.width, viewportHeight: baseline.height });
   return {
     savedAt,
     hudStyle: settings.general.hudStyle,
+    compactLayout: 'free',
     compactAnchor: settings.general.compactAnchor,
     size: settings.general.size,
     effectsGrowDirection: settings.timedEffects.growDirection,
@@ -373,4 +391,17 @@ export function shiftEffectListForLayout(
       return [itemId, { ...layout, x: Number((layout.x + direction * widthDelta * scale).toFixed(3)) }];
     }),
   );
+}
+
+export function hasFreeLayoutThemeMismatch(settings: WidgetSettings): boolean {
+  return settings.general.hudStyle === 'compact' && settings.general.compactLayout === 'free'
+    && settings.general.iconTheme !== settings.general.freeLayoutTheme;
+}
+
+export function resolveFreeLayoutTheme(settings: WidgetSettings, choice: 'match' | 'keep'): WidgetSettings {
+  if (!hasFreeLayoutThemeMismatch(settings)) return settings;
+  const general = { ...settings.general, freeLayoutTheme: settings.general.iconTheme };
+  if (choice === 'keep') return { ...settings, general };
+  const itemLayouts = buildItemLayoutsForHudStyle(settings, 'compact');
+  return { ...settings, general, itemLayouts, positions: {}, layouts: {}, groupScales: {} };
 }

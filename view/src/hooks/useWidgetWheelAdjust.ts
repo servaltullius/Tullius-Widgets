@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { UpdateSettingFn, WidgetItemLayout } from '../types/settings';
-import { getWidgetItemRegistryEntry } from '../data/widgetItemRegistry';
+import { getEditableItemRegistryEntry, isClusterId } from '../data/clusterRegistry';
 import { releaseKeyboardFocus } from '../utils/keyboardFocus';
 
 export const WHEEL_SCALE_STEP = 0.05;
@@ -14,6 +14,7 @@ interface UseWidgetWheelAdjustParams {
   opacity: number;
   updateSetting: UpdateSettingFn;
   selectItem: (itemId: string) => void;
+  onClusterScale?: (itemId: string, screenScale: number) => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -26,10 +27,10 @@ function clamp(value: number, min: number, max: number): number {
 // the shared slot opacity instead; there is no per-widget opacity. Wheel input elsewhere, such as
 // over the settings window, is left alone.
 // (A wheel step during a drag would select the widget under the pointer and drop the drag.)
-export function useWidgetWheelAdjust({ enabled, itemLayouts, opacity, updateSetting, selectItem }: UseWidgetWheelAdjustParams): void {
-  const latestRef = useRef({ itemLayouts, opacity, updateSetting, selectItem });
+export function useWidgetWheelAdjust({ enabled, itemLayouts, opacity, updateSetting, selectItem, onClusterScale }: UseWidgetWheelAdjustParams): void {
+  const latestRef = useRef({ itemLayouts, opacity, updateSetting, selectItem, onClusterScale });
   useEffect(() => {
-    latestRef.current = { itemLayouts, opacity, updateSetting, selectItem };
+    latestRef.current = { itemLayouts, opacity, updateSetting, selectItem, onClusterScale };
   });
 
   useEffect(() => {
@@ -62,13 +63,15 @@ export function useWidgetWheelAdjust({ enabled, itemLayouts, opacity, updateSett
       releaseKeyboardFocus();
       latest.selectItem(itemId);
       if (layout.locked) return;
-      const entry = getWidgetItemRegistryEntry(itemId);
+      const entry = getEditableItemRegistryEntry(itemId);
+      const ratio = isClusterId(itemId) ? window.innerHeight / 1080 : 1;
       // Three decimals, the precision the resolution conversion keeps, so a step up and a step down
       // return to the same size.
-      const nextScale = Math.round(clamp(layout.scale + direction * WHEEL_SCALE_STEP, entry.minScale, entry.maxScale) * 1000) / 1000;
-      if (nextScale === layout.scale) return;
-      latest.itemLayouts = { ...latest.itemLayouts, [itemId]: { ...layout, scale: nextScale } };
-      latest.updateSetting(`itemLayouts.${itemId}.scale`, nextScale);
+      const nextScale = Math.round(clamp(layout.scale / ratio + direction * WHEEL_SCALE_STEP, entry.minScale, entry.maxScale) * 1000) / 1000;
+      if (nextScale * ratio === layout.scale) return;
+      latest.itemLayouts = { ...latest.itemLayouts, [itemId]: { ...layout, scale: nextScale * ratio } };
+      if (isClusterId(itemId)) latest.onClusterScale?.(itemId, nextScale * ratio);
+      else latest.updateSetting(`itemLayouts.${itemId}.scale`, nextScale);
     };
     window.addEventListener('wheel', handleWheel, { passive: false });
     return () => window.removeEventListener('wheel', handleWheel);

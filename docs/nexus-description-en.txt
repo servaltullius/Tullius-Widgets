@@ -1,10 +1,20 @@
-[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/screenshot-compact-ingame.png[/img][/center]
+[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/combat-1080p-closeup.jpg[/img][/center]
 
 [size=4][b]Tullius Widgets[/b][/size]
 
 A modern combat HUD and STB Widgets alternative for Skyrim SE/AE, powered by [url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url].
-Since v1.8.0 the cardless [b]Compact HUD[/b] is the default for new installs, and the original card-based Classic style is still available.
-Every widget stays independently movable and configurable. Standard icons are the default, and a Dororong icon theme is available as an option.
+New installs start with the [b]Compact Cluster[/b], which groups level and equipment and switches between everyday and combat stats. Existing players keep their layout and those using Compact Free placement can try the cluster from a card in Settings.
+Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display and appearance → Compact layout. Free placement and Classic cards let you move widgets individually. Standard icons are the default, with the Dororong theme available as an option.
+
+[size=3][b]New in v1.12.0[/b][/size]
+
+[list]
+[*][b]Compact Cluster HUD[/b] (default for new installs): level ring, XP and equipment slots sit together, and the whole cluster moves and scales as one. The top row shows [b]everyday stats[/b] (gold, weight, time) and switches to [b]combat stats[/b] (armor, damage reduction, resistances) when you draw a weapon or enter combat
+[*]Zero values fold away, a name tag briefly shows when you change equipment, optional resource bars, and a timed effect list you can attach to the cluster or detach and move
+[*]Existing players keep their layout. If you use Compact Free placement, a card at the top of Settings lets you switch to the cluster and undo it from the same window
+[*][b]Better settings saving[/b]: edits made to the settings file outside the game are loaded on the next save load or settings save, and deleting the file loads the defaults. File content the game has not seen is never overwritten
+[*]The settings file format number goes up to 8. If you go back to an older version, it ignores the cluster settings, and saving there drops them
+[/list]
 
 [size=3][b]New in v1.11.0[/b][/size]
 
@@ -59,12 +69,12 @@ Every widget stays independently movable and configurable. Standard icons are th
 [size=3][b]Core Features[/b][/size]
 
 [list]
-[*][b]29 independently positioned HUD items[/b] covering progression, player stats, resistances, defense, offense, equipment, time and weather, movement, and timed effects
-[*]Two styles: [b]Compact HUD[/b] and [b]Classic cards[/b]
+[*][b]29 HUD items[/b] covering progression, player stats, resistances, defense, offense, equipment, time and weather, movement, and timed effects
+[*]Move and resize the [b]Compact Cluster[/b] as a group. Keep timed effects attached or position their list separately
 [*][b]Icon packs[/b] (your own PNGs) and [b]your own fonts[/b] for the Compact HUD
 [*][b]Auto-hide[/b] like iHUD, and a choice of what shows in free camera
 [*]Uses familiar [b]standard icons by default[/b], with the Dororong theme and optional identifier badges available
-[*]Per-widget [b]move, resize, lock, visibility, layer order[/b] and [b]show conditions[/b]
+[*]Per-widget [b]move, resize, lock, visibility, layer order[/b] and [b]show conditions[/b] in Free placement and Classic
 [*]Direct drag editing, neighbor snapping, alignment guides, 1px/10px keyboard movement, and undo
 [*]Global opacity and HUD font; color tone and transparent background for the Classic style
 [*][b]Preset export/import[/b] and three layout slots
@@ -188,6 +198,7 @@ If some translation keys are missing, the UI falls back to the bundled [b]Englis
 [size=3][b]Settings Files[/b][/size]
 [list]
 [*]Settings: [font=Courier New]Data/SKSE/Plugins/TulliusWidgets.json[/font]
+[*]Changes made outside the game reload the next time you load a save or save settings. Unsaved in-game edits are discarded, and deleting the file restores the defaults
 [*]Preset export/import: [font=Courier New]Data/SKSE/Plugins/TulliusWidgets_preset.json[/font]
 [*]Backups in the same folder: [font=Courier New]TulliusWidgets.json.prev[/font] (before the first save of each game) and [font=Courier New]TulliusWidgets.json.unloaded-<date-time>.bak[/font] (before unread settings are saved over)
 [/list]

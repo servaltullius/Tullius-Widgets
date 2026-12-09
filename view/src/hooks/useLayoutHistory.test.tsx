@@ -99,6 +99,24 @@ describe('useLayoutHistory', () => {
     expect(onRestore).not.toHaveBeenCalled();
   });
 
+  it('records the first edit within 400 ms of a session change as a fresh undo step', () => {
+    const restore = vi.fn();
+    const show = (x: number, session: string) => {
+      act(() => root!.render(<Harness enabled layouts={layoutAt(x)} onRestore={restore} resetKey={session} />));
+    };
+    show(10, 'before');
+    show(20, 'before');
+    vi.advanceTimersByTime(25);
+    show(100, 'after');
+    press('z');
+    press('y');
+    expect(restore).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(25);
+    show(101, 'after');
+    press('z');
+    expect(restore).toHaveBeenCalledExactlyOnceWith(layoutAt(100));
+  });
+
   it('does nothing while disabled and ignores text inputs', () => {
     const onRestore = vi.fn();
     act(() => root!.render(<Harness enabled={false} layouts={layoutAt(0)} onRestore={onRestore} />));

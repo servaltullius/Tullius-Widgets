@@ -8,6 +8,7 @@ import { resolveWidgetItemLayouts } from '../../data/widgetItemRegistry';
 import { UserFontsContext } from '../../hooks/useUserFonts';
 import { updateValueByPath } from '../../hooks/settingsShared';
 import { t } from '../../i18n/translations';
+import { clusterPreferences } from '../../utils/clusterLayoutEditing';
 import { effectListYForGrowDirection, estimateEffectListBounds } from '../../utils/itemLayoutEditing';
 import type { WidgetSettings } from '../../types/settings';
 import { CombatTabSections, EffectsTabSections, GeneralTabSections, PresetsTabSections } from './SettingsTabSections';
@@ -142,6 +143,7 @@ describe('SettingsTabSections', () => {
 
   it('exposes auto-hide controls and explains when the free-camera vitals selection is empty', async () => {
     let settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     settings.itemLayouts = resolveWidgetItemLayouts({ settings, viewportWidth: 1920, viewportHeight: 1080 });
     const render = () => root?.render(
       <GeneralTabSections
@@ -256,6 +258,7 @@ describe('SettingsTabSections', () => {
 
   it('switches the HUD style and moves widgets to that style\'s default layout', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
 
     await act(async () => {
@@ -290,8 +293,35 @@ describe('SettingsTabSections', () => {
     expect(itemLayoutsCall?.[1]['experience.progress']).toMatchObject({ x: 1530, y: 60 });
   });
 
+  it('shows a layout mode only for compact slots and keeps the saved date on all slots', async () => {
+    const settings = cloneSettings();
+    const savedAt = new Date(2026, 11, 7, 14, 5).getTime();
+    const freeSlot = { savedAt, compactAnchor: 'bottomLeft', itemLayouts: {} } as const;
+    settings.layoutSlots = [
+      { ...freeSlot, hudStyle: 'classic' },
+      { ...freeSlot, hudStyle: 'compact', compactLayout: 'free' },
+      { savedAt, hudStyle: 'compact', compactLayout: 'cluster', cluster: clusterPreferences(settings.cluster), clusterLayouts: {} },
+    ];
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<PresetsTabSections lang="ko" settings={settings} onUpdate={vi.fn()} sections={['layoutSlots']} />);
+    });
+
+    const date = new Date(savedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const classic = t('ko', 'hudStyleClassic');
+    const compact = t('ko', 'hudStyleCompact');
+    const descriptions = Array.from(container.querySelectorAll('[data-layout-slot] .tw-p-help'), element => element.textContent);
+    expect(descriptions).toEqual([
+      `${classic} · ${date}`,
+      `${compact} · ${t('ko', 'compactLayoutFree')} · ${date}`,
+      `${compact} · ${t('ko', 'compactLayoutCluster')} · ${date}`,
+    ]);
+  });
+
   it('saves the current arrangement to a layout slot and loads it back', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
 
     await act(async () => {
@@ -345,6 +375,7 @@ describe('SettingsTabSections', () => {
 
   it('moves compact widgets to the roomier layout when the Dororong icons are chosen', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
     await act(async () => {
       root = createRoot(container);
@@ -373,6 +404,7 @@ describe('SettingsTabSections', () => {
 
   it('rebuilds the compact cluster at the chosen size', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
     await act(async () => {
       root = createRoot(container);
@@ -389,6 +421,34 @@ describe('SettingsTabSections', () => {
     expect(onUpdate).toHaveBeenCalledWith('general.size', 'large', { persist: false });
     const itemLayoutsCall = onUpdate.mock.calls.find(call => call[0] === 'itemLayouts');
     expect(itemLayoutsCall?.[1]['experience.progress'].scale).toBe(1.18);
+  });
+
+  it('applies cluster corner, size and base theme choices without rebuilding free placement', async () => {
+    const settings = structuredClone(defaultSettings);
+    const onUpdate = vi.fn();
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<>
+        <PresetsTabSections lang="ko" settings={settings} onUpdate={onUpdate} />
+        <GeneralTabSections
+          lang="ko" settings={settings} onUpdate={onUpdate}
+          selectedLanguage="ko" effectiveVisible accentColor="#ffffff"
+          availableLanguages={[{ code: 'ko', label: '한국어', file: 'ko.json' }]}
+        />
+      </>);
+    });
+    for (const [control, option] of [
+      ['compact-anchor-select', 'topRight'], ['compact-size-select', 'large'], ['icon-theme-select', 'dororong'],
+    ]) {
+      await act(async () => getByTestId(container, control)!.click());
+      await act(async () => getByTestIdFromDocument(`${control}-option-${option}`)!.click());
+    }
+    expect(onUpdate.mock.calls).toEqual([
+      ['cluster.anchor', 'topRight'],
+      ['cluster.size', 'large'],
+      ['general.iconTheme', 'dororong', { persist: false }],
+      ['general.iconPack', ''],
+    ]);
   });
 
   it('lets an unanswered slot load confirmation lapse', async () => {
@@ -422,10 +482,12 @@ describe('SettingsTabSections', () => {
   it('resets every widget position only on a second click, and the first click lapses', async () => {
     vi.useFakeTimers();
     try {
+      const settings = cloneSettings();
+      settings.general.compactLayout = 'free';
       const onUpdate = vi.fn();
       await act(async () => {
         root = createRoot(container);
-        root.render(<PresetsTabSections lang="ko" settings={cloneSettings()} onUpdate={onUpdate} />);
+        root.render(<PresetsTabSections lang="ko" settings={settings} onUpdate={onUpdate} />);
       });
       const reset = () => container.querySelector('[data-reset-positions="true"]') as HTMLButtonElement;
 
@@ -505,6 +567,7 @@ describe('SettingsTabSections', () => {
 
   it('resets layout tools through canonical itemLayouts instead of legacy positions', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
 
     await act(async () => {
@@ -541,6 +604,7 @@ describe('SettingsTabSections', () => {
 
   it('uses stage 2 progression wording while keeping canonical experience and level toggle paths', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
 
     await act(async () => {
@@ -579,6 +643,7 @@ describe('SettingsTabSections', () => {
 
   it('renders stage 1 display selectors and updates the correct settings paths', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
 
     await act(async () => {
@@ -665,6 +730,7 @@ describe('SettingsTabSections', () => {
 
   it('renders the voice equipped toggle and updates the canonical item visibility path', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     settings.equipped.voice = false;
     const onUpdate = vi.fn();
 
@@ -689,8 +755,52 @@ describe('SettingsTabSections', () => {
     expect(onUpdate).toHaveBeenCalledWith('itemLayouts.equipped.voice.visible', true);
   });
 
+  it('routes cluster part switches to the cluster table and hides independent hand damage', async () => {
+    const settings = cloneSettings();
+    settings.cluster.parts.voice = true;
+    settings.equipped.voice = false;
+    const onUpdate = vi.fn();
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<CombatTabSections lang="ko" settings={settings} onUpdate={onUpdate} />);
+    });
+
+    const voice = getToggleInputByLabel(container, t('ko', 'voiceEquipped'));
+    expect(voice?.checked).toBe(true);
+    expect(getToggleInputByLabel(container, t('ko', 'rightHandDamage'))).toBeFalsy();
+    expect(getToggleInputByLabel(container, t('ko', 'leftHandDamage'))).toBeFalsy();
+    await act(async () => voice?.click());
+    expect(onUpdate.mock.calls).toEqual([['cluster.parts.voice', false]]);
+  });
+
+  it('keeps an attached effect list vertical while preserving the saved detached format', async () => {
+    const settings = cloneSettings();
+    settings.cluster.effectsLayout = 'horizontal';
+    const onUpdate = vi.fn();
+    const render = () => root?.render(<EffectsTabSections lang="ko" settings={settings} onUpdate={onUpdate} />);
+    await act(async () => {
+      root = createRoot(container);
+      render();
+    });
+
+    const horizontal = getByTestId(container, 'cluster-effects-layout-select-option-horizontal') as HTMLButtonElement;
+    const vertical = getByTestId(container, 'cluster-effects-layout-select-option-vertical');
+    expect(horizontal.disabled).toBe(true);
+    expect(vertical?.getAttribute('aria-checked')).toBe('true');
+    expect(getByTestId(container, 'cluster-effects-grow-select')).toBeNull();
+    await act(async () => vertical?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    settings.cluster.effectsPlacement = 'free';
+    await act(async () => render());
+    expect(horizontal.disabled).toBe(false);
+    expect(horizontal.getAttribute('aria-checked')).toBe('true');
+    expect(getByTestId(container, 'cluster-effects-grow-select')).not.toBeNull();
+  });
+
   it('switches the effect list direction while keeping the list where it is on screen', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
     const measureItemBounds = vi.fn(() => ({ left: 576, top: 700, width: 250, height: 120, right: 826, bottom: 820, centerX: 701, centerY: 760 }));
 
@@ -726,6 +836,7 @@ describe('SettingsTabSections', () => {
 
   it('keeps a switched-off list in place by its empty line when its direction changes', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     const onUpdate = vi.fn();
     const estimate = estimateEffectListBounds(settings, { width: window.innerWidth, height: window.innerHeight });
     expect(estimate).not.toBeNull();
@@ -752,6 +863,7 @@ describe('SettingsTabSections', () => {
 
   it('shows time display selectors only while the corresponding time widgets are enabled', async () => {
     const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
     settings.time.gameDateTime = false;
     settings.time.realDateTime = false;
     settings.itemLayouts['time.game'] = {

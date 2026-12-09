@@ -90,6 +90,9 @@ export interface PlayerInfo {
   stamina: number;
   /** Real hours played on this character. */
   playtimeHours: number;
+  healthMax?: number;
+  magickaMax?: number;
+  staminaMax?: number;
 }
 
 export interface AlertData {

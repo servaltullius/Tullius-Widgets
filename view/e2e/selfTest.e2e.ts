@@ -9,6 +9,8 @@ import { SCENARIOS } from '../src/selftest/scenarios';
 const PREVIEW = `http://127.0.0.1:${PREVIEW_PORT}/`;
 const PLUGIN_CALLS = [
   'onSettingsChanged',
+  'requestSettings',
+  'onSettingsReceived',
   'onSettingsLoadFailed',
   'onRequestUnfocus',
   'onSettingsVisibilityChanged',

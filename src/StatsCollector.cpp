@@ -741,6 +741,9 @@ static PlayerStateSnapshot CollectPlayerStateSnapshot(RE::PlayerCharacter* playe
     };
     // Engine counter of real milliseconds played on this character (what STB shows).
     snapshot.playerInfo.playtimeHours = ResolvePlaytimeHours(infoRuntime.totalPlayingTime);
+    snapshot.playerInfo.healthMax = std::isfinite(maxHP) && maxHP > 0.0f ? maxHP : 0.0f;
+    snapshot.playerInfo.magickaMax = std::isfinite(maxMP) && maxMP > 0.0f ? maxMP : 0.0f;
+    snapshot.playerInfo.staminaMax = std::isfinite(maxSP) && maxSP > 0.0f ? maxSP : 0.0f;
     snapshot.alertData = AlertDataSnapshot{
         maxHP > 0 ? (curHP / maxHP) * 100.0f : 100.0f,
         maxMP > 0 ? (curMP / maxMP) * 100.0f : 100.0f,

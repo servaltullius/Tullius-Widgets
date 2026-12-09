@@ -15,6 +15,8 @@ interface SelectedWidgetQuickEditCardProps {
   onNudgeY?: (deltaY: number) => void;
   onReset?: () => void;
   onToggleLocked?: (nextLocked: boolean) => void;
+  canBringForward?: boolean;
+  canSendBackward?: boolean;
   onBringForward?: () => void;
   onSendBackward?: () => void;
   showWhen?: ItemShowWhen;
@@ -26,6 +28,8 @@ interface SelectedWidgetQuickEditCardProps {
   onClose?: () => void;
   /** The widget's y is its bottom edge (the effect list growing up), so the label says so. */
   anchorBottom?: boolean;
+  cluster?: boolean;
+  anchorRight?: boolean;
   panelScale?: number;
 }
 
@@ -48,6 +52,8 @@ export function SelectedWidgetQuickEditCard({
   onNudgeY = () => {},
   onReset = () => {},
   onToggleLocked = () => {},
+  canBringForward = true,
+  canSendBackward = true,
   onBringForward = () => {},
   onSendBackward = () => {},
   showWhen,
@@ -56,8 +62,11 @@ export function SelectedWidgetQuickEditCard({
   onShowRelatedSettings,
   onClose,
   anchorBottom = false,
+  anchorRight = false,
+  cluster = false,
   panelScale = 1,
 }: SelectedWidgetQuickEditCardProps) {
+  const positionXLabel = t(lang, anchorRight ? 'clusterPositionXRight' : 'positionX');
   const positionYLabel = t(lang, anchorBottom ? 'positionYBottom' : 'positionY');
   const reorderDisabled = layout.locked || !layout.visible;
   const scaleDisabled = layout.locked;
@@ -78,7 +87,7 @@ export function SelectedWidgetQuickEditCard({
         </span>
       </div>
 
-      <label className="tw-p-row tw-p-toggle-row" style={{ borderTop: 0 }}>
+      {!cluster && <label className="tw-p-row tw-p-toggle-row" style={{ borderTop: 0 }}>
         <span className="tw-p-label">{t(lang, 'showWidgets')}</span>
         <span className="tw-p-switch">
           <input
@@ -90,7 +99,7 @@ export function SelectedWidgetQuickEditCard({
           />
           <span className="tw-p-switch-track" aria-hidden="true" />
         </span>
-      </label>
+      </label>}
       <label className="tw-p-row tw-p-toggle-row">
         <span className="tw-p-label">{t(lang, 'lock')}</span>
         <span className="tw-p-switch">
@@ -123,19 +132,19 @@ export function SelectedWidgetQuickEditCard({
         </span>
       </div>
       <div className="tw-p-row">
-        <span className="tw-p-label">{t(lang, 'positionX')}</span>
+        <span className="tw-p-label">{positionXLabel}</span>
         <span className="tw-p-button-row">
-          <button type="button" className="tw-p-btn is-small" data-quick-edit-nudge-x="-1" aria-label={`${t(lang, 'positionX')} -1`} onClick={() => onNudgeX(-1)}>−1</button>
+          <button type="button" className="tw-p-btn is-small" disabled={layout.locked} data-quick-edit-nudge-x="-1" aria-label={`${positionXLabel} -1`} onClick={() => onNudgeX(-1)}>−1</button>
           <span className="tw-p-nudge-value">{Math.round(layout.x)}</span>
-          <button type="button" className="tw-p-btn is-small" data-quick-edit-nudge-x="+1" aria-label={`${t(lang, 'positionX')} +1`} onClick={() => onNudgeX(1)}>+1</button>
+          <button type="button" className="tw-p-btn is-small" disabled={layout.locked} data-quick-edit-nudge-x="+1" aria-label={`${positionXLabel} +1`} onClick={() => onNudgeX(1)}>+1</button>
         </span>
       </div>
       <div className="tw-p-row">
         <span className="tw-p-label">{positionYLabel}</span>
         <span className="tw-p-button-row">
-          <button type="button" className="tw-p-btn is-small" data-quick-edit-nudge-y="-1" aria-label={`${positionYLabel} -1`} onClick={() => onNudgeY(-1)}>−1</button>
+          <button type="button" className="tw-p-btn is-small" disabled={layout.locked} data-quick-edit-nudge-y="-1" aria-label={`${positionYLabel} -1`} onClick={() => onNudgeY(-1)}>−1</button>
           <span className="tw-p-nudge-value">{Math.round(layout.y)}</span>
-          <button type="button" className="tw-p-btn is-small" data-quick-edit-nudge-y="+1" aria-label={`${positionYLabel} +1`} onClick={() => onNudgeY(1)}>+1</button>
+          <button type="button" className="tw-p-btn is-small" disabled={layout.locked} data-quick-edit-nudge-y="+1" aria-label={`${positionYLabel} +1`} onClick={() => onNudgeY(1)}>+1</button>
         </span>
       </div>
       {showWhen && onShowWhenChange && (
@@ -151,13 +160,13 @@ export function SelectedWidgetQuickEditCard({
         </div>
       )}
       <div className="tw-p-button-row" style={{ marginTop: 'calc(8px * var(--ps))' }}>
-        <button type="button" className="tw-p-btn is-small" data-quick-edit-reset="true" onClick={onReset}>
+        <button type="button" className="tw-p-btn is-small" data-quick-edit-reset="true" disabled={cluster && layout.locked} onClick={onReset}>
           {t(lang, 'resetPosition')}
         </button>
-        <button type="button" className="tw-p-btn is-small" data-quick-edit-send-backward="true" onClick={onSendBackward} disabled={reorderDisabled}>
+        <button type="button" className="tw-p-btn is-small" data-quick-edit-send-backward="true" onClick={onSendBackward} disabled={reorderDisabled || !canSendBackward}>
           {t(lang, 'sendBackward')}
         </button>
-        <button type="button" className="tw-p-btn is-small" data-quick-edit-bring-forward="true" onClick={onBringForward} disabled={reorderDisabled}>
+        <button type="button" className="tw-p-btn is-small" data-quick-edit-bring-forward="true" onClick={onBringForward} disabled={reorderDisabled || !canBringForward}>
           {t(lang, 'bringForward')}
         </button>
       </div>

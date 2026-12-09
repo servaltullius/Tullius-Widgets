@@ -13,7 +13,7 @@ struct Callbacks {
     void (*hideView)() = nullptr;
     void (*sendRuntimeDiagnostics)() = nullptr;
     void (*sendHUDColor)() = nullptr;
-    void (*sendSettings)() = nullptr;
+    void (*sendSettings)(bool gameLoad) = nullptr;
     void (*sendStatsForced)() = nullptr;
     void (*registerJsListeners)() = nullptr;
     void (*registerEventSinks)() = nullptr;

@@ -39,6 +39,7 @@ export function useLayoutHistory({ enabled, itemLayouts, onRestore, resetKey = '
       futureRef.current = [];
       currentRef.current = itemLayouts;
       restoringRef.current = false;
+      lastRecordedAtRef.current = 0;
       return;
     }
     if (currentRef.current === itemLayouts) return;

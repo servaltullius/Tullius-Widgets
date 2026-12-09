@@ -23,11 +23,12 @@ function sameMask(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null):
   return a === b || (a !== null && b !== null && a.size === b.size && [...a].every(id => b.has(id)));
 }
 
-export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpen, itemLayouts }: HudVisibilityInputs): {
+export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpen, itemLayouts, clusterItemIds,
+  attachedEffectsHaveRoom }: HudVisibilityInputs & { attachedEffectsHaveRoom?: () => boolean }): {
   visibility: HudVisibility;
   itemPresence: ItemPresenceContext;
 } {
-  const itemSignatures = useMemo(() => buildItemChangeSignatures(stats, itemLayouts), [stats, itemLayouts]);
+  const itemSignatures = useMemo(() => buildItemChangeSignatures(stats, itemLayouts, clusterItemIds), [stats, itemLayouts, clusterItemIds]);
   const previousSignatures = useRef<Record<string, string> | null>(null);
   const lastChangeTimes = useRef(NO_CHANGES);
   const history = useRef<HudVisibilityHistory | null>(null);
@@ -39,7 +40,15 @@ export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpe
     lastChangeAtByItem: NO_CHANGES,
     nextItemExpiryAt: Number.POSITIVE_INFINITY,
   });
+  const mode = clusterItemIds ? 'cluster' : general.hudStyle;
+  const previousMode = useRef(mode);
   useLayoutEffect(() => {
+    if (previousMode.current !== mode) {
+      previousSignatures.current = null;
+      history.current = null;
+      lastChangeTimes.current = NO_CHANGES;
+      previousMode.current = mode;
+    }
     const before = previousSignatures.current;
     let lastChangeAtByItem = lastChangeTimes.current;
     if (!hasLiveStats) {
@@ -48,7 +57,8 @@ export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpe
       // A widget that was just turned on has no earlier value to differ from; switching it on in
       // the settings panel is not a value change that should wake the HUD.
       const changed = Object.keys(itemSignatures)
-        .filter(itemId => before[itemId] !== undefined && before[itemId] !== itemSignatures[itemId]);
+        .filter(itemId => before[itemId] !== undefined && before[itemId] !== itemSignatures[itemId])
+        .filter(itemId => itemId !== 'timedEffects.list' || !attachedEffectsHaveRoom || attachedEffectsHaveRoom());
       if (changed.length > 0) {
         const changedAt = Date.now();
         const updated = { ...lastChangeAtByItem };
@@ -64,7 +74,7 @@ export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpe
     const evaluate = () => {
       const nowMs = Date.now();
       const { lastActiveAt, changeExpiresAt, nextCheckAt, ...visibility } = resolveHudVisibility({
-        visible, hasLiveStats, general, stats, settingsOpen, itemLayouts,
+        visible, hasLiveStats, general, stats, settingsOpen, itemLayouts, clusterItemIds,
         nowMs, lastChangeAtByItem, previous: history.current,
       });
       history.current = hasLiveStats
@@ -96,7 +106,7 @@ export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpe
 
     evaluate();
     return () => window.clearTimeout(timer);
-  }, [changeWindowMs, general, hasLiveStats, itemLayouts, itemSignatures, settingsOpen, stats, visible]);
+  }, [mode, clusterItemIds, attachedEffectsHaveRoom, changeWindowMs, general, hasLiveStats, itemLayouts, itemSignatures, settingsOpen, stats, visible]);
 
   const { visibility, nowMs, lastChangeAtByItem, changeWindowMs: evaluatedWindowMs } = presentation;
   const itemPresence = useMemo(() => ({
