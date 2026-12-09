@@ -1,10 +1,20 @@
-[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/screenshot-compact-ingame.png[/img][/center]
+[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/combat-1080p-closeup.jpg[/img][/center]
 
 [size=4][b]Tullius Widgets[/b][/size]
 
 [url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url] 기반의 Skyrim SE/AE 현대식 전투 HUD이자 STB Widgets 대체 모드입니다.
 새로 설치하면 레벨과 장비를 한곳에 모아 생활 줄과 전투 줄을 전환하는 [b]컴팩트 묶음 HUD[/b]가 열립니다. 기존 사용자는 쓰던 배치로 시작하며, 자유 배치 컴팩트 사용자는 설정 창의 안내 카드에서 묶음을 선택할 수 있습니다.
 설정 → 표시와 모양 → 컴팩트 배치에서 [b]묶음[/b]과 [b]자유 배치[/b]를 오갈 수 있습니다. 자유 배치와 클래식 카드형은 위젯을 하나씩 옮길 수 있습니다. 표준 아이콘이 기본이고 도로롱 테마도 고를 수 있습니다.
+
+[size=3][b]v1.12.0 새 기능[/b][/size]
+
+[list]
+[*][b]컴팩트 묶음 HUD[/b](새 설치 기본값): 레벨 원·경험치와 장비 칸을 한곳에 모으고 묶음 전체를 한 번에 옮기거나 크기를 바꿉니다. 위 한 줄은 평소 [b]생활 줄[/b](금화·무게·시간)을, 무기를 들거나 전투 중이면 [b]전투 줄[/b](방어·피해 감소·저항)을 보여 줍니다
+[*]0인 값 접기, 장비를 바꿀 때 잠깐 나타나는 이름표, 자원 바, 묶음에 붙이거나 떼어 내는 지속 효과 목록
+[*]기존 사용자는 쓰던 배치로 시작합니다. 자유 배치 컴팩트 사용자는 설정 창 맨 위의 안내 카드에서 묶음으로 바꾸고, 같은 창에서 되돌릴 수 있습니다
+[*][b]설정 저장 개선[/b]: 게임 밖에서 고친 설정 파일은 다음 세이브 로드나 설정 저장 때 불러오고, 파일을 지우면 기본값을 불러옵니다. 게임 안에서 본 적 없는 파일 내용은 덮어쓰지 않습니다
+[*]설정 파일 형식 번호가 8로 올라갑니다. 예전 버전으로 되돌리면 묶음 설정은 무시되고, 예전 버전에서 저장하면 남지 않습니다
+[/list]
 
 [size=3][b]v1.11.0 새 기능[/b][/size]
 
