@@ -152,7 +152,7 @@ export function useSettings() {
     resumeAutomaticSave,
     retryFailedSave,
     recoverSave,
-    recoverFailedSave,
+    confirmCommit,
     noteAdoption,
     requestSettings,
   } = useSettingsSync({
@@ -199,7 +199,7 @@ export function useSettings() {
       unsavedChangeRef.current = false;
       settingsRef.current = merged;
       setSettings(merged);
-      dispatchVisibleOverride({ type: 'reset' });
+      if (persist) dispatchVisibleOverride({ type: 'reset' });
       if (!persist) {
         settingsRevisionRef.current = incomingRev ?? 0;
         setAllowNoticeActions(!future);
@@ -225,13 +225,14 @@ export function useSettings() {
 
   const receiveSettingsState = useCallback((message: SettingsStateMessage) => {
     const first = baseGen.current === null;
+    if (baseGen.current !== null && message.gen < baseGen.current) return;
+    if (message.trigger === 'gameLoad') dispatchVisibleOverride({ type: 'reset' });
     if (message.kind === 'unreadable') {
       if (first && message.gen === 0) setSettingsReadRetrying(true);
       return;
     }
-    if (baseGen.current !== null && message.gen < baseGen.current) return;
     if (message.gen === baseGen.current) {
-      const recoveredFailure = recoverFailedSave(message.lastCommit);
+      const confirmed = confirmCommit(message.lastCommit);
       const loaded = loadedSettingsFileRef.current;
       if (message.kind === 'file' && loaded.taken && noticeActionsRef.current) {
         setOnboardingBlocked(false);
@@ -240,19 +241,21 @@ export function useSettings() {
         && (loaded.rev === null || isNewerSettingsRevision(message.lastCommit, loaded.rev));
       if (message.kind === 'file' && message.body !== undefined && unseenCommit
         && !hasLocalSave() && !unsavedChangeRef.current && applyIncomingSettings(message.body, false)) {
-        if (!recoveredFailure) noteAdoption();
+        if (!confirmed) noteAdoption();
       }
       recoverSave(message.lastWrite);
       resumeAutomaticSave(settingsRef.current);
       return;
     }
-    discardPendingSave(message.lastWrite);
+    discardPendingSave(message.lastWrite, message.lastCommit);
     loadedSettingsFileRef.current = NO_LOADED_SETTINGS_FILE;
     baseGen.current = message.gen;
     setSettingsReadRetrying(false);
     setSettingsReady(true);
     callNative(BRIDGE_CALLBACKS.onSettingsReceived, String(message.gen));
-    const failedRevision = first && message.lastWrite?.result === 'failed' ? message.lastWrite.rev : undefined;
+    const failedRevision = first && message.lastWrite?.result === 'failed'
+      && (message.lastCommit === undefined || isNewerSettingsRevision(message.lastWrite.rev, message.lastCommit))
+      ? message.lastWrite.rev : undefined;
     if (message.kind === 'file') {
       if (message.body !== undefined && applyIncomingSettings(message.body, false)) {
         if (failedRevision === undefined) noteAdoption();
@@ -270,14 +273,13 @@ export function useSettings() {
       unsavedChangeRef.current = false;
       setNoticeUndo(false);
       resetLayoutSession();
-      dispatchVisibleOverride({ type: 'reset' });
       setSettingsFileNotice(message.external ? { kind: 'external' } : null);
     } else {
       showSettingsLoadFailure();
       callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({ gen: message.gen, reason: message.kind }));
     }
     if (failedRevision !== undefined) noteAdoption(failedRevision);
-  }, [applyIncomingSettings, noticeActionsRef, discardPendingSave, hasLocalSave, noteAdoption, recoverFailedSave, recoverSave, resumeAutomaticSave, setAllowNoticeActions, setNoticeUndo, setOnboardingBlocked, showSettingsLoadFailure]);
+  }, [applyIncomingSettings, noticeActionsRef, discardPendingSave, hasLocalSave, noteAdoption, confirmCommit, recoverSave, resumeAutomaticSave, setAllowNoticeActions, setNoticeUndo, setOnboardingBlocked, showSettingsLoadFailure]);
 
   const updateSettings = useCallback((body: string) => {
     receiveSettingsState({ gen: 0, kind: 'file', body, external: false });

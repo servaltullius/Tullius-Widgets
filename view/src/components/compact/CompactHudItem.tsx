@@ -6,6 +6,8 @@ import {
   formatWeight,
   getCarryTone,
   getCompactEffectRowLimit,
+  getResistanceCap,
+  isArmorOverCap,
   isLeftHandHeldByTwoHanded,
   getLowResourceTone,
   LOW_RESOURCE_THRESHOLDS,
@@ -37,8 +39,6 @@ const COLORS = {
   stamina: '#579552',
   hand: '#d8d2c4',
 } as const;
-
-const ELEMENTAL_RESIST_CAP = 85;
 
 const WEATHER_KEYS = {
   clear: 'weatherClear',
@@ -89,9 +89,7 @@ export function CompactHudItem({ itemId, stats, settings, lang, nowMs, layout }:
   const resistance = RESISTANCES[itemId];
   if (resistance) {
     const isDisease = resistance.key === 'disease';
-    const cap = isDisease
-      ? (stats.calcMeta.caps.diseaseResist || 100)
-      : (stats.calcMeta.caps.elementalResist || ELEMENTAL_RESIST_CAP);
+    const cap = getResistanceCap(stats, isDisease);
     const raw = stats.calcMeta.rawResistances[resistance.key];
     const effective = stats.resistances[resistance.key];
     const mode = settings.resistances.displayMode;
@@ -173,7 +171,7 @@ export function CompactHudItem({ itemId, stats, settings, lang, nowMs, layout }:
         />
       );
     case 'defense.armorRating': {
-      const overCap = stats.defense.armorRating > stats.calcMeta.armorCapForMaxReduction + 0.5;
+      const overCap = isArmorOverCap(stats);
       return (
         <CompactStat
           icon="armor"

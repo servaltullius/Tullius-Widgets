@@ -4,6 +4,7 @@ import { boxOf, makeEffects, overlaps, savedSettings, sendSettings, sendStats, w
 import { clusterFile, newInstall, peaceful } from './newInstall';
 import { category, openClusterSettings, pickSelect, reloadHud, waitForSave } from './clusterSettings';
 import { t } from '../src/i18n/translations';
+import { defaultSettings } from '../src/data/defaultSettings';
 
 test('fresh install fits the cross and the hand-only band', async ({ page }) => {
   await newInstall(page);
@@ -80,6 +81,24 @@ test('fitting attached effects releases space and restores clipped rows', async 
       expect((await boxOf(list)).top).toBeGreaterThanOrEqual(72);
     }
   }
+});
+
+test('an effects-only cluster with no room can still be selected for editing', async ({ page }) => {
+  await newInstall(page);
+  const parts = { ...defaultSettings.cluster.parts };
+  for (const part of Object.keys(parts) as (keyof typeof parts)[]) parts[part] = part === 'effects';
+  await sendStats(page, { timedEffects: makeEffects(8) });
+  await sendSettings(page, clusterFile({ parts }, {
+    clusterLayouts: { clusterMain: { corner: 'bottomLeft', dx: 34, dy: 1000, scale: 1 } },
+  }));
+  const root = widget(page, 'clusterMain');
+  await expect(root).toHaveCount(0);
+  await page.evaluate(() => window.toggleSettings?.());
+  const fallback = root.locator('.cluster-main[data-empty=true]');
+  await expect(fallback).toBeVisible();
+  expect((await fallback.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+  await fallback.click();
+  await expect(page.locator('[data-selected-widget-quick-edit-card]')).toBeVisible();
 });
 
 test('names fit the upper right corner and slot readouts occupy separate rectangles', async ({ page }) => {

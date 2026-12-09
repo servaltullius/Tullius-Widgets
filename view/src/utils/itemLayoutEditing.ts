@@ -211,7 +211,6 @@ export function buildItemLayoutsForHudStyle(
   settings: WidgetSettings,
   hudStyle: HudStyle,
 ): Record<string, WidgetItemLayout> {
-  if (hudStyle === 'compact' && usesCluster(settings)) return settings.itemLayouts;
   const baseline = { width: 1920, height: 1080 };
   const current = resolveWidgetItemLayouts({ settings, viewportWidth: baseline.width, viewportHeight: baseline.height });
   const target = resolveWidgetItemLayouts({

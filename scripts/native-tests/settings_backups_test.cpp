@@ -10,10 +10,14 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace fs = std::filesystem;
 using namespace TulliusWidgets::SettingsBackups;
+
+static_assert(!std::is_copy_constructible_v<detail::TemporaryCopy>);
+static_assert(!std::is_copy_assignable_v<detail::TemporaryCopy>);
 
 namespace {
 
@@ -273,6 +277,31 @@ void TestNoticeScriptAndText()
 
     CHECK(StripUtf8Bom("\xEF\xBB\xBF{\"rev\":1}") == "{\"rev\":1}");
     CHECK(StripUtf8Bom("{\"rev\":1}") == "{\"rev\":1}");
+
+    const fs::path unicodePath = fs::path(u8"설정") / u8"TulliusWidgets.json";
+    CHECK(PathToUtf8(unicodePath) == "\xEC\x84\xA4\xEC\xA0\x95/TulliusWidgets.json"
+        || PathToUtf8(unicodePath) == "\xEC\x84\xA4\xEC\xA0\x95\\TulliusWidgets.json");
+}
+
+void TestPrepareWithoutExpectedRefusesSourceChange(const fs::path& root)
+{
+    const auto folder = FreshFolder(root, "no-expected-change");
+    const auto settings = folder / "TulliusWidgets.json";
+    const std::string approved(kMaxBytes + 1, 'A');
+    auto changed = approved;
+    changed.back() = 'B';
+    Write(settings, approved);
+
+    const auto result = PrepareForSave(settings, Save(1, false, std::nullopt), true, "20261125-133800",
+        kMaxBytes, std::nullopt, nullptr, [&](const fs::path& source, const fs::path& temp, std::string& error) {
+            Write(source, changed);
+            return detail::CopyOver(source, temp, error);
+        });
+    CHECK(result.sourceChanged);
+    CHECK(result.mustNotReplace);
+    CHECK(!result.refusal.empty());
+    CHECK(!fs::exists(PreviousCopyPath(settings)));
+    CHECK(CountBackups(settings) == 0);
 }
 
 }  // namespace
@@ -291,6 +320,7 @@ int main()
     TestOnlyTheNewestBackupsStay(root);
     TestFilesThatCannotBeCheckedOrKeptAreNotReplaced(root);
     TestNoticeScriptAndText();
+    TestPrepareWithoutExpectedRefusesSourceChange(root);
 
     std::error_code ec;
     fs::remove_all(root, ec);

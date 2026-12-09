@@ -21,6 +21,8 @@
   "read": [
     {"request": "Send", "writeOutstanding": false, "action": "ObserveForSend"},
     {"request": "Send", "writeOutstanding": true, "action": "DeferSend"},
+    {"request": "GameLoad", "writeOutstanding": false, "action": "ObserveForSend"},
+    {"request": "GameLoad", "writeOutstanding": true, "action": "DeferSend"},
     {"request": "Request", "writeOutstanding": false, "action": "ObserveForRequest"},
     {"request": "Request", "writeOutstanding": true, "action": "DeferRequest"}
   ],

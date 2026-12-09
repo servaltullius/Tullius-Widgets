@@ -8,7 +8,7 @@ import { isNewerSettingsRevision } from '../hooks/settingsShared';
 import { mergeWithDefaults } from '../hooks/settingsSchema';
 import { defaultSettings } from '../data/defaultSettings';
 import { resolveClusterRow, usesCluster } from '../data/clusterRegistry';
-import { FakeSettingsNative, noticeAction, readAction, readSaveRevision, recordFailure, writeAction, type Observation } from './fakeSettingsNative';
+import { FakeSettingsNative, noticeAction, readAction, readSaveRevision, recordFailure, writeAction, type Observation, type ReadRequest } from './fakeSettingsNative';
 import type { SettingsWriteRecord } from '../types/settingsSync';
 import type { WidgetSettings } from '../types/settings';
 
@@ -146,11 +146,6 @@ describe('settings generation protocol through the real hook', () => {
     }
     if (!disk) {
       expect(api.settingsFileNotice?.kind).toBe('loadFailed');
-      expect(native.applied).toEqual({
-        settingsHotkey: defaultSettings.general.settingsHotkey,
-        visibilityHotkey: defaultSettings.general.visibilityHotkey,
-        freeCameraDisplay: defaultSettings.general.freeCameraDisplay,
-      });
       return;
     }
     for (const field of ['settingsHotkey', 'visibilityHotkey', 'freeCameraDisplay'] as const) {
@@ -203,7 +198,7 @@ describe('settings generation protocol through the real hook', () => {
       expect(noticeAction(observation(row.known), observation(row.observed)), row.label).toBe(row.action);
     }
     for (const row of vectors.read) {
-      expect(readAction(row.request as 'Send' | 'Request', row.writeOutstanding)).toBe(row.action);
+      expect(readAction(row.request as ReadRequest, row.writeOutstanding)).toBe(row.action);
     }
     for (const row of vectors.write) {
       const lastCommit = row.lastCommit ?? undefined;
@@ -217,6 +212,20 @@ describe('settings generation protocol through the real hook', () => {
       expect(state.lastCommit).toBe(row.lastCommit ?? undefined);
     }
     for (const row of vectors.revision) expect(readSaveRevision(row.payload), row.payload).toBe(row.expected ?? undefined);
+  });
+
+  it('preserves pending gameLoad across Request replies and later Send coalescing in fakeSettingsNative', () => {
+    native.externalWrite(a);
+    native.read('GameLoad');
+    native.read('Send');
+    native.read('Request');
+    expect(native.takeRead()).toBe(true);
+    expect(native.takeRead()).toBe(true);
+    expect(native.takeRead()).toBe(false);
+    const states = native.packets.map(packet => ('state' in packet ? packet.state : null));
+    expect(states).toHaveLength(2);
+    expect(states[0]?.trigger).toBeUndefined();
+    expect(states[1]?.trigger).toBe('gameLoad');
   });
 
   it('retries the first request after the listener is registered and blocks early edits', async () => {
@@ -332,6 +341,47 @@ describe('settings generation protocol through the real hook', () => {
     expect(native.state.gen).toBe(2);
     expect(api.settings.general.opacity).toBe(71);
     expect(api.settingsFileNotice?.kind).toBe('external');
+  });
+
+  it.each(['compact', 'classic'])('clears the %s F11 override only on same-generation game load', async hudStyle => {
+    const raw = JSON.stringify({ schemaVersion: 8, general: { hudStyle, compactLayout: 'free', visible: true } });
+    await launch(raw);
+    await act(async () => window.toggleWidgetsVisibility?.());
+    expect(api.visible).toBe(false);
+    for (const source of ['Send', 'Request'] as const) {
+      native.read(source);
+      await deliver();
+      expect(api.visible).toBe(false);
+    }
+    native.externalWrite(raw.replace('"visible":true', '"visible":true,"opacity":75'));
+    native.read('Request');
+    await deliver();
+    expect(api.settings.general.opacity).toBe(75);
+    expect(api.visible).toBe(false);
+    await act(async () => window.settingsState?.(JSON.stringify({
+      gen: native.state.gen, kind: 'file', external: true, body: native.disk, trigger: 'gameLoad',
+    })));
+    expect(api.visible).toBe(true);
+    expect(native.submitted).toHaveLength(0);
+  });
+
+  it('keeps the applied keys and camera policy through invalid files and resets them on deletion', async () => {
+    await launch(corrupt);
+    expect(native.applied).toEqual({ settingsHotkey: 0xD2, visibilityHotkey: 0x57, freeCameraDisplay: 'hide' });
+    const read = async (raw: string | null) => {
+      native.externalWrite(raw);
+      native.read('Send');
+      await deliver();
+    };
+    await read(a);
+    for (const raw of ['', oversize, corrupt, '[]']) {
+      await read(raw);
+      expect(api.settingsFileNotice).toEqual({ kind: 'loadFailed', retained: true });
+      expect(native.applied).toEqual({ settingsHotkey: 60, visibilityHotkey: 88, freeCameraDisplay: 'all' });
+      expect(api.settings.general).toMatchObject(native.applied);
+    }
+    await read(null);
+    assertAgreement();
   });
 
   it('retains the notice card through two failed applications and does not mark recovery as loaded', async () => {
@@ -565,7 +615,10 @@ describe('settings generation protocol through the real hook', () => {
     expect(effective(native.disk)?.general.opacity).toBe(84);
   });
 
-  it.each(['ok result', 'lastCommit'])('clears a final failure on same-revision success from the %s', async evidence => {
+  it.each([
+    ['ok result', 'failure first'], ['lastCommit', 'failure first'],
+    ['ok result', 'success first'], ['lastCommit', 'success first'],
+  ] as const)('accepts same-revision success from %s with %s', async (evidence, order) => {
     await launch(a);
     native.writeProtected = true;
     await act(async () => api.updateSetting('general.opacity', 84));
@@ -587,22 +640,52 @@ describe('settings generation protocol through the real hook', () => {
       native.backup();
       native.replace();
     }
-    await deliver();
     expect(native.outcomes[native.outcomes.length - 1]).toMatchObject({ save: { rev: 6 }, result: 'failed' });
-    expect(api.settingsSyncState).toBe('failed');
-    await act(async () => {
-      window.onSettingsSyncResult?.(5, 'ok', 1);
-      window.onSettingsSyncResult?.(6, 'ok', 0);
-    });
-    expect(api.settingsSyncState).toBe('failed');
+    if (order === 'failure first') {
+      await deliver();
+      expect(api.settingsSyncState).toBe('failed');
+      await act(async () => {
+        window.onSettingsSyncResult?.(5, 'ok', 1);
+        window.onSettingsSyncResult?.(6, 'ok', 0);
+      });
+      expect(api.settingsSyncState).toBe('failed');
+    }
     native.writeProtected = false;
     native.pump();
     expect(native.outcomes[native.outcomes.length - 1]).toMatchObject({ save: { rev: 6 }, result: 'ok' });
-    if (evidence === 'lastCommit') native.deliver(0, false, true);
-    await deliver();
+    const ok = native.packets.findIndex(packet => 'result' in packet && packet.result.result === 'ok');
+    expect(ok).toBeGreaterThanOrEqual(0);
+    if (evidence === 'lastCommit') native.deliver(ok, false, true);
+    const success = evidence === 'ok result' ? ok : native.packets.findIndex(packet => 'state' in packet && packet.state.lastCommit === 6);
+    expect(success).toBeGreaterThanOrEqual(0);
+    await act(async () => native.deliver(success));
     expect(api.settingsSyncState).toBe('saved');
+    if (order === 'success first') {
+      await deliver();  // Now deliver failed(6), which was queued before the successful replay.
+      expect(api.settingsSyncState).toBe('saved');
+    }
     expect(effective(native.disk)?.general.opacity).toBe(84);
     assertAgreement();
+  });
+
+  it('ignores a late failure below the newest commit seen in the generation', async () => {
+    await launch(a);
+    native.writeProtected = true;
+    await act(async () => api.updateSetting('general.opacity', 84));
+    await tick(200);
+    native.pump();
+    await deliver();
+    expect(native.incoming[0]?.rev).toBe(6);
+
+    await act(async () => {
+      const body = a.replace('"rev":4', '"rev":7');
+      window.settingsState?.(JSON.stringify({ gen: 1, kind: 'file', external: false, body, lastCommit: 7 }));
+      window.onSettingsSyncResult?.(5, 'ok', 1);
+    });
+    native.pump();
+    expect(native.outcomes[native.outcomes.length - 1]).toMatchObject({ save: { rev: 6 }, result: 'failed' });
+    await deliver();
+    expect(api.settingsSyncState).toBe('retrying');
   });
 
   async function preset(revision: number | undefined, opacity: number) {
@@ -849,7 +932,7 @@ describe('settings generation protocol through the real hook', () => {
     queuedPayload: [...deadlines.values()].some(timer => timer.repeat === 0 && api.settingsReady) ? api.settings : null,
     deferred: [native.deferredRequest, native.deferredSend],
     timers: [...deadlines.values()].map(timer => [timer.at - Date.now(), timer.repeat]),
-    backups: native.backups, sessionCopyKept: native.sessionCopyKept, violations: native.violations,
+    backups: native.backups, sessionCopyKept: native.sessionCopyKept, violations: native.violations, bindings: native.applied,
     lastReplacement: native.replacements[native.replacements.length - 1],
   });
 

@@ -1210,7 +1210,9 @@ export function PresetsTabSections({
                   }
                   setPendingSlotLoad(null);
                   setResetTarget(null);
-                  onUpdate('general.compactLayout', slot.compactLayout ?? 'free', { persist: false, fromLayoutSlot: true });
+                  if (slot.hudStyle !== 'classic') {
+                    onUpdate('general.compactLayout', slot.compactLayout ?? 'free', { persist: false, fromLayoutSlot: true });
+                  }
                   onUpdate('general.hudStyle', slot.hudStyle, { persist: false });
                   if (slot.compactLayout === 'cluster') {
                     onUpdate('cluster', slot.cluster, { persist: false, fromLayoutSlot: true });

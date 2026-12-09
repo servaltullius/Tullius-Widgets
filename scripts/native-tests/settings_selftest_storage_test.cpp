@@ -34,13 +34,14 @@ int main(int argc, char** argv)
     const auto unexpectedState = [](std::string) { assert(false); };
     const auto unexpectedSave = [](TulliusWidgets::SettingsSync::Result, std::optional<std::string>) { assert(false); };
 
-    assert(LoadSettings(root).empty());
+    LoadSettings(root);
     std::string preset;
     assert(!LoadPreset(root, preset));
     assert(!ExportPreset(root, "{}"));
     assert(!SaveSettingsAsync(root, "{}", 1, 1, unexpectedState, unexpectedSave));
     ReadSettingsAsync(root, TulliusWidgets::SettingsSync::ReadRequest::Send, unexpectedState);
     ReadSettingsAsync(root, TulliusWidgets::SettingsSync::ReadRequest::Request, unexpectedState);
+    ReadSettingsAsync(root, TulliusWidgets::SettingsSync::ReadRequest::GameLoad, unexpectedState);
 
     char events[2048];
     assert(read(watcher, events, sizeof(events)) == -1 && errno == EAGAIN);

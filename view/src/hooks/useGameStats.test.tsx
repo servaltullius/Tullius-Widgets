@@ -114,6 +114,9 @@ describe('useGameStats', () => {
     expect(await sample({ experience: 100, expToNextLevel: 0 })).toEqual({
       currentXp: 100, totalXpForNextLevel: 100, levelUpPending: true,
     });
+    expect(await sample({ experience: 100, expToNextLevel: 0, nextLevelTotalXp: 0 })).toEqual({
+      currentXp: 100, totalXpForNextLevel: 100, levelUpPending: false,
+    });
     expect(await sample({ experience: 565, nextLevelTotalXp: 495 })).toEqual({
       currentXp: 565, totalXpForNextLevel: 495, levelUpPending: true,
     });

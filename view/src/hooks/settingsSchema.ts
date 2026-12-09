@@ -487,7 +487,7 @@ export function mergeWithDefaults(
     ...mergeBooleanSection({ rightHand, leftHand, potion, voice }, saved.equipped),
     nameDisplay: readEnum<EquipNameDisplay>(
       isPlainObject(saved.equipped) ? saved.equipped.nameDisplay : undefined,
-      'always',
+      usesCluster(merged) ? defaultSettings.equipped.nameDisplay : 'always',
       ['always', 'onChange', 'never'],
     ),
   };

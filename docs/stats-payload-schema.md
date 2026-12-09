@@ -34,9 +34,13 @@
     "leftHandKind": "destruction",
     "rightHandChargePct": 64.0,
     "leftHandChargePct": -1,
+    "rightHandPoisonCount": 2,
+    "leftHandPoisonCount": 0,
     "ammoName": "",
     "ammoCount": -1,
     "voiceCooldownSec": 0,
+    "voiceWordsKnown": 3,
+    "voiceWordsUnlocked": 2,
     "potionName": "Potion of Healing",
     "potionCount": 4,
     "potionKind": "health",
@@ -69,6 +73,7 @@
     "health": 300.0,
     "magicka": 100.0,
     "stamina": 100.0,
+    "playtimeHours": 18.5,
     "healthMax": 300.0,
     "magickaMax": 100.0,
     "staminaMax": 100.0
@@ -89,6 +94,8 @@
       "isDebuff": false,
       "sourceFormId": 12345,
       "effectFormId": 67890,
+      "category": "other",
+      "magnitude": 20.0,
       "spellFormId": 112233
     }
   ],
@@ -206,8 +213,8 @@
 
 ## 3) 하위 호환성
 
-- 기존 키(`updateStats`, `updateSettings`)는 유지됩니다.
-- 신규 브릿지 네임스페이스(`window.TulliusWidgetsBridge.v1.*`)를 함께 제공합니다.
+- `updateStats`와 `settingsState`는 전역 함수와 `window.TulliusWidgetsBridge.v1.*`에서 받을 수 있습니다.
+- 화면은 시험과 구형 플러그인을 위해 `updateSettings`도 받습니다. 현재 플러그인과의 설정 동기화에는 `settingsState`와 `requestSettings`를 씁니다.
 - 신규 필드(`calcMeta`, `updateRuntimeStatus`)는 선택적 확장으로, 구버전 UI에서도 치명 오류 없이 무시 가능합니다.
 
 ## 4) JS 콜백 (`invokeScript`)
@@ -222,8 +229,9 @@
 
 ## 5) 설정 상태 브리지
 
-- `requestSettings()`와 게임 로드 시 상태 전송은 디스크를 관찰한 뒤 현재 상태를 전달합니다. 쓰기가 대기 중이거나 진행 중이면 쓰기가 끝난 뒤 처리합니다.
-- `settingsState(json)`은 `{ gen, kind, external, body?, lastWrite?, lastCommit? }`를 문자열 인자 하나로 전달합니다. `kind`는 `file`, `missing`, `unreadable`, `notSendable` 중 하나입니다.
+- 화면의 `requestSettings()` 호출, DOM 준비, 게임 로드 때 디스크를 관찰하고 현재 상태를 화면에 전달합니다. 쓰기가 대기 중이거나 진행 중이면 쓰기가 끝난 뒤 처리합니다.
+- `settingsState(json)`은 `{ gen, kind, external, body?, lastWrite?, lastCommit?, trigger? }`를 문자열 인자 하나로 전달합니다. `kind`는 `file`, `missing`, `unreadable`, `notSendable` 중 하나입니다.
+- 게임 로드에서 보낸 상태는 `trigger: "gameLoad"`를 포함합니다. 화면은 이 상태를 받으면 같은 세대여도 F11로 바꾼 임시 표시 상태를 해제합니다.
 - `file`에는 BOM을 제외한 원문이 들어갑니다. `unreadable`은 미관찰 상태인 세대 0에서만 전송하며 화면은 1초마다 다시 요청합니다. 식별 이력이 있는 상태에서 읽을 수 없으면 마지막으로 식별한 상태를 그대로 보냅니다.
 - `lastWrite`는 이 세대의 마지막 저장 결과 `{ rev, result }`이고, `lastCommit`은 마지막 성공의 rev입니다. 화면은 저장 결과가 미확인이면 3초마다 상태를 요청해 회복을 시도합니다.
 - `onSettingsReceived(gen)`과 `onSettingsLoadFailed(gen, reason)`은 진단용입니다. 실패 정보는 문자열 인자 하나에 JSON으로 전달됩니다.

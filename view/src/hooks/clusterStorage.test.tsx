@@ -509,14 +509,16 @@ describe('cluster storage through the settings bridge', () => {
     expect(freePlacement(api.settings)).toBe(free);
   });
 
-  it.each(['classic', 'compact'])('applies a legacy %s slot as free while retaining cluster data and card history', async hudStyle => {
+  it.each([
+    ['classic', 'cluster'], ['compact', 'free'],
+  ])('loads a legacy %s slot with compact layout selection %s', async (hudStyle, compactLayout) => {
     const gold = { visible: true, x: 140, y: 80, scale: 1, locked: false, zIndex: 3 };
     await receive({ schemaVersion: 8, general: { compactLayout: 'cluster' }, cluster: { noticeState: 'dismissed' },
       layoutSlots: [{ hudStyle, itemLayouts: { 'player.gold': gold } }] });
     await act(async () => root.render(<Harness controls />));
     const cluster = api.settings.cluster;
     await loadSlot(0);
-    expect(api.settings.general).toMatchObject({ compactLayout: 'free', hudStyle });
+    expect(api.settings.general).toMatchObject({ compactLayout, hudStyle });
     expect(api.settings.itemLayouts['player.gold']).toEqual(gold);
     expect(api.settings.cluster).toEqual(cluster);
   });
@@ -692,7 +694,7 @@ describe('cluster file inputs and registry', () => {
     expect(parsed.general).toMatchObject({ hudStyle, compactLayout, freeLayoutTheme: parsed.general.iconTheme });
     expect(parsed.cluster.noticeState).toBe(noticeState);
     expect(parsed.time.realDateTime).toBe(true);
-    expect(parsed.equipped).toMatchObject({ voice: false, potion: false, nameDisplay: 'always' });
+    expect(parsed.equipped).toMatchObject({ voice: false, potion: false, nameDisplay: compactLayout === 'cluster' ? 'onChange' : 'always' });
   });
 
   it('keeps the cluster registry independent and scales its corners and bounds at 4K', () => {

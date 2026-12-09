@@ -3,7 +3,7 @@ import { clusterRowAtViewport, getEditableItemRegistryEntry, resolveClusterRow }
 import { findIconPack } from '../../data/iconPacks';
 import { IconPacksContext } from '../../hooks/useIconPacks';
 import type { ClusterId } from '../../types/settings';
-import { attachedEffectCapacity, type ClusterPresentation } from '../../utils/clusterPresentation';
+import { attachedEffectCapacity, MIN_CLUSTER_EFFECT_HEIGHT, type ClusterPresentation } from '../../utils/clusterPresentation';
 import { useSharedTimeWidgetClock } from '../../utils/timeWidgetShared';
 import { EditableWidgetItem } from '../EditableWidgetItem';
 import type { HudWidgetItemsProps } from '../HudWidgetItems';
@@ -52,8 +52,9 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
     const layout = props.itemLayouts[id] ?? { ...row, ...clusterRowAtViewport(row, window.innerWidth, window.innerHeight), visible: true };
     const right = row.corner.endsWith('Right');
     const up = id === 'clusterMain' ? row.corner.startsWith('bottom') : settings.cluster.effectsGrowDirection === 'up';
-    if (id === 'clusterMain' && !stack && !settingsOpen && attached
-      && attachedEffectCapacity(layout.y, layout.scale, window.innerHeight, up) < 13) return null;
+    const attachedList = attached && effects && (stack
+      || attachedEffectCapacity(layout.y, layout.scale, window.innerHeight, up) >= MIN_CLUSTER_EFFECT_HEIGHT);
+    if (id === 'clusterMain' && !stack && !settingsOpen && !attachedList) return null;
     const registry = getEditableItemRegistryEntry(id);
     const ratio = window.innerHeight / 1080;
     const list = effects && <ClusterEffects attached={attached} effects={stats.timedEffects} settings={settings} lang={lang}
@@ -66,8 +67,8 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
       onMove={props.onMoveItem ?? noop} onDragEnd={props.onMoveItemEnd ?? noop} onResize={props.onResizeItem ?? noop}
       onResizeEnd={props.onResizeItemEnd ?? noop} onElementRef={props.onItemElementRef}>
       {id === 'clusterEffects' ? list : <div className="cluster-main" data-up={up} data-right={right}
-        data-empty={!stack && !(effects && attached)}>
-        {attached && list}
+        data-empty={!stack && !attachedList}>
+        {attachedList && list}
         {stack && <ClusterBand model={model} stats={stats} settings={settings} lang={lang} nowMs={nowMs}
           placement={[layout.x, layout.y, layout.scale, right, up, model.slots.join(',')].join(':')} />}
       </div>}

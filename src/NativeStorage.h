@@ -21,7 +21,7 @@ bool SaveSettingsAsync(
 void ReadSettingsAsync(
     const std::filesystem::path& gameRootPath, SettingsSync::ReadRequest request,
     SettingsPublish publish);
-std::string LoadSettings(const std::filesystem::path& gameRootPath);
+void LoadSettings(const std::filesystem::path& gameRootPath);
 
 bool ExportPreset(const std::filesystem::path& gameRootPath, std::string_view jsonData);
 bool LoadPreset(const std::filesystem::path& gameRootPath, std::string& outJson);

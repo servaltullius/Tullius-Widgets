@@ -41,6 +41,7 @@ export function useSettingsSync({
   const deferred = useRef<PendingSave | null>(null);
   const failedSave = useRef<{ revision: number; request?: PendingSave } | null>(null);
   const nativeRevision = useRef<number | undefined>(undefined);
+  const committedRevision = useRef<number | undefined>(undefined);
   const debounce = useRef<number | undefined>(undefined);
   const confirm = useRef<number | undefined>(undefined);
 
@@ -51,12 +52,13 @@ export function useSettingsSync({
     confirm.current = undefined;
   }, []);
 
-  const discardPendingSave = useCallback((lastWrite?: SettingsWriteRecord) => {
+  const discardPendingSave = useCallback((lastWrite?: SettingsWriteRecord, lastCommit?: number) => {
     stopTimers();
     pending.current = null;
     deferred.current = null;
     failedSave.current = null;
-    nativeRevision.current = lastWrite?.rev;
+    nativeRevision.current = lastWrite?.rev ?? lastCommit;
+    committedRevision.current = lastCommit;
     settingsRevisionRef.current = 0;
     if (syncState.current !== 'failed') setSettingsSyncState('idle');
   }, [setSettingsSyncState, settingsRevisionRef, stopTimers]);
@@ -128,9 +130,6 @@ export function useSettingsSync({
   }, [automaticSaveAllowed, schedule]);
 
   const noteSaveSuccess = useCallback((revision: number, request?: PendingSave) => {
-    if (nativeRevision.current === undefined || isNewerSettingsRevision(revision, nativeRevision.current)) {
-      nativeRevision.current = revision;
-    }
     if (request) {
       loadedSettingsFileRef.current = { taken: true, rev: revision };
       onSave(request.settings, request.automatic);
@@ -139,19 +138,35 @@ export function useSettingsSync({
     setSettingsSyncState('saved');
   }, [loadedSettingsFileRef, onSave, setSettingsSyncState]);
 
-  const recoverFailedSave = useCallback((revision?: number) => {
+  const confirmCommit = useCallback((revision?: number) => {
+    if (revision === undefined) return false;
+    if (committedRevision.current === undefined || isNewerSettingsRevision(revision, committedRevision.current)) {
+      committedRevision.current = revision;
+    }
+    if (nativeRevision.current === undefined || isNewerSettingsRevision(revision, nativeRevision.current)) {
+      nativeRevision.current = revision;
+    }
+    const request = pending.current;
+    if (request?.payload && !request.stale && request.revision === revision) {
+      stopTimers();
+      pending.current = null;
+      noteSaveSuccess(revision, request);
+      return true;
+    }
     const failure = failedSave.current;
-    if (!failure || revision === undefined
-      || (revision !== failure.revision && !isNewerSettingsRevision(revision, failure.revision))) return false;
+    if (!failure || (revision !== failure.revision && !isNewerSettingsRevision(revision, failure.revision))) return false;
     noteSaveSuccess(revision, revision === failure.revision ? failure.request : undefined);
     return true;
-  }, [noteSaveSuccess]);
+  }, [noteSaveSuccess, stopTimers]);
 
   const handleSettingsSyncResult = useCallback((revision: number | undefined, result: SettingsResult, gen?: number) => {
     if (gen !== undefined && gen !== baseGen.current) return;
     const request = pending.current;
+    if (result === 'ok' && gen !== undefined) {
+      confirmCommit(revision);
+      return;
+    }
     if (!request?.payload || request.stale || (revision !== undefined ? request.revision !== revision : result !== 'failed')) {
-      if (result === 'ok' && gen !== undefined) recoverFailedSave(revision);
       return;
     }
     if (result === 'stale' || result === 'superseded') {
@@ -161,12 +176,13 @@ export function useSettingsSync({
       requestSettings();
       return;
     }
-    stopTimers();
     if (result === 'ok') {
-      pending.current = null;
-      noteSaveSuccess(request.revision, request);
+      confirmCommit(request.revision);
       return;
     }
+    const committed = committedRevision.current;
+    if (committed !== undefined && (committed === request.revision || isNewerSettingsRevision(committed, request.revision))) return;
+    stopTimers();
     if (!request.retried) {
       // A duplicate result from the failed attempt must not also fail its retry.
       schedule(request.settings, request.automatic, true, true);
@@ -175,7 +191,7 @@ export function useSettingsSync({
     pending.current = null;
     failedSave.current = { revision: request.revision, request };
     setSettingsSyncState('failed');
-  }, [baseGen, noteSaveSuccess, recoverFailedSave, requestSettings, schedule, setSettingsSyncState, stopTimers]);
+  }, [baseGen, confirmCommit, requestSettings, schedule, setSettingsSyncState, stopTimers]);
 
   const recoverSave = useCallback((lastWrite?: SettingsWriteRecord) => {
     const request = pending.current;
@@ -211,7 +227,7 @@ export function useSettingsSync({
     resumeAutomaticSave,
     retryFailedSave,
     recoverSave,
-    recoverFailedSave,
+    confirmCommit,
     noteAdoption,
     requestSettings,
   };
