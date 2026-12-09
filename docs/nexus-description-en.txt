@@ -11,9 +11,9 @@ Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display 
 [list]
 [*][b]Compact Cluster HUD[/b] (default for new installs): level ring, XP and equipment slots sit together, and the whole cluster moves and scales as one. The top row shows [b]everyday stats[/b] (gold, weight, time) and switches to [b]combat stats[/b] (armor, damage reduction, resistances) when you draw a weapon or enter combat
 [*]Zero values fold away, a name tag briefly shows when you change equipment, optional resource bars, and a timed effect list you can attach to the cluster or detach and move
-[*]Existing players keep their layout. If you use Compact Free placement, a card at the top of Settings lets you switch to the cluster and undo it from the same window
+[*]Existing players keep their layout. If you use Compact Free placement, a card at the top of Settings lets you switch to the cluster and undo it from the same window. Switching keeps the items you have turned on and your equipment name setting; turn on the shout and potion slots and change name tags under Settings → Equipment and movement
 [*][b]Better settings saving[/b]: edits made to the settings file outside the game are loaded on the next save load or settings save, and deleting the file loads the defaults. File content the game has not seen is never overwritten
-[*]The settings file format number goes up to 8. If you go back to an older version, it ignores the cluster settings, and saving there drops them
+[*]The settings file format number goes up to 8. An older version ignores the cluster settings and may drop them by saving as soon as it starts, so copy the settings file before going back
 [/list]
 
 [center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/rows-1080p-closeup.jpg[/img][/center]
@@ -81,7 +81,7 @@ Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display 
 [*]Global opacity and HUD font; color tone and transparent background for the Classic style
 [*][b]Preset export/import[/b] and three layout slots
 [*]Remappable settings-panel and show/hide keys (ignored while the console or a text field has focus)
-[*][b]Runtime warning banner[/b] for unsupported runtime / SKSE / Address Library combinations
+[*][b]Warning banner[/b] when the game version is unsupported or its Address Library file is missing
 [*][b]External JSON localization[/b] support with Korean and English included by default
 [/list]
 
