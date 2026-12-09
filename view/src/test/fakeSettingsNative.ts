@@ -18,9 +18,11 @@ export function noticeAction(known: Observation, observed: Observation) {
   return 'Adopt';
 }
 
-export function readAction(request: 'Send' | 'Request', busy: boolean) {
-  if (busy) return request === 'Send' ? 'DeferSend' : 'DeferRequest';
-  return request === 'Send' ? 'ObserveForSend' : 'ObserveForRequest';
+export type ReadRequest = 'Send' | 'Request' | 'GameLoad';
+
+export function readAction(request: ReadRequest, busy: boolean) {
+  if (busy) return request === 'Request' ? 'DeferRequest' : 'DeferSend';
+  return request === 'Request' ? 'ObserveForRequest' : 'ObserveForSend';
 }
 
 export function writeAction(state: State, observed: Observation, save: Pick<Save, 'baseGen' | 'rev' | 'payload'>) {
@@ -116,6 +118,7 @@ export class FakeSettingsNative {
   active?: ActiveWrite;
   deferredRequest = false;
   deferredSend = false;
+  deferredGameLoad = false;
   external = false;
   failures = 0;
   sessionCopyKept = false;
@@ -131,7 +134,7 @@ export class FakeSettingsNative {
     return this.locked ? null : identify(this.disk);
   }
 
-  notice(observed: Observation) {
+  notice(observed: Observation, gameLoad = false) {
     const action = noticeAction(this.state.known, observed);
     if (action === 'Adopt') {
       this.external = this.state.known !== null;
@@ -140,7 +143,8 @@ export class FakeSettingsNative {
       this.state.known = observed;
       this.state.lastWrite = undefined;
       this.state.lastCommit = undefined;
-      this.applied = nativeBindings(observed?.kind === 'bytes' ? observed.raw : null);
+      if (observed?.kind === 'missing') this.applied = nativeBindings(null);
+      if (observed?.kind === 'bytes' && parseObject(observed.raw)) this.applied = nativeBindings(observed.raw);
     } else if (action === 'InitialUnreadable') {
       this.applied = nativeBindings(null);
     }
@@ -151,21 +155,34 @@ export class FakeSettingsNative {
       state: {
         gen: this.state.gen, kind, external: this.external, body,
         lastWrite: this.state.lastWrite, lastCommit: this.state.lastCommit,
+        ...(gameLoad ? { trigger: 'gameLoad' as const } : {}),
       },
       knownRaw: this.knownRaw, announcedRaw: this.announcedRaw,
     });
   }
 
-  read(request: 'Send' | 'Request') {
+  read(request: ReadRequest) {
     if (this.selfTest) return;
-    if (request === 'Send') this.deferredSend = true;
-    else this.deferredRequest = true;
+    const action = readAction(request, Boolean(this.active || this.pending));
+    if (action === 'DeferRequest' || action === 'ObserveForRequest') this.deferredRequest = true;
+    else {
+      this.deferredSend = true;
+      if (request === 'GameLoad') this.deferredGameLoad = true;
+    }
   }
 
   takeRead() {
     if (this.active || this.pending || (!this.deferredRequest && !this.deferredSend)) return false;
-    this.deferredRequest = this.deferredSend = false;
-    this.notice(this.observe());
+    if (this.deferredRequest) {
+      this.deferredRequest = false;
+      if (!this.deferredGameLoad) this.deferredSend = false;
+      this.notice(this.observe(), false);
+      return true;
+    }
+    const gameLoad = this.deferredGameLoad;
+    this.deferredSend = false;
+    this.deferredGameLoad = false;
+    this.notice(this.observe(), gameLoad);
     return true;
   }
 

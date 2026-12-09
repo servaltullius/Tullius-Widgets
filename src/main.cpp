@@ -160,7 +160,7 @@ static void SendUserFontsToView() {
     logger::info("User fonts sent to view: {}", fontCount);
 }
 
-static void SendSettingsToView() {
+static void SendSettingsToView(bool gameLoad) {
     if (!IsInteropReady()) return;
     // A self-test session never shows the page the real settings: the page puts up its session
     // notice and starts from its own test settings when the run begins.
@@ -171,8 +171,9 @@ static void SendSettingsToView() {
     // Send available assets before applying the saved selections.
     SendIconPacksToView();
     SendUserFontsToView();
+    using TulliusWidgets::SettingsSync::ReadRequest;
     TulliusWidgets::NativeStorage::ReadSettingsAsync(
-        ResolveStorageBasePath(), TulliusWidgets::SettingsSync::ReadRequest::Send,
+        ResolveStorageBasePath(), gameLoad ? ReadRequest::GameLoad : ReadRequest::Send,
         [](std::string message) {
             if (auto* tasks = SKSE::GetTaskInterface()) {
                 tasks->AddTask([message = std::move(message)]() {
@@ -270,10 +271,7 @@ static void RegisterWidgetHotkeys() {
     hotkeyCallbacks.invokeScript = &TryInvoke;
     TulliusWidgets::WidgetHotkeys::RegisterDefaultHotkeys(hotkeyCallbacks);
     // Saved key bindings apply from startup, before the view is ready.
-    const auto savedSettings = TulliusWidgets::NativeStorage::LoadSettings(ResolveStorageBasePath());
-    if (!TulliusWidgets::SelfTestSession::IsActive()) {
-        TulliusWidgets::WidgetHotkeys::ApplyHotkeysFromSettingsJson(savedSettings);
-    }
+    TulliusWidgets::NativeStorage::LoadSettings(ResolveStorageBasePath());
 }
 
 static void QueueGameTask(std::function<void()> task) {

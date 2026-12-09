@@ -317,6 +317,8 @@ function readXpThreshold(player: Record<string, unknown> | null, previous: numbe
   if (!player) return previous;
   const threshold = quantize2(readNumber(player.nextLevelTotalXp, 0, 0, 999999999));
   if (threshold > 0) return threshold;
+  // An explicit zero with zero remaining XP is a reported lack of a threshold.
+  if (player.nextLevelTotalXp === 0 && player.expToNextLevel === 0) return 0;
   if (!Number.isFinite(player.experience) || !Number.isFinite(player.expToNextLevel)) return previous;
   return quantize2(readNumber(player.experience, 0, 0, 999999999) + readNumber(player.expToNextLevel, 0, 0, 999999999));
 }

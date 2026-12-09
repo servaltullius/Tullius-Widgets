@@ -75,11 +75,18 @@ it('wakes for a visible hand attack, ignores a hidden context row, and clears hi
 });
 
 it('keeps the detached list in place on undo immediately after reversing its growth', async () => {
+  await act(async () => sendMissingSettings());
   await act(async () => window.toggleSettings?.());
   await act(async () => panel.onUpdate('cluster.effectsPlacement', 'free'));
   await act(async () => panel.onUpdate('clusterLayouts.clusterEffects.dy', 150));
+  const before = panel.settings.clusterLayouts.clusterEffects;
+  expect(panel.settings.cluster).toMatchObject({ effectsPlacement: 'free', effectsGrowDirection: 'up' });
+  expect(before?.dy).toBe(150);
   await act(async () => panel.onUpdate('cluster.effectsGrowDirection', 'down'));
   const after = panel.settings.clusterLayouts.clusterEffects;
+  expect(panel.settings.cluster.effectsGrowDirection).toBe('down');
+  expect(after).toBeDefined();
+  expect(after).not.toEqual(before);
   await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })); });
   expect(panel.settings.clusterLayouts.clusterEffects).toEqual(after);
 });

@@ -61,6 +61,18 @@ export function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
+export function isArmorOverCap(stats: CombatStats): boolean {
+  return stats.defense.armorRating > stats.calcMeta.armorCapForMaxReduction + 0.5;
+}
+
+export function getResistanceCap(stats: CombatStats, isDisease: boolean): number {
+  return isDisease ? stats.calcMeta.caps.diseaseResist || 100 : stats.calcMeta.caps.elementalResist || 85;
+}
+
+export function isResistanceOverCap(raw: number, cap?: number): boolean {
+  return cap !== undefined && raw > cap + 0.05;
+}
+
 export function formatPercent(value: number): string {
   return `${Math.round(clampPercent(value))}%`;
 }

@@ -76,5 +76,46 @@ int main()
             return 1;
         }
     }
+
+    // Read queue coalescing: keep a pending GameLoad across Request replies and subsequent DOM sends.
+    {
+        PendingReadQueue<std::string> queue;
+        if (!queue.Empty() || queue.Dequeue().has_value()) {
+            std::cerr << "queue: expected empty\n";
+            return 1;
+        }
+
+        // Request absorbs an ordinary Send.
+        queue.Enqueue(ReadRequest::Send, true, "dom");
+        queue.Enqueue(ReadRequest::Request, true, "req");
+        const auto first = queue.Dequeue();
+        if (!first || first->payload != "req" || first->gameLoad || !queue.Empty()) {
+            std::cerr << "queue: request should absorb ordinary send\n";
+            return 1;
+        }
+
+        // Request preserves a pending GameLoad, and a later DOM Send keeps the gameLoad flag.
+        queue.Enqueue(ReadRequest::GameLoad, true, "load");
+        queue.Enqueue(ReadRequest::Send, true, "dom-after-load");
+        queue.Enqueue(ReadRequest::Request, true, "req");
+        const auto reqEntry = queue.Dequeue();
+        const auto loadEntry = queue.Dequeue();
+        if (!reqEntry || reqEntry->payload != "req" || reqEntry->gameLoad
+            || !loadEntry || loadEntry->payload != "dom-after-load" || !loadEntry->gameLoad
+            || !queue.Empty()) {
+            std::cerr << "queue: failed to preserve gameLoad across request and send\n";
+            return 1;
+        }
+
+        // Ordinary Send followed by GameLoad upgrades the pending send to gameLoad.
+        queue.Enqueue(ReadRequest::Send, false, "dom");
+        queue.Enqueue(ReadRequest::GameLoad, false, "load");
+        const auto upgraded = queue.Dequeue();
+        if (!upgraded || upgraded->payload != "load" || !upgraded->gameLoad || !queue.Empty()) {
+            std::cerr << "queue: failed to upgrade send to gameLoad\n";
+            return 1;
+        }
+    }
+
     std::cout << "settings_sync_test: ok\n";
 }

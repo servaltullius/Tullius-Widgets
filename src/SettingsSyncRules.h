@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 namespace TulliusWidgets::SettingsSync {
@@ -74,16 +75,55 @@ inline NoticeAction DecideNotice(const State& state, const Observation& observed
     return NoticeAction::Adopt;
 }
 
-enum class ReadRequest { Send, Request };
+enum class ReadRequest { Send, Request, GameLoad };
 enum class ReadAction { DeferSend, DeferRequest, ObserveForSend, ObserveForRequest };
 
 inline ReadAction DecideRead(ReadRequest request, bool writeOutstanding)
 {
     if (writeOutstanding) {
-        return request == ReadRequest::Send ? ReadAction::DeferSend : ReadAction::DeferRequest;
+        return request == ReadRequest::Request ? ReadAction::DeferRequest : ReadAction::DeferSend;
     }
-    return request == ReadRequest::Send ? ReadAction::ObserveForSend : ReadAction::ObserveForRequest;
+    return request == ReadRequest::Request ? ReadAction::ObserveForRequest : ReadAction::ObserveForSend;
 }
+
+template<class Payload>
+struct PendingReadQueue {
+    struct Entry {
+        Payload payload;
+        bool gameLoad = false;
+    };
+
+    std::optional<Entry> request;
+    std::optional<Entry> send;
+
+    bool Empty() const { return !request && !send; }
+
+    void Enqueue(ReadRequest kind, bool writeOutstanding, Payload payload)
+    {
+        const auto action = DecideRead(kind, writeOutstanding);
+        const bool isRequest = action == ReadAction::DeferRequest || action == ReadAction::ObserveForRequest;
+        auto& slot = isRequest ? request : send;
+        const bool gameLoad = !isRequest && (kind == ReadRequest::GameLoad || (slot && slot->gameLoad));
+        slot = Entry{std::move(payload), gameLoad};
+    }
+
+    std::optional<Entry> Dequeue()
+    {
+        if (request) {
+            auto entry = std::move(*request);
+            request.reset();
+            // A request covers the observation for a DOM send, but a game load also resets visibility.
+            if (send && !send->gameLoad) send.reset();
+            return entry;
+        }
+        if (send) {
+            auto entry = std::move(*send);
+            send.reset();
+            return entry;
+        }
+        return std::nullopt;
+    }
+};
 
 enum class WriteAction { Failed, StaleAndObserve, StaleAndReply, Superseded, AlreadyWritten, Write };
 

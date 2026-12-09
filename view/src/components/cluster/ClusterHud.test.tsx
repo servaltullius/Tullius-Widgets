@@ -52,6 +52,23 @@ describe('cluster HUD through the item renderer', () => {
     settings.cluster.switchOnWeaponDrawn = false; stats.weaponDrawn = true; await draw();
     expect(read('[data-row=life]')).toBeDefined();
   });
+  it('neither starts nor carries a combat hold while both rows are enabled', async () => {
+    settings.cluster.contextRow = 'both';
+    stats.weaponDrawn = true; await draw();
+    stats.weaponDrawn = false; await draw();
+    expect(host.querySelectorAll('[data-row]')).toHaveLength(2);
+    settings.cluster.contextRow = 'auto'; await draw();
+    expect(read('[data-row=life]')).toBeDefined();
+    expect(read('[data-row=combat]')).toBeUndefined();
+
+    stats.weaponDrawn = true; await draw();
+    stats.weaponDrawn = false; await draw();
+    expect(read('[data-row=combat]')).toBeDefined();
+    settings.cluster.contextRow = 'both'; await draw();
+    settings.cluster.contextRow = 'auto'; await draw();
+    expect(read('[data-row=life]')).toBeDefined();
+    expect(read('[data-row=combat]')).toBeUndefined();
+  });
   it('uses current and maximum independently, and removes the root for an empty mask', async () => {
     settings.general.freeCameraDisplay = 'vitals'; stats.freeCamera = true;
     await draw();

@@ -36,7 +36,7 @@ void OnViewDomReady(PrismaView view)
             callbacks.sendHUDColor();
         }
         if (callbacks.sendSettings) {
-            callbacks.sendSettings();
+            callbacks.sendSettings(false);
         }
         if (callbacks.sendStatsForced) {
             callbacks.sendStatsForced();
@@ -117,7 +117,7 @@ void SyncOnGameLoaded(const Callbacks& callbacks)
             callbacks.sendHUDColor();
         }
         if (callbacks.sendSettings) {
-            callbacks.sendSettings();
+            callbacks.sendSettings(true);
         }
         if (callbacks.sendStatsForced) {
             callbacks.sendStatsForced();

@@ -1,7 +1,9 @@
 import { CLUSTER_PART_ITEMS } from '../data/clusterRegistry';
 import type { ClusterPart, ClusterSettings, WidgetSettings } from '../types/settings';
 import type { CombatStats } from '../types/stats';
-import { getEffectListTopLimit } from './hudPresentation';
+import { getEffectListTopLimit, getResistanceCap, isArmorOverCap, isResistanceOverCap } from './hudPresentation';
+
+export const MIN_CLUSTER_EFFECT_HEIGHT = 13;
 
 export const RESOURCE_PARTS = ['health', 'magicka', 'stamina'] as const;
 export const SLOT_PARTS = ['leftHand', 'rightHand', 'voice', 'potion'] as const;
@@ -39,7 +41,7 @@ export function combatChips(stats: CombatStats, settings: WidgetSettings, editin
   }
   const armor = Math.round(stats.defense.armorRating);
   const reduction = Math.round(stats.defense.damageReduction);
-  add('armorRating', 'armor', String(armor), false, armor < 0, stats.defense.armorRating > stats.calcMeta.armorCapForMaxReduction);
+  add('armorRating', 'armor', String(armor), false, armor < 0, isArmorOverCap(stats));
   add('damageReduction', 'damageReduce', reduction + '%', false, reduction < 0, stats.calcMeta.flags.damageReductionClamped);
   for (const part of Object.keys(resistances) as (keyof typeof resistances)[]) {
     const icon = resistances[part];
@@ -48,8 +50,8 @@ export function combatChips(stats: CombatStats, settings: WidgetSettings, editin
     const effective = Math.round(stats.resistances[icon]);
     const mode = settings.resistances.displayMode;
     const values = mode === 'rawOnly' ? [rawDisplay] : mode === 'both' && rawDisplay !== effective ? [effective, rawDisplay] : [effective];
-    const cap = icon === 'disease' ? stats.calcMeta.caps.diseaseResist : stats.calcMeta.caps.elementalResist;
-    add(part, icon, values.map(n => n + '%').join(' / '), values.every(n => n === 0), values.some(n => n < 0), raw > cap);
+    const capped = mode !== 'rawOnly' && isResistanceOverCap(raw, getResistanceCap(stats, icon === 'disease'));
+    add(part, icon, values.map(n => n + '%').join(' / '), values.every(n => n === 0), values.some(n => n < 0), capped);
   }
   const crit = Math.round(stats.offense.critChance);
   const speed = Math.round(stats.movement.speedMult);
@@ -84,7 +86,7 @@ export function attachedEffectCapacity(fixedEdge: number, scale: number, viewpor
 }
 
 export function fitEffectRows(count: number, maximum: number, room: number) {
-  const row = 19, gap = 5, more = 13;
+  const row = 19, gap = 5, more = MIN_CLUSTER_EFFECT_HEIGHT;
   const all = Math.min(count, maximum);
   if (all === count && all * (row + gap) - gap <= room) return { rows: all, more: false };
   return { rows: Math.min(all, Math.max(0, Math.floor((room - more) / (row + gap)))), more: room >= more };

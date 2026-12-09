@@ -55,6 +55,12 @@ inline std::string Escape(std::string_view input)
 
 namespace detail {
 
+inline std::size_t SkipUtf8Bom(std::string_view input)
+{
+    constexpr std::string_view bom = "\xEF\xBB\xBF";
+    return input.starts_with(bom) ? bom.size() : 0;
+}
+
 inline void SkipWhitespace(std::string_view input, std::size_t& pos)
 {
     while (pos < input.size()) {
@@ -412,8 +418,7 @@ inline std::optional<std::string_view> FindMemberToken(
         return std::nullopt;
     }
 
-    constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
-    std::size_t pos = input.substr(0, kUtf8Bom.size()) == kUtf8Bom ? kUtf8Bom.size() : 0;
+    auto pos = SkipUtf8Bom(input);
 
     SkipWhitespace(input, pos);
     if (pos >= input.size() || input[pos] != '{') {
@@ -432,6 +437,15 @@ inline std::optional<std::string_view> FindMemberToken(
 }
 
 }  // namespace detail
+
+inline bool IsObject(std::string_view input)
+{
+    auto pos = detail::SkipUtf8Bom(input);
+    detail::SkipWhitespace(input, pos);
+    if (pos == input.size() || input[pos] != '{' || !detail::SkipValue(input, pos)) return false;
+    detail::SkipWhitespace(input, pos);
+    return pos == input.size();
+}
 
 // The token must be a non-negative JSON number without an exponent that fits
 // in uint32; a fraction is truncated toward zero.

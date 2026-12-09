@@ -37,12 +37,29 @@ describe('cluster presentation', () => {
     expect(combatChips(stats, settings, true).find(c => c.part === 'resistDisease')?.folded).toBe(true);
     stats.calcMeta.rawResistances.fire = stats.calcMeta.caps.elementalResist;
     expect(combatChips(stats, settings, false).find(c => c.part === 'resistFire')?.tone).toBe('normal');
+    stats.calcMeta.rawResistances.fire += 0.05;
+    expect(combatChips(stats, settings, false).find(c => c.part === 'resistFire')?.tone).toBe('normal');
     stats.calcMeta.rawResistances.fire += 0.01;
     expect(combatChips(stats, settings, false).find(c => c.part === 'resistFire')?.tone).toBe('capped');
     settings.cluster.foldNeutral = false;
     settings.cluster.parts.speed = false;
     expect(combatChips(stats, settings, true).some(c => c.part === 'speed')).toBe(false);
     expect(combatChips(stats, settings, false).some(c => c.part === 'crit')).toBe(true);
+  });
+  it('uses the free compact cap tolerances and keeps raw-only resistance unhighlighted', () => {
+    const settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
+    stats.calcMeta.armorCapForMaxReduction = 566.67;
+    stats.defense.armorRating = 567;
+    stats.calcMeta.rawResistances.fire = 105;
+    stats.resistances.fire = 85;
+    const tone = (part: string) => combatChips(stats, settings, false).find(chip => chip.part === part)?.tone;
+    expect(tone('armorRating')).toBe('normal');
+    stats.defense.armorRating = 567.18;
+    expect(tone('armorRating')).toBe('capped');
+    for (const mode of ['effectiveOnly', 'both', 'rawOnly'] as const) {
+      settings.resistances.displayMode = mode;
+      expect(tone('resistFire')).toBe(mode === 'rawOnly' ? 'normal' : 'capped');
+    }
   });
   it('uses the raw XP boundary and preserves the legacy total fallback', () => {
     for (const [experience, nextLevelTotalXp, expected] of [[0,0,false],[494.6,495,false],[495,495,true],[565,495,true],[1,520,false]] as const) {

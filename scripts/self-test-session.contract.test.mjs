@@ -66,12 +66,12 @@ test('the page cannot save, export or import in a self-test session', () => {
 });
 
 test('a self-test session never reads the settings file or sends the page the real settings or game stats', () => {
-  assertChecksSessionFirst(bodyOf(storageText, /\nstd::string LoadSettings\(/), 'LoadSettings');
+  assertChecksSessionFirst(bodyOf(storageText, /\nvoid LoadSettings\(/), 'LoadSettings');
   assertChecksSessionFirst(bodyOf(storageText, /\nvoid ReadSettingsAsync\(/), 'ReadSettingsAsync');
   assertChecksSessionFirst(bodyOf(storageText, /\nbool LoadPreset\(/), 'LoadPreset');
   assert.match(storageText, /if \(!SelfTestSession::IsActive\(\)\) \{\s*g_settings.Read/);
 
-  const sendSettings = bodyOf(mainText, /static void SendSettingsToView\(\)/);
+  const sendSettings = bodyOf(mainText, /static void SendSettingsToView\(bool gameLoad\)/);
   assert.ok(
     sendSettings.search(/SelfTestSession::IsActive\(\)/) < sendSettings.search(/ReadSettingsAsync\(/),
     'the session check comes before reading the settings file',

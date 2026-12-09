@@ -41,16 +41,20 @@ Folder names: up to 64 characters (letters in any script, digits, spaces and `_ 
 | `author`, `version` | 설정 화면에 "이름 버전 — 제작 작성자"로 표시 / Shown under the icon style select |
 | `base` | `dororong`(기본) 또는 `standard` / `dororong` (default) or `standard` |
 
-`base`는 배치와 아이콘 크기, 그리고 팩에 없는 아이콘을 무엇으로 채울지 정합니다.
+자유 배치에서 `base`는 배치와 아이콘 크기, 그리고 팩에 없는 아이콘을 무엇으로 채울지 정합니다.
 
 | base | 배치 / layout | 수치 아이콘 / stat icons | 슬롯 그림 / slot art | 빠진 아이콘 / missing icons |
 |---|---|---|---|---|
 | `dororong` | 간격이 넓은 도로롱 배치 / roomy Dororong layout | 28–32px | 56px | 도로롱 그림 / Dororong art |
 | `standard` | 표준 배치 / standard layout | 14–16px | 36px | 선 아이콘 / line icons |
 
-같은 base끼리 팩을 바꾸면 사용자가 옮긴 위젯 배치가 그대로 유지됩니다. base가 다른 팩이나 테마로 바꾸면 그 스타일의 기본 배치로 이동합니다.
+자유 배치에서 같은 base의 팩으로 바꾸면 위젯 배치가 유지됩니다. 자유 배치에서 다른 base로 바꾸면 그 테마의 기본 위치를 씁니다.
 
-Switching between packs (or themes) with the same base keeps the player's widget arrangement; changing the base moves widgets to that style's default layout.
+In Free placement, switching packs with the same base keeps the widget positions. Switching to a different base while in Free placement uses that theme's default positions.
+
+묶음에서는 `base`를 바꿔도 위치와 크기가 그대로입니다. 팩에 없는 스탯·효과 아이콘은 묶음의 단색 아이콘을 쓰고, 장비 칸은 선택한 테마의 그림을 씁니다. 다른 base로 바꾼 뒤 자유 배치에 돌아가면 예전 위치를 유지할지 선택할 수 있습니다.
+
+In Cluster, changing the base keeps the group's position and scale. Missing stat and effect icons use the cluster's solid icons, and equipment slots use the selected theme's art. When you return to Free placement after changing the base in Cluster, you can keep your previous positions or use the theme's defaults.
 
 ## 그림 규격 / Image guidelines
 
@@ -66,6 +70,10 @@ Square, transparent PNGs of 96–256px work best. They are drawn small (see the 
 ## 아이콘 이름 / Icon names
 
 ### 수치·시계·날씨 / Stats, clocks, weather
+
+묶음의 자원 바와 레벨 원에는 아이콘 자리가 없습니다. 손별 공격력도 장비 칸의 숫자로 표시합니다. `health.png`, `magicka.png`, `stamina.png`는 해당 분류의 지속 효과에 계속 쓰이고, `level.png`, `rightHandDamage.png`, `leftHandDamage.png`는 자유 배치용입니다.
+
+Cluster resource bars and the level ring have no icon slot. Hand damage appears as numbers in the equipment slots. `health.png`, `magicka.png` and `stamina.png` still apply to timed effects in those categories. `level.png`, `rightHandDamage.png` and `leftHandDamage.png` are for Free placement.
 
 | 파일 / file | 쓰이는 곳 / used for |
 |---|---|
@@ -97,6 +105,10 @@ Square, transparent PNGs of 96–256px work best. They are drawn small (see the 
 `<종류>` / kinds: `unarmed` `sword` `dagger` `waraxe` `mace` `greatsword` `battleaxe` `warhammer` `bow` `crossbow` `staff` `spell` `destruction` `restoration` `alteration` `illusion` `conjuration` `shield` `torch` `other`
 
 팩에 `slot-sword`만 있고 `slot-sword-left`가 없으면 왼손에도 팩의 `slot-sword`를 씁니다(한 슬롯에 두 스타일이 섞이지 않게). / A pack with `slot-sword` but no `slot-sword-left` uses its own `slot-sword` for the left hand too.
+
+빈 포효·물약 칸은 기본 아이콘으로 표시합니다. `slot-voice.png`는 고른 포효나 파워가 있을 때, 물약 아이콘은 최근에 마신 물약이 있을 때 적용됩니다.
+
+Empty shout and potion slots use built-in icons. `slot-voice.png` applies when a shout or power is selected, and potion art applies after a potion has been consumed.
 
 ## 배포 / Sharing
 

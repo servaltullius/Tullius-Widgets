@@ -26,7 +26,7 @@ import {
 import type { EffectCategory, TimedEffect } from '../types/stats';
 import { CompactIconThemeContext, getCompactStatArt } from './compact/compactIconTheme';
 import { ClusterIcon } from './cluster/ClusterIcon';
-import { fitEffectRows } from '../utils/clusterPresentation';
+import { fitEffectRows, MIN_CLUSTER_EFFECT_HEIGHT } from '../utils/clusterPresentation';
 import { useEffectListFit } from '../hooks/useEffectListFit';
 
 const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
@@ -198,7 +198,7 @@ export function TimedEffectList({
   const hiddenCount = Math.max(0, sorted.length - visible.length);
 
   if (!sorted.length || (!visible.length && !fit?.more)) {
-    if (cluster && (!previewEmpty || sorted.length > 0 || (availableRoom ?? Infinity) < 13)) return null;
+    if (cluster && (!previewEmpty || sorted.length > 0 || (availableRoom ?? Infinity) < MIN_CLUSTER_EFFECT_HEIGHT)) return null;
     return <div className={variant === 'compact' ? 'tw-ceffect-empty' : 'tw-effect-empty'}>{emptyLabel}</div>;
   }
 

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
 const mainText = readFileSync(new URL('../src/main.cpp', import.meta.url), 'utf8');
+const storageText = readFileSync(new URL('../src/NativeStorage.cpp', import.meta.url), 'utf8');
+const bootstrapText = readFileSync(new URL('../src/WidgetBootstrap.cpp', import.meta.url), 'utf8');
 const resistanceText = readFileSync(new URL('../src/ResistanceEvaluator.cpp', import.meta.url), 'utf8');
 const hotkeysText = readFileSync(new URL('../src/WidgetHotkeys.cpp', import.meta.url), 'utf8');
 const interopContractsText = readFileSync(new URL('../src/WidgetInteropContracts.h', import.meta.url), 'utf8');
@@ -56,8 +58,9 @@ test('saved hotkey bindings apply at startup and after a successful write', () =
   assert.match(hotkeysText, /bool CanTypeText\(std::uint32_t code\)/);
   assert.doesNotMatch(jsListenersText, /WidgetHotkeys::ApplyHotkeysFromSettingsJson/);
   const store = readFileSync(new URL('../src/SettingsStore.h', import.meta.url), 'utf8');
-  assert.match(store, /if \(replace\(canReplace\)\) \{[\s\S]*?apply\(payload\)/);
-  assert.match(mainText, /WidgetHotkeys::ApplyHotkeysFromSettingsJson\(savedSettings\)/);
+  assert.match(store, /if \(replace\(canReplace\)\) \{[\s\S]*?ApplyObserved\(state_\.lastKnown, apply\)/);
+  assert.match(mainText, /static void RegisterWidgetHotkeys\(\) \{[\s\S]*?LoadSettings\(ResolveStorageBasePath\(\)\)/);
+  assert.match(storageText, /g_settings\.Load\(GetSettingsPath\(gameRootPath\), WidgetHotkeys::ApplyHotkeysFromSettingsJson\)/);
   assert.match(interopContractsText, /kOnHotkeyCapture\[] = "onHotkeyCapture"/);
   assert.match(jsListenersText, /WidgetHotkeys::SetCaptureActive\(active\)/);
   assert.match(hotkeysText, /return;  \/\/ Esc cancels the capture on the page instead of closing the panel\./);
@@ -112,7 +115,7 @@ test('settings bridge listener tracks settings panel visibility for native hotke
 test('the native store decides before backup and reports load failures without affecting authorization', () => {
   const store = readFileSync(new URL('../src/SettingsStore.h', import.meta.url), 'utf8');
   const storage = readFileSync(new URL('../src/NativeStorage.cpp', import.meta.url), 'utf8');
-  assert.match(store, /DecideWrite\([\s\S]*?SettingsBackups::PrepareForSave\([\s\S]*?&observed\)/);
+  assert.match(store, /DecideWrite\([\s\S]*?SettingsBackups::PrepareForSave\([\s\S]*?&observed, copySource\)/);
   assert.match(store, /if \(prepared\.sourceChanged\) continue/);
   assert.match(store, /SettingsBackups::StripUtf8Bom\(bytes->raw\)/);
   assert.ok(storage.indexOf('SettingsSync::Store g_settings') < storage.indexOf('std::jthread g_asyncSettingsWriter;'));
@@ -191,7 +194,9 @@ test('settings change only the free-camera blocker and request a visibility chec
   assert.match(hotkeysText, /if \(WidgetVisibilityState::SetFreeCameraDisplay\(display\)\)\s*\{\s*WidgetRuntime::RequestVisibilityCheck\(\)/);
   assert.match(widgetRuntimeText, /visibilityCheckDue = visibilityCheckRequested \|\| now >= nextVisibilityCheck/);
   // A save load re-reads the file for the view; the plugin applies the same file.
-  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?ReadSettingsAsync\([\s\S]*?TryInteropCall\([^)]*kSettingsState/);
+  assert.match(mainText, /static void SendSettingsToView\(bool gameLoad\) \{[\s\S]*?ReadSettingsAsync\([\s\S]*?gameLoad \? ReadRequest::GameLoad : ReadRequest::Send[\s\S]*?TryInteropCall\([^)]*kSettingsState/);
+  assert.match(bootstrapText, /void OnViewDomReady\([\s\S]*?callbacks\.sendSettings\(false\)/);
+  assert.match(bootstrapText, /void SyncOnGameLoaded\([\s\S]*?callbacks\.sendSettings\(true\)/);
 });
 
 test('the heartbeat recovers any native hide and keeps stats paused while the view is hidden', () => {
@@ -223,14 +228,14 @@ test('icon packs reach the view under the bridge name it listens for, before the
   const bridgeConstantsText = readFileSync(new URL('../view/src/constants/bridge.ts', import.meta.url), 'utf8');
   assert.match(interopContractsText, /kUpdateIconPacks\[\] = "updateIconPacks";/);
   assert.match(bridgeConstantsText, /updateIconPacks: 'updateIconPacks'/);
-  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?SendIconPacksToView\(\);[\s\S]*?ReadSettingsAsync/);
+  assert.match(mainText, /static void SendSettingsToView\(bool gameLoad\) \{[\s\S]*?SendIconPacksToView\(\);[\s\S]*?ReadSettingsAsync/);
 });
 
 test('user fonts reach the view after icon packs and before the saved settings', () => {
   const bridgeConstantsText = readFileSync(new URL('../view/src/constants/bridge.ts', import.meta.url), 'utf8');
   assert.match(interopContractsText, /kUpdateUserFonts\[\] = "updateUserFonts";/);
   assert.match(bridgeConstantsText, /updateUserFonts: 'updateUserFonts'/);
-  assert.match(mainText, /static void SendSettingsToView\(\) \{[\s\S]*?SendIconPacksToView\(\);\s*SendUserFontsToView\(\);[\s\S]*?kSettingsState/);
+  assert.match(mainText, /static void SendSettingsToView\(bool gameLoad\) \{[\s\S]*?SendIconPacksToView\(\);\s*SendUserFontsToView\(\);[\s\S]*?kSettingsState/);
   const sendBody = mainText.match(/static void SendUserFontsToView\(\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
   assert.match(sendBody, /BuildUserFontsJson[\s\S]*?kUpdateUserFonts, json\.c_str\(\)/);
   assert.doesNotMatch(sendBody, /if\s*\([^\n]*(?:fontCount|json\.empty\(\))/);

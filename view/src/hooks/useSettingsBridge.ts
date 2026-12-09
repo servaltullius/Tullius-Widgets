@@ -111,6 +111,7 @@ export function useSettingsBridge({
         gen: parsed.gen,
         kind: parsed.kind as SettingsStateMessage['kind'],
         external: parsed.external,
+        trigger: parsed.trigger === 'gameLoad' ? 'gameLoad' : undefined,
         body: typeof parsed.body === 'string' ? parsed.body : undefined,
         lastWrite: isPlainObject(lastWrite) && isSettingsRevision(lastWrite.rev) && validResult(lastWrite.result)
           ? { rev: lastWrite.rev, result: lastWrite.result }

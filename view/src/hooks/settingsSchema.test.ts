@@ -116,6 +116,16 @@ describe('settingsSchema', () => {
     expect(fresh.offense.rightHandDamage).toBe(true);
   });
 
+  it('defaults equipment names to on-change in a v8 cluster and respects explicit choices', () => {
+    const merged = (compactLayout: string, nameDisplay?: string) => mergeWithDefaults({
+      schemaVersion: 8, general: { compactLayout }, equipped: { nameDisplay },
+    }).equipped.nameDisplay;
+    expect(merged('cluster')).toBe('onChange');
+    expect(merged('free')).toBe('always');
+    expect(merged('cluster', 'always')).toBe('always');
+    expect(merged('cluster', 'never')).toBe('never');
+  });
+
   it('keeps up to three valid layout slots and drops broken ones', () => {
     const merged = mergeWithDefaults({
       schemaVersion: 7,
