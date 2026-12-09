@@ -840,9 +840,20 @@ function Prepare-FrontendBuildWorkspace {
   )
 
   $stageRoot = New-StageRoot -Prefix "TulliusWidgets-frontend-build"
-  Copy-DirectorySnapshot `
-    -SourcePath (Join-Path $SourceRoot "view") `
-    -DestinationPath (Join-Path $stageRoot "view")
+  try {
+    Copy-DirectorySnapshot `
+      -SourcePath (Join-Path $SourceRoot "view") `
+      -DestinationPath (Join-Path $stageRoot "view")
+    # The view's settings protocol tests import the decision vectors shared with the native
+    # tests, and `npm run build` type-checks them.
+    Copy-FileToStage `
+      -SourceRoot $SourceRoot `
+      -StageRoot $stageRoot `
+      -RelativePath "scripts/native-tests/settings-sync-vectors.json"
+  } catch {
+    Remove-Item -LiteralPath $stageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    throw
+  }
 
   return $stageRoot
 }
