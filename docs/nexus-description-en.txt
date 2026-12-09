@@ -16,6 +16,8 @@ Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display 
 [*]The settings file format number goes up to 8. If you go back to an older version, it ignores the cluster settings, and saving there drops them
 [/list]
 
+[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/rows-1080p-closeup.jpg[/img][/center]
+
 [size=3][b]New in v1.11.0[/b][/size]
 
 [list]
@@ -62,7 +64,7 @@ Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display 
 [*]Existing settings keep the Classic style and layout. Switch in Settings → Display and appearance → HUD style
 [/list]
 
-[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/screenshot-compact-dororong.jpg[/img][/center]
+[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/dororong-1080p-closeup.jpg[/img][/center]
 
 [line]
 
@@ -83,7 +85,7 @@ Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display 
 [*][b]External JSON localization[/b] support with Korean and English included by default
 [/list]
 
-[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/screenshot-drag.webp[/img][/center]
+[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/resources-1080p-closeup.jpg[/img][/center]
 
 [size=3][b]Displayed Categories[/b][/size]
 
@@ -107,7 +109,7 @@ Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display 
 [*]Raw values and effective/capped values are separated where useful
 [/list]
 
-[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/screenshot-settings.png[/img][/center]
+[center][img]https://raw.githubusercontent.com/servaltullius/Tullius-Widgets/master/docs/design/cluster-hud/settings-1080p.jpg[/img][/center]
 
 [line]
 
