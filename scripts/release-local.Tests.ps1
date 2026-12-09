@@ -318,13 +318,18 @@ exit /b 1
     $viewRoot = Join-Path $sourceRoot "view"
     $stageRoot = $null
 
+    $vectorsRoot = Join-Path $sourceRoot "scripts\native-tests"
+
     New-Item -ItemType Directory -Path $viewRoot -Force | Out-Null
+    New-Item -ItemType Directory -Path $vectorsRoot -Force | Out-Null
     Set-Content -Path (Join-Path $viewRoot "package.json") -Value "{}" -Encoding UTF8
+    Set-Content -Path (Join-Path $vectorsRoot "settings-sync-vectors.json") -Value "{}" -Encoding UTF8
 
     try {
       $stageRoot = Prepare-FrontendBuildWorkspace -SourceRoot $sourceRoot
 
       (Test-Path (Join-Path $stageRoot "view\package.json")) | Should Be $true
+      (Test-Path (Join-Path $stageRoot "scripts\native-tests\settings-sync-vectors.json")) | Should Be $true
     }
     finally {
       if ($stageRoot -and (Test-Path $stageRoot)) {
