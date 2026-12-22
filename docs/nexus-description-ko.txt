@@ -141,6 +141,20 @@ Data/
 
 [line]
 
+[size=3][b]다른 HUD 모드와 함께 쓰기[/b][/size]
+
+이 모드는 게임 기본 HUD 파일([font=Courier New]hudmenu.swf[/font])과 다른 모드의 파일을 바꾸지 않습니다. 같은 정보가 두 번 보이면 한쪽에서 끄세요.
+
+[list]
+[*][b]STB Widgets[/b]는 빼도 됩니다. 이 모드는 STB Widgets 없이 동작합니다. 둘 다 켜면 레벨, 저항, 장비 같은 정보가 두 번 보입니다
+[*][b]TrueHUD, SkyHUD, moreHUD[/b]는 같이 쓸 수 있습니다. Skyrim 1.6.1170에서 세 모드와 함께 로드되는 것을 확인했습니다
+[*][b]체력·매지카·스태미나 바[/b]는 기본으로 꺼져 있습니다. 게임 기본 바나 TrueHUD의 바를 쓰려면 그대로 두세요
+[*][b]이 모드의 자원 바만 쓰려면[/b] 설정 → 성장·플레이어 → 자원 바에서 켭니다(묶음 배치 기준). TrueHUD는 MCM에서 플레이어 위젯을 끕니다. 게임 기본 바는 SkyHUD의 [font=Courier New]Interface/skyhud/skyhud.txt[/font]에서 [font=Courier New]uPersistentMeter=2[/font]로 숨깁니다
+[*][b]묶음이 매지카 바와 겹치면[/b] 설정을 연 상태에서 묶음을 위로 끌어 옮기거나, 설정 → 위치와 크기 → 묶음 모서리에서 왼쪽 위나 오른쪽 위를 고르세요. 새로 설치하면 묶음이 기본 매지카 바가 나타나는 왼쪽 아래에 놓입니다
+[/list]
+
+[line]
+
 [size=3][b]조작 키[/b][/size]
 [list]
 [*][b]Insert[/b] - 설정 패널 열기/닫기(설정에서 변경 가능)

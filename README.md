@@ -81,6 +81,24 @@ Data/
   PrismaUI/views/TulliusWidgets/assets/...
 ```
 
+## 다른 HUD 모드와 함께 쓰기
+
+Tullius Widgets는 게임 기본 HUD 파일(`hudmenu.swf`)과 다른 모드의 파일을 바꾸지 않습니다. 같은 정보가 두 번 보이면 한쪽에서 끄세요.
+
+- **STB Widgets**는 빼도 됩니다. Tullius Widgets는 STB Widgets 없이 동작합니다. 둘 다 켜면 레벨, 저항, 장비 같은 정보가 두 번 보입니다.
+- **TrueHUD, SkyHUD, moreHUD**는 같이 쓸 수 있습니다. Skyrim 1.6.1170에서 세 모드와 함께 로드되는 것을 확인했습니다.
+- **체력·매지카·스태미나 바**는 Tullius Widgets에서 기본으로 꺼져 있습니다. 게임 기본 바나 TrueHUD의 바를 쓰려면 그대로 두세요.
+
+### Tullius Widgets의 자원 바만 쓰기
+
+1. 설정(`Insert`) → 성장·플레이어 → 자원 바에서 체력, 매지카, 스태미나를 켭니다. 묶음 배치 기준입니다.
+2. TrueHUD를 쓰면 TrueHUD의 MCM에서 플레이어 위젯을 끕니다.
+3. SkyHUD의 `Data/Interface/skyhud/skyhud.txt`에서 `uPersistentMeter=2`로 바꿉니다. 게임 기본 체력·매지카·스태미나 바가 사라집니다. UI 모드 여러 개가 `skyhud.txt`를 넣었다면 MO2에서 마지막에 적용되는 파일을 고치세요.
+
+### 묶음이 매지카 바와 겹칠 때
+
+새로 설치하면 묶음이 화면 왼쪽 아래에 놓입니다. 게임 기본 매지카 바도 같은 자리에 나타나므로 서로 겹칠 수 있습니다. 설정을 연 상태에서 묶음을 위로 끌어 옮기거나, 설정 → 위치와 크기 → 묶음 모서리에서 왼쪽 위나 오른쪽 위를 고르세요. 오른쪽 아래에는 기본 스태미나 바가 나타납니다.
+
 ## Localization
 
 - 기본 번역 파일 위치:
