@@ -1,6 +1,4 @@
 .cluster-main {
-  --cluster-x: left;
-  --cluster-y: bottom;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -14,10 +12,10 @@
   z-index: -1;
   inset: -40% -65px;
   pointer-events: none;
-  background: radial-gradient(ellipse at var(--cluster-x) var(--cluster-y), rgba(8,7,6,var(--c-surface-alpha)), transparent 84%);
+  background: radial-gradient(closest-side, rgba(8,7,6,var(--c-surface-alpha)), transparent);
 }
-.cluster-main[data-right=true] { --cluster-x: right; align-items: flex-end; }
-.cluster-main[data-up=false] { --cluster-y: top; flex-direction: column-reverse; }
+.cluster-main[data-right=true] { align-items: flex-end; }
+.cluster-main[data-up=false] { flex-direction: column-reverse; }
 .cluster-main[data-empty=true] { min-width: 120px; min-height: 40px; outline: 1px dashed var(--c-line); }
 .cluster-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: 100%; }
 .cluster-main[data-up=false] .cluster-stack { flex-direction: column-reverse; }

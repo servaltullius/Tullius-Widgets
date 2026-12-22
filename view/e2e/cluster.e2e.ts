@@ -44,6 +44,38 @@ test('a new install and both bottom corners clear the vanilla bars', async ({ pa
   }
 });
 
+test('the shade behind the cluster fades out without a hard edge', async ({ page }) => {
+  await newInstall(page);
+  await page.addStyleTag({ content: 'html, body { background: #fff !important; }' });
+  for (const corner of ['bottomLeft', 'topRight'] as const) {
+    await sendSettings(page, clusterFile({ anchor: corner }));
+    const root = widget(page, 'clusterMain');
+    await expect.poll(async () => (await boxOf(root))[corner === 'bottomLeft' ? 'left' : 'right'])
+      .toBeCloseTo(corner === 'bottomLeft' ? 34 : 1920 - 34);
+    const box = await boxOf(root);
+    const x = Math.round((box.left + box.right) / 2), y = Math.round((box.top + box.bottom) / 2);
+    // One-pixel lines from the cluster's edge toward the middle and the nearest top or bottom of the screen.
+    const side = { x: corner === 'bottomLeft' ? Math.ceil(box.right) + 2 : Math.floor(box.left) - 152, y, width: 150, height: 1 };
+    const end = { x, y: corner === 'bottomLeft' ? Math.ceil(box.bottom) + 2 : 0, width: 1, height: 0 };
+    end.height = corner === 'bottomLeft' ? 1080 - end.y : Math.floor(box.top) - 2;
+    for (const clip of [side, end]) {
+      const png = (await page.screenshot({ clip })).toString('base64');
+      const step = await page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + data;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+        let largest = 0;
+        for (let i = 4; i < rgba.length; i += 4) largest = Math.max(largest, Math.abs(rgba[i] - rgba[i - 4]));
+        return largest;
+      }, png);
+      expect(step, `${corner} ${clip === side ? 'side' : 'end'}`).toBeLessThanOrEqual(3);
+    }
+  }
+});
+
 for (const corner of ['bottomLeft', 'bottomRight', 'topLeft', 'topRight'] as const) {
   test('keeps the band fixed at ' + corner, async ({ page }) => {
     await newInstall(page);
