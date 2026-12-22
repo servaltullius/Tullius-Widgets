@@ -179,6 +179,9 @@ export const COMPACT_EFFECT_ROW_WIDTH = 532;
 // The strip at the top of the screen (1080p baseline) that the top-corner presets keep clear: the
 // compass row. A list growing up stops below it too (getEffectListTopLimit in hudPresentation).
 export const COMPACT_TOP_MARGIN = 72;
+// The space the cluster's default position leaves at the bottom of the screen (1080p baseline).
+// The vanilla resource bars and the enchantment charge meters above them take the lowest 97px.
+export const COMPACT_BOTTOM_MARGIN = 108;
 
 // Corner presets move the whole cluster, using its real bounds (hidden items included) at the
 // current size scale so no item can land off-screen.

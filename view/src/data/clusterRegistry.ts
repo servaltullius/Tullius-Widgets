@@ -1,6 +1,6 @@
 import type { ClusterId, ClusterLayoutRow, ClusterPart, ClusterPreferences, CompactAnchor, WidgetSettings, WidgetSize } from '../types/settings';
 import { readNumber, readBoolean } from '../utils/normalize';
-import { COMPACT_TOP_MARGIN, getWidgetItemRegistryEntry } from './widgetItemRegistry';
+import { COMPACT_BOTTOM_MARGIN, COMPACT_TOP_MARGIN, getWidgetItemRegistryEntry } from './widgetItemRegistry';
 
 export const CLUSTER_IDS = ['clusterMain', 'clusterEffects'] as const;
 
@@ -47,7 +47,7 @@ export function defaultClusterRow(id: ClusterId, corner: CompactAnchor, size: Wi
   return {
     corner,
     dx: 34,
-    dy: corner.startsWith('top') ? COMPACT_TOP_MARGIN : 28,
+    dy: corner.startsWith('top') ? COMPACT_TOP_MARGIN : COMPACT_BOTTOM_MARGIN,
     scale,
     locked: false,
     zIndex: entries[id].zIndex,

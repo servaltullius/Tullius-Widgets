@@ -9,7 +9,7 @@ import { createSelectedItemLayoutActions } from './useSelectedItemLayoutActions'
 import { PresetsTabSections } from '../components/settings/SettingsTabSections';
 import { defaultSettings } from '../data/defaultSettings';
 import { CLUSTER_IDS, clusterRowAtViewport, defaultClusterRow, getEditableItemRegistryEntry, resolveClusterRow } from '../data/clusterRegistry';
-import { WIDGET_ITEM_IDS, resolveWidgetItemLayouts } from '../data/widgetItemRegistry';
+import { COMPACT_BOTTOM_MARGIN, WIDGET_ITEM_IDS, resolveWidgetItemLayouts } from '../data/widgetItemRegistry';
 import type { WidgetSettings } from '../types/settings';
 
 function freePlacement(settings: WidgetSettings) {
@@ -225,10 +225,35 @@ describe('cluster storage through the settings bridge', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  // The vanilla bars sit on the 15-unit safe zone of a 720-unit stage. The charge meters above
+  // them reach highest: 96.2px from the bottom at 1080p, scaling with the screen height.
+  it('keeps every default bottom position above the vanilla bars and charge meters', () => {
+    for (const [width, height] of [[1280, 720], [1920, 1080], [2560, 1080], [3840, 2160]]) {
+      for (const id of CLUSTER_IDS) {
+        for (const corner of ['bottomLeft', 'bottomRight'] as const) {
+          for (const size of ['xsmall', 'small', 'medium', 'large'] as const) {
+            const { y } = clusterRowAtViewport(defaultClusterRow(id, corner, size), width, height);
+            expect(y).toBeLessThan(height * (1 - 96.2 / 1080));
+          }
+        }
+      }
+    }
+  });
+
+  it('leaves a saved position under the vanilla bars until the player picks a corner again', async () => {
+    const row = { corner: 'bottomLeft', dx: 34, dy: 28, scale: 1, locked: false, zIndex: 0 };
+    await receive({ ...disk10, clusterLayouts: { clusterMain: row } });
+    expect(resolveClusterRow(api.settings, 'clusterMain')).toEqual(row);
+    await act(async () => api.updateSetting('cluster.parts.gold', false));
+    expect((await stored()).clusterLayouts.clusterMain).toEqual(row);
+    await act(async () => api.updateSetting('cluster.anchor', 'bottomLeft'));
+    expect((await stored()).clusterLayouts.clusterMain).toEqual({ ...row, dy: COMPACT_BOTTOM_MARGIN });
+  });
+
   it.each(['up', 'down'] as const)('restores detached effects growing %s to their default corner at their current scale', async direction => {
     await receive({ schemaVersion: 8, general: { compactLayout: 'cluster' },
       cluster: { anchor: 'topLeft', size: 'xsmall', effectsGrowDirection: direction, effectsPlacement: 'free' } });
-    const position = { corner: direction === 'up' ? 'bottomRight' : 'topRight', dx: 34, dy: direction === 'up' ? 28 : 72 };
+    const position = { corner: direction === 'up' ? 'bottomRight' : 'topRight', dx: 34, dy: direction === 'up' ? COMPACT_BOTTOM_MARGIN : 72 };
     expect(resolveClusterRow(api.settings, 'clusterEffects')).toMatchObject({ ...position, scale: 1 });
     expect(resolveClusterRow(api.settings, 'clusterMain')).toMatchObject({ corner: 'topLeft', dx: 34, dy: 72, scale: 0.78 });
     await receive({ ...api.settings, schemaVersion: 8, clusterLayouts: { clusterEffects: {} } });
@@ -590,7 +615,7 @@ describe('cluster storage through the settings bridge', () => {
       selectedItemId: 'clusterMain', settings: api.settings, itemLayouts: {},
       viewportWidth: 5120, viewportHeight: 2160, updateSetting: api.updateSetting,
     });
-    await act(async () => { actions.nudgeSelectedItem(5000, -2000); });
+    await act(async () => { actions.nudgeSelectedItem(5000, -1840); });
     const next = await stored();
     expect(next.cluster.anchor).toBe('topRight');
     expect(next.clusterLayouts.clusterMain).toMatchObject({ corner: 'topRight', dx: 26, dy: 52 });
@@ -639,10 +664,10 @@ describe('cluster storage through the settings bridge', () => {
     const effects = (await stored()).clusterLayouts.clusterEffects!;
     await act(async () => { expect(actions().nudgeSelectedItem(30, -20)).toBe(true); });
     let result = await stored();
-    expect(result.clusterLayouts.clusterMain).toMatchObject({ dx: 49, dy: 38 });
+    expect(result.clusterLayouts.clusterMain).toMatchObject({ dx: 49, dy: COMPACT_BOTTOM_MARGIN + 10 });
     expect(result.clusterLayouts.clusterEffects).toEqual(effects);
     await act(async () => { actions().resetSelectedItemPosition(); });
-    expect((await stored()).clusterLayouts.clusterMain).toMatchObject({ dx: 34, dy: 28 });
+    expect((await stored()).clusterLayouts.clusterMain).toMatchObject({ dx: 34, dy: COMPACT_BOTTOM_MARGIN });
     await act(async () => api.updateSetting('cluster.effectsPlacement', 'free'));
     await act(async () => { actions().bringSelectedItemForward(); });
     result = await stored();

@@ -150,7 +150,7 @@ This mod does not replace the game's HUD file ([font=Courier New]hudmenu.swf[/fo
 [*]You can use [b]TrueHUD, SkyHUD and moreHUD[/b] alongside this mod. On Skyrim 1.6.1170, it loads together with all three
 [*]The [b]health, magicka and stamina bars[/b] in this mod are off by default. Leave them off to use the vanilla bars or the TrueHUD bars
 [*][b]To use only the bars in this mod[/b], turn them on in Settings → Progression and player → Resource bars (Cluster layout). If you use TrueHUD, turn off its player widget in the MCM. To hide the vanilla bars, set [font=Courier New]uPersistentMeter=2[/font] in SkyHUD's [font=Courier New]Interface/skyhud/skyhud.txt[/font]
-[*][b]If the cluster overlaps the Magicka bar[/b], drag the cluster up while Settings is open, or pick Top left or Top right in Settings → Position and size → Cluster corner. On a new install the cluster sits in the bottom-left corner, where the vanilla Magicka bar appears
+[*][b]If the cluster overlaps the Magicka bar[/b], pick its corner again in Settings → Position and size → Cluster corner. This moves the cluster above the vanilla bars. If you moved the cluster or picked a corner or size in v1.12.0, that position stays after the update
 [/list]
 
 [line]
