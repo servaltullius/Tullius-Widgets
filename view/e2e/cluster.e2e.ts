@@ -5,6 +5,13 @@ import { clusterFile, newInstall, peaceful } from './newInstall';
 import { category, openClusterSettings, pickSelect, reloadHud, waitForSave } from './clusterSettings';
 import { t } from '../src/i18n/translations';
 import { defaultSettings } from '../src/data/defaultSettings';
+import { COMPACT_BOTTOM_MARGIN } from '../src/data/widgetItemRegistry';
+
+// Vanilla bars with the enchantment charge meter above them, at 1920×1080.
+const VANILLA_BARS = {
+  bottomLeft: { left: 91, top: 983, right: 531, bottom: 1035 },
+  bottomRight: { left: 1389, top: 983, right: 1829, bottom: 1035 },
+};
 
 test('fresh install fits the cross and the hand-only band', async ({ page }) => {
   await newInstall(page);
@@ -21,6 +28,52 @@ test('fresh install fits the cross and the hand-only band', async ({ page }) => 
   const level = await boxOf(page.locator('.cluster-level')), resources = await boxOf(page.locator('.cluster-resources'));
   expect(level.right).toBeLessThan(resources.left);
   expect(resources.right).toBeLessThan((await boxOf(page.locator('.cluster-equipment'))).left);
+});
+
+test('a new install and both bottom corners clear the vanilla bars', async ({ page }) => {
+  await newInstall(page);
+  const root = widget(page, 'clusterMain');
+  expect(overlaps(await boxOf(root), VANILLA_BARS.bottomLeft)).toBe(false);
+  for (const corner of ['bottomLeft', 'bottomRight'] as const) {
+    for (const size of ['xsmall', 'large'] as const) {
+      await sendSettings(page, clusterFile({ anchor: corner, size }));
+      await expect.poll(async () => (await boxOf(root))[corner === 'bottomLeft' ? 'left' : 'right'])
+        .toBeCloseTo(corner === 'bottomLeft' ? 34 : 1920 - 34);
+      expect(overlaps(await boxOf(root), VANILLA_BARS[corner])).toBe(false);
+    }
+  }
+});
+
+test('the shade behind the cluster fades out without a hard edge', async ({ page }) => {
+  await newInstall(page);
+  await page.addStyleTag({ content: 'html, body { background: #fff !important; }' });
+  for (const corner of ['bottomLeft', 'topRight'] as const) {
+    await sendSettings(page, clusterFile({ anchor: corner }));
+    const root = widget(page, 'clusterMain');
+    await expect.poll(async () => (await boxOf(root))[corner === 'bottomLeft' ? 'left' : 'right'])
+      .toBeCloseTo(corner === 'bottomLeft' ? 34 : 1920 - 34);
+    const box = await boxOf(root);
+    const x = Math.round((box.left + box.right) / 2), y = Math.round((box.top + box.bottom) / 2);
+    // One-pixel lines from the cluster's edge toward the middle and the nearest top or bottom of the screen.
+    const side = { x: corner === 'bottomLeft' ? Math.ceil(box.right) + 2 : Math.floor(box.left) - 152, y, width: 150, height: 1 };
+    const end = { x, y: corner === 'bottomLeft' ? Math.ceil(box.bottom) + 2 : 0, width: 1, height: 0 };
+    end.height = corner === 'bottomLeft' ? 1080 - end.y : Math.floor(box.top) - 2;
+    for (const clip of [side, end]) {
+      const png = (await page.screenshot({ clip })).toString('base64');
+      const step = await page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + data;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+        let largest = 0;
+        for (let i = 4; i < rgba.length; i += 4) largest = Math.max(largest, Math.abs(rgba[i] - rgba[i - 4]));
+        return largest;
+      }, png);
+      expect(step, `${corner} ${clip === side ? 'side' : 'end'}`).toBeLessThanOrEqual(3);
+    }
+  }
 });
 
 for (const corner of ['bottomLeft', 'bottomRight', 'topLeft', 'topRight'] as const) {
@@ -70,7 +123,7 @@ test('fitting attached effects releases space and restores clipped rows', async 
   const bottom = (await boxOf(list)).bottom;
   // Leave exactly 16px below the compass, then 8px, then room for all rows.
   for (const room of [16, 8, 260]) {
-    const dy = 28 + bottom - (72 + room);
+    const dy = COMPACT_BOTTOM_MARGIN + bottom - (72 + room);
     await sendSettings(page, clusterFile({}, { clusterLayouts: { clusterMain: { corner: 'bottomLeft', dx: 34, dy, scale: 1 } } }));
     if (room < 19) {
       await expect(list.locator('.tw-ceffect-row')).toHaveCount(0);
@@ -246,7 +299,7 @@ test('a saved free layout survives 4K wheel, nudge, reset and layer edits', asyn
   await page.locator('[data-quick-edit-send-backward]').click();
   await expect(root).toHaveCSS('z-index', '0');
   const beforeDrag = await waitForSave(page, saveCount, {
-    clusterLayouts: { clusterMain: { dx: 34, dy: 28, scale: 1.05, zIndex: 0 }, clusterEffects: detached },
+    clusterLayouts: { clusterMain: { dx: 34, dy: COMPACT_BOTTOM_MARGIN, scale: 1.05, zIndex: 0 }, clusterEffects: detached },
   });
   expect(beforeDrag.itemLayouts).toEqual(initialSave.itemLayouts);
 
@@ -402,7 +455,7 @@ test('detached effects reset to the right edge for each growth direction without
     await page.locator('[data-quick-edit-reset]').click();
     const rect = await boxOf(effects);
     expect(rect.right).toBeCloseTo(1920 - 34);
-    if (direction === 'up') expect(rect.bottom).toBeCloseTo(1080 - 28);
+    if (direction === 'up') expect(rect.bottom).toBeCloseTo(1080 - COMPACT_BOTTOM_MARGIN);
     else expect(rect.top).toBeCloseTo(72);
     await expect.poll(async () => (await savedSettings(page)).at(-1)).toMatchObject({
       cluster: { anchor: 'bottomLeft', effectsGrowDirection: direction },
@@ -517,7 +570,7 @@ test('effects that cannot fit even an overflow count do not wake the HUD', async
   const file = clusterFile();
   await sendStats(page, { ...peaceful, timedEffects: makeEffects(2) });
   const bottom = (await boxOf(page.locator('.cluster-effects'))).bottom;
-  await sendSettings(page, { ...file, clusterLayouts: { clusterMain: { dx: 34, dy: 28 + bottom - 80 } },
+  await sendSettings(page, { ...file, clusterLayouts: { clusterMain: { dx: 34, dy: COMPACT_BOTTOM_MARGIN + bottom - 80 } },
     general: { ...file.general, changeDisplaySeconds: 1, autoHide: { enabled: true, showOnChange: true,
       hideDelaySeconds: 0, showInCombat: false, showWeaponDrawn: false, showResourcesNotFull: false, showSneaking: false } } });
   const hud = page.locator('.tw-hud-font-root');
