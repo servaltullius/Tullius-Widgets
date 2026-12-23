@@ -31,6 +31,8 @@ std::string StatsJsonWriter::Build(const StatsPayload& payload)
     json_ += ',';
     AppendAlertData(payload.alertData);
     json_ += ',';
+    AppendConditions(payload.conditions);
+    json_ += ',';
     AppendTimedEffects(payload.timedEffects);
     json_ += ',';
     json_ += "\"isInCombat\":";
@@ -372,6 +374,26 @@ void StatsJsonWriter::AppendAlertData(const AlertDataSnapshot& alertData)
     json_ += '}';
 }
 
+void StatsJsonWriter::AppendConditions(const PlayerConditions& conditions)
+{
+    json_ += "\"conditions\":{";
+    json_ += "\"burning\":";
+    AppendBool(conditions.burning);
+    json_ += ',';
+    json_ += "\"chilled\":";
+    AppendBool(conditions.chilled);
+    json_ += ',';
+    json_ += "\"poisoned\":";
+    AppendBool(conditions.poisoned);
+    json_ += ',';
+    json_ += "\"diseases\":";
+    AppendUInt(conditions.diseases);
+    json_ += ',';
+    json_ += "\"vampireStage\":";
+    AppendUInt(conditions.vampireStage);
+    json_ += '}';
+}
+
 void StatsJsonWriter::AppendTimedEffects(const std::vector<TimedEffectEntry>& timedEffects)
 {
     json_ += "\"timedEffects\":[";
@@ -407,6 +429,9 @@ void StatsJsonWriter::AppendTimedEffects(const std::vector<TimedEffectEntry>& ti
         json_ += ',';
         json_ += "\"magnitude\":";
         AppendFloat(effect.magnitude);
+        json_ += ',';
+        json_ += "\"element\":";
+        AppendEscapedString(HarmElementName(effect.element));
         json_ += ',';
         json_ += "\"spellFormId\":";
         AppendUInt(effect.spellFormId);
