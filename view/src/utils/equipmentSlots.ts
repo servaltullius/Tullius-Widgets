@@ -30,7 +30,7 @@ export function readEquipmentSlot(slot: SlotPart, stats: CombatStats): Equipment
     return { ...reading, empty: !eq.voice, icon: 'voice', words };
   }
   const kind = eq[`${slot}Kind`];
-  const empty = !eq[slot] || kind === 'empty';
+  const empty = kind === 'empty';
   const held = slot === 'leftHand' && isLeftHandHeldByTwoHanded(stats);
   if (empty) return { ...reading, held };
   if (held) return { ...reading, empty, held, icon: kind };

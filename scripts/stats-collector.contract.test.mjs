@@ -45,6 +45,13 @@ test('stats collector writer still emits core payload contract sections', () => 
   assert.match(statsWriterText, /\\"element\\"/);
 });
 
+// Only the game can run this code. Bare hands have no name there, and its text for that is "<Missing Name>".
+test('stats collector does not pass on the text the engine shows for a nameless item', () => {
+  const equippedName = statsCollectorText.match(/static std::string GetEquippedName\([^]*?\n\}/)?.[0];
+  assert.match(equippedName ?? '', /GetDisplayName\(\)[^{]*!IsMissingName\(/);
+  assert.match(statsCollectorText, /static bool IsMissingName\([^]*?"sMissingName"/);
+});
+
 test('stats collector assigns each resource maximum by name after initializing player info', () => {
   const playerInfoAssignments = statsCollectorText.match(
     /snapshot\.playerInfo = PlayerInfoSnapshot\{[^}]*\};([^]*?)snapshot\.alertData =/,

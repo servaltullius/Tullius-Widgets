@@ -8,6 +8,7 @@ import {
   getCompactEffectRowLimit,
   getResistanceCap,
   isArmorOverCap,
+  getHandItemName,
   isLeftHandHeldByTwoHanded,
   getLowResourceTone,
   LOW_RESOURCE_THRESHOLDS,
@@ -222,7 +223,7 @@ export function CompactHudItem({ itemId, stats, settings, lang, nowMs, layout }:
       return (
         <CompactEquipSlot
           slotKey="R"
-          name={stats.equipped.rightHand}
+          name={getHandItemName(stats, 'rightHand', lang)}
           emptyLabel={t(lang, 'equippedEmpty')}
           kind={stats.equipped.rightHandKind}
           value={stats.offense.rightHandDamage}
@@ -238,7 +239,7 @@ export function CompactHudItem({ itemId, stats, settings, lang, nowMs, layout }:
       return (
         <CompactEquipSlot
           slotKey="L"
-          name={heldByRight ? t(lang, 'equippedTwoHanded') : stats.equipped.leftHand}
+          name={heldByRight ? t(lang, 'equippedTwoHanded') : getHandItemName(stats, 'leftHand', lang)}
           heldByOtherHand={heldByRight}
           emptyLabel={t(lang, 'equippedEmpty')}
           kind={stats.equipped.leftHandKind}

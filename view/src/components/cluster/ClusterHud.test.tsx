@@ -126,6 +126,26 @@ describe('cluster HUD through the item renderer', () => {
     settings.equipped.nameDisplay = 'always'; await draw(); await advance(4000);
     expect(host.querySelectorAll('.cluster-name > div')).toHaveLength(4);
   });
+  it('shows bare hands as held in both shapes, and names them', async () => {
+    settings.equipped.nameDisplay = 'always';
+    stats.weaponDrawn = true;
+    const slot = (name: string) => host.querySelector(`[data-slot=${name}]`)?.getAttribute('data-empty');
+    const names = () => [...host.querySelectorAll('.cluster-name > div')].map(name => name.textContent).slice(0, 2);
+    for (const shape of ['standard', 'shield'] as const) {
+      settings.cluster.shape = shape;
+      // The game has bare hands in both hands at once, and in neither next to a weapon.
+      stats.offense.rightHandDamage = 6;
+      Object.assign(stats.equipped, { rightHand: '', rightHandKind: 'unarmed', rightHandChargePct: null, rightHandPoisonCount: 0, leftHand: '', leftHandKind: 'unarmed', leftHandChargePct: null });
+      await draw();
+      expect([slot('leftHand'), slot('rightHand')], shape).toEqual(['false', 'false']);
+      expect(read('[data-slot=rightHand]'), shape).toContain('6');
+      expect(names(), shape).toEqual(['맨손', '맨손']);
+      Object.assign(stats.equipped, { rightHand: 'Iron Sword', rightHandKind: 'sword', leftHandKind: 'empty' });
+      await draw();
+      expect([slot('leftHand'), slot('rightHand')], shape).toEqual(['true', 'false']);
+      expect(names(), shape).toEqual(['(비어 있음)', 'Iron Sword']);
+    }
+  });
   it('rounds resource labels before comparing or replacing their text nodes', async () => {
     settings.cluster.parts.health = true;
     Object.assign(stats.playerInfo, { health: 279.6, healthMax: 280 });
