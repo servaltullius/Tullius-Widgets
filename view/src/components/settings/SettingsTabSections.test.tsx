@@ -189,6 +189,16 @@ describe('SettingsTabSections', () => {
       render();
     });
     expect(container.textContent).not.toContain(t('ko', 'freeCameraNoVitals'));
+    // The shield has a switch of its own; the switches of the bars do not count for it.
+    for (const [shape, shieldResources, warns] of [['standard', true, true], ['shield', true, false], ['shield', false, true]] as const) {
+      await act(async () => {
+        settings = cloneSettings();
+        Object.assign(settings.general, { hudStyle: 'compact', compactLayout: 'cluster', freeCameraDisplay: 'vitals' });
+        Object.assign(settings.cluster, { shape, shieldResources });
+        render();
+      });
+      expect(container.textContent?.includes(t('ko', 'freeCameraNoVitals')), `${shape} ${shieldResources}`).toBe(warns);
+    }
   });
 
   describe('user fonts', () => {

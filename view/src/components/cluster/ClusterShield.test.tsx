@@ -1,0 +1,312 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultSettings } from '../../data/defaultSettings';
+import { mockStats } from '../../data/mockStats';
+import { HudWidgetItems } from '../HudWidgetItems';
+
+describe('shield cluster', () => {
+  let host: HTMLDivElement, root: Root;
+  let settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
+  let paintings = 0, colors = new Set<unknown>();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    paintings = 0; colors = new Set();
+    vi.stubGlobal('Path2D', class {});
+    // jsdom has no canvas; every painting starts by clearing it.
+    const context = new Proxy({} as Record<string, unknown>, {
+      get: (target, key: string) => key in target ? target[key] : key === 'canvas' ? {} : key === 'clearRect' ? () => { paintings++; } : () => ({ addColorStop: () => undefined }),
+      set: (target, key: string, value) => { if (key === 'fillStyle') colors.add(value); target[key] = value; return true; },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    settings = structuredClone(defaultSettings);
+    settings.cluster.shape = 'shield';
+    settings.equipped.nameDisplay = 'never';
+    settings.cluster.holdSeconds = 0;
+    stats = structuredClone(mockStats);
+    stats.timedEffects = [];
+    stats.playerInfo.experience = 100;
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  async function draw({ editing = false, opacity = 1, scale }: { editing?: boolean; opacity?: 0 | 1; scale?: number } = {}) {
+    await act(async () => root.render(<HudWidgetItems shouldShow stats={{ ...stats }} settings={{ ...settings }} settingsOpen={editing} lang="ko"
+      itemLayouts={scale ? { clusterMain: { visible: true, x: 40, y: 900, scale, locked: false, zIndex: 1 } } : {}} accentColor="#ffffff" visibility={{ opacity, itemMask: null, bypassShowWhen: null }} />));
+  }
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const find = (selector: string) => host.querySelector(selector);
+  const read = (selector: string) => find(selector)?.textContent?.trim();
+  const rim = (name: 'solid' | 'flakes') => Number(find('.cluster-shield-rim')?.getAttribute('data-' + name));
+  const fight = () => { stats.isInCombat = true; stats.weaponDrawn = true; };
+  const effect = (index: number, remainingSec: number, isDebuff = false) => ({ ...mockStats.timedEffects[0], stableKey: 'e' + index, instanceId: index, snapshotAtMs: Date.now(), remainingSec, isDebuff });
+
+  it('replaces the band only when chosen', async () => {
+    await draw();
+    expect(find('.cluster-shield')).toBeTruthy();
+    expect(find('.cluster-band')).toBeNull();
+    settings.cluster.shape = 'standard'; await draw();
+    expect(find('.cluster-shield')).toBeNull();
+    expect(find('.cluster-band')).toBeTruthy();
+  });
+  /** Pictures in `ms`, with a packet about every 100 ms as in a fight. Each one costs the game the same. */
+  async function countPictures(ms: number, change: (packet: number) => void) {
+    const picture = () => host.innerHTML + paintings;
+    let pictures = 0, withPacket = 0, last = picture(), nextPacket = 0, packets = 0;
+    for (let now = 0; now < ms; now += 5) {
+      const packet = now >= nextPacket;
+      if (packet) { change(packets++); await draw(); nextPacket += packets % 3 ? 90 : 120; }
+      else await advance(5);
+      if (picture() !== last) { pictures++; if (packet) withPacket++; last = picture(); }
+    }
+    return { pictures, withPacket, packets };
+  }
+  it('draws about once per packet at most, however wild the fight', async () => {
+    fight();
+    settings.cluster.parts.gameTime = false;
+    stats.timedEffects = [effect(1, 4, true), effect(2, 9), effect(3, 30)];
+    await draw();
+    const { pictures, packets } = await countPictures(5000, packet => {
+      stats.alertData = { ...stats.alertData, healthPct: [90, 60, 30, 80][Math.floor(packet / 7) % 4], magickaPct: 90 - packet };
+    });
+    expect(pictures).toBeGreaterThan(packets * 0.6);
+    expect(pictures).toBeLessThanOrEqual(packets * 1.1);
+  });
+  it('saves slow regeneration up for a few pictures a second, between packets', async () => {
+    fight();
+    settings.cluster.parts.gameTime = false;
+    stats.alertData = { ...stats.alertData, healthPct: 100, magickaPct: 100, staminaPct: 20 };
+    await draw(); await advance(2000);
+    const regained = await countPictures(5000, packet => { stats.alertData = { ...stats.alertData, staminaPct: 20 + packet * 0.6 }; });
+    expect(regained.pictures).toBeGreaterThan(14);
+    expect(regained.pictures).toBeLessThanOrEqual(21);
+    expect(regained.withPacket).toBe(0);
+    // What is spent shows with the packet that says so.
+    const spent = await countPictures(80, () => { stats.alertData = { ...stats.alertData, staminaPct: 30 }; });
+    expect(spent).toMatchObject({ pictures: 1, withPacket: 1 });
+  });
+  it('draws a far effect a few times a second and nothing at all when nothing moves', async () => {
+    fight();
+    settings.cluster.parts.gameTime = false;
+    await draw();
+    await advance(3000);
+    expect((await countPictures(3000, () => undefined)).pictures).toBe(0);
+    stats.timedEffects = [effect(1, 40)];
+    await draw();
+    const { pictures } = await countPictures(5000, () => undefined);
+    expect(pictures).toBeGreaterThan(5);
+    expect(pictures).toBeLessThanOrEqual(11);
+  });
+  it('uses nothing that Prisma UI draws differently from a browser', async () => {
+    // It ignores these opacities and lets a dash pattern run on into later strokes.
+    fight();
+    stats.equipped = { ...stats.equipped, voice: 'Shout', voiceCooldownSec: 3 };
+    stats.timedEffects = [effect(1, 2, true), effect(2, 20)];
+    await draw();
+    stats.alertData = { ...stats.alertData, healthPct: 40, magickaPct: 30, staminaPct: 20 };
+    await draw();
+    for (let i = 0; i < 40; i++) {
+      await advance(100);
+      expect(host.querySelectorAll('.cluster-shield :is([stroke-opacity], [fill-opacity], [stroke-dasharray])')).toHaveLength(0);
+    }
+  });
+  it('draws the theme pictures the band draws, in every cell', async () => {
+    settings.general.iconTheme = 'dororong';
+    stats.equipped = { ...stats.equipped, rightHandKind: 'sword', leftHandKind: 'shield', voice: 'Shout', potionKind: 'health', potionCount: 2 };
+    const pictures = () => ['voice', 'leftHand', 'rightHand', 'potion'].map(slot => find(`[data-slot=${slot}] img`)?.getAttribute('src'));
+    await draw();
+    const shield = pictures();
+    expect(shield.every(Boolean)).toBe(true);
+    settings.cluster.shape = 'standard'; await draw();
+    expect(shield).toEqual(pictures());
+  });
+  it('rests small and wordless, and grows with numbers for a fight', async () => {
+    settings.cluster.parts.gameTime = false; // the clock has a timer of its own
+    await draw();
+    expect(find('.cluster-shield')?.getAttribute('data-resting')).toBe('true');
+    expect(read('[data-slot=rightHand]')).toBe('');
+    expect(read('[data-part=level]')).toContain('42');
+    expect(vi.getTimerCount()).toBe(0);
+    fight(); await draw();
+    expect(find('.cluster-shield')?.getAttribute('data-resting')).toBe('false');
+    expect(read('[data-slot=rightHand]')).toBe('45');
+    expect(read('[data-slot=potion]')).toBe('×4');
+    expect(find('[data-part=level]')).toBeNull();
+  });
+  it('writes the true health in the same draw as the packet, through a hit and a potion', async () => {
+    fight(); await draw();
+    expect(find('.cluster-shield-health')).toBeNull();
+    for (const [health, text] of [[18, '18%'], [83, '83%'], [0.3, '1%'], [99.4, '99%']] as const) {
+      stats.alertData.healthPct = health; await draw();
+      expect(read('.cluster-shield-health')).toBe(text);
+    }
+    await advance(2000);
+    expect(rim('flakes')).toBe(0);
+    expect(rim('solid')).toBeCloseTo(0.994, 2);
+    expect(rim('solid')).toBeLessThan(1);
+    expect(vi.getTimerCount()).toBe(0);
+    stats.alertData.healthPct = 100; await draw();
+    expect(find('.cluster-shield-health')).toBeNull();
+  });
+  it('colours the plates by the true health at once, and paints only the parts that changed', async () => {
+    fight();
+    const set = async (vitals: Partial<typeof stats.alertData>) => {
+      paintings = 0; colors = new Set();
+      stats.alertData = { ...stats.alertData, ...vitals }; await draw();
+      return { paintings, red: colors.has('#ff5b45'), steel: colors.has('#cbc3b3') };
+    };
+    await set({ healthPct: 100, magickaPct: 100, staminaPct: 100 });
+    expect(await set({})).toMatchObject({ paintings: 0 });
+    expect(await set({ magickaPct: 60 })).toMatchObject({ paintings: 1 });
+    // The boss once, the plates and the loose pieces for the colour and again as the pieces come off.
+    expect(await set({ healthPct: 20 })).toEqual({ paintings: 5, red: true, steel: false });
+    await advance(2000);
+    expect(await set({ healthPct: 90 })).toMatchObject({ red: false, steel: true });
+    expect(rim('solid')).toBeLessThan(0.3);
+  });
+  it('leaves the axis alone when only the rim changes', async () => {
+    fight();
+    stats.alertData = { ...stats.alertData, healthPct: 100, magickaPct: 100, staminaPct: 100 };
+    stats.timedEffects = [effect(1, 40)];
+    await draw();
+    paintings = 0;
+    stats.alertData = { ...stats.alertData, magickaPct: 60 }; await draw();
+    expect(paintings).toBe(1);
+  });
+  it('leaves health to the game when the rim does not show resources', async () => {
+    settings.cluster.shieldResources = false;
+    fight(); stats.alertData.healthPct = 20; await draw();
+    expect(find('.cluster-shield-health')).toBeNull();
+    expect(rim('solid')).toBe(1);
+  });
+  it('puts timed effects and the shout on the axis, harmful ones below, and lands them', async () => {
+    fight();
+    stats.timedEffects = [effect(1, 9, true), effect(2, 31), effect(3, 7200)];
+    stats.equipped.voiceCooldownSec = 21;
+    await draw();
+    expect([...host.querySelectorAll('[data-event]')].map(e => [e.getAttribute('data-event'), e.getAttribute('data-harmful'), e.textContent.trim()]))
+      .toEqual([['voice', 'false', '21'], ['e2', 'false', '31'], ['e1', 'true', '9']]);
+    expect(read('.cluster-shield-more')).toBe('+1');
+    expect(find('.cluster-effects')).toBeNull();
+    await advance(8950);
+    stats.timedEffects = [effect(2, 23), effect(3, 7191)]; await draw();
+    expect(find('.cluster-shield-axis')?.getAttribute('data-arrivals')).toBe('1');
+    expect(find('[data-event=e1]')).toBeNull();
+    await advance(1000);
+    expect(find('.cluster-shield-axis')?.getAttribute('data-arrivals')).toBe('0');
+  });
+  it('draws every canvas again, just as sharp, when the HUD changes size', async () => {
+    fight(); stats.timedEffects = [effect(1, 9)];
+    let scale = 1;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLCanvasElement) {
+      return { width: parseFloat(this.style.width) * scale } as DOMRect;
+    });
+    for (scale of [1, 2, 0.75]) {
+      paintings = 0; await draw({ scale });
+      const canvases = [...host.querySelectorAll('canvas')];
+      expect(paintings).toBeGreaterThanOrEqual(canvases.length);
+      expect(canvases.length).toBeGreaterThan(5);
+      for (const canvas of canvases) expect(canvas.width).toBe(Math.ceil(parseFloat(canvas.style.width) * scale));
+    }
+  });
+  it('keeps every icon in place while packets arrive and the axis moves', async () => {
+    fight(); stats.timedEffects = [effect(1, 30), effect(2, 12, true)]; await draw();
+    const icons = [...host.querySelectorAll('.cluster-shield .cluster-icon svg')];
+    expect(icons.length).toBeGreaterThan(8);
+    for (let i = 0; i < 5; i++) { stats.playerInfo.health--; stats.alertData.healthPct -= 5; await draw(); await advance(100); }
+    expect(icons.every(icon => icon.isConnected)).toBe(true);
+  });
+  it('names a long effect beside the shield instead of showing an empty axis', async () => {
+    stats.timedEffects = [effect(1, 754), effect(2, 7200)]; await draw();
+    expect(find('.cluster-shield-axis')).toBeNull();
+    expect(read('[data-part=effects]')).toBe('12:34 +1');
+    expect(find('.cluster-shield')?.getAttribute('data-resting')).toBe('true');
+  });
+  it('keeps detached effects in their own list and counts the shout in its cell', async () => {
+    settings.cluster.effectsPlacement = 'free';
+    fight(); stats.timedEffects = [effect(1, 9, true)]; stats.equipped.voiceCooldownSec = 12; await draw();
+    expect(find('.cluster-shield-axis')).toBeNull();
+    expect(find('[data-widget-item-id=clusterEffects] .cluster-effects')).toBeTruthy();
+    expect(read('[data-slot=voice]')).toContain('12s');
+  });
+  it('counts a shout in its cell whenever the axis has no room for it', async () => {
+    fight(); stats.timedEffects = [effect(1, 50)]; stats.equipped.voiceCooldownSec = 53; await draw();
+    expect(find('[data-event=voice]')).toBeNull();
+    expect(read('[data-slot=voice]')).toContain('53s');
+    stats.timedEffects = []; await draw();
+    expect(find('[data-event=voice]')).toBeTruthy();
+    expect(read('[data-slot=voice]')).toBe('');
+  });
+  it('counts a shout from the very packet that brings it', async () => {
+    settings.cluster.effectsPlacement = 'free';
+    fight(); stats.equipped.voiceCooldownSec = 0; await draw();
+    stats.equipped = { ...stats.equipped, voiceCooldownSec: 20 }; await draw();
+    expect(read('[data-slot=voice]')).toContain('20s');
+  });
+  it('leaves no timer behind when effects are switched off in their last second', async () => {
+    settings.cluster.parts.gameTime = false;
+    fight(); stats.timedEffects = [effect(1, 1)]; await draw(); await advance(300);
+    settings.cluster.parts = { ...settings.cluster.parts, effects: false }; await draw();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('writes every changed number into a new element, because Prisma UI cuts off text that grows in place', async () => {
+    fight();
+    Object.assign(stats.equipped, { rightHand: 'Bow', leftHand: 'Bow', rightHandKind: 'bow', leftHandKind: 'bow', ammoCount: 99, rightHandPoisonCount: 9, potionCount: 9 });
+    stats.offense.rightHandDamage = 99; stats.alertData.healthPct = 9; stats.timedEffects = [effect(1, 9)];
+    const numbers = ['.cluster-shield-health', '[data-slot=potion] b', '.cluster-shield-ammo b', '[data-slot=rightHand] b', '[data-slot=rightHand] small', '[data-event=e1] b'];
+    await draw();
+    const before = numbers.map(find);
+    expect(before.every(Boolean)).toBe(true);
+    Object.assign(stats.equipped, { ammoCount: 100, rightHandPoisonCount: 10, potionCount: 10 });
+    stats.offense.rightHandDamage = 100; stats.alertData.healthPct = 78; stats.timedEffects = [effect(1, 15)]; await draw();
+    expect(numbers.map(read)).toEqual(['78%', '×10', '100', '100', '10', '15']);
+    for (const [i, selector] of numbers.entries()) expect(find(selector), selector).not.toBe(before[i]);
+  });
+  it('shows every fact the standard slots show', async () => {
+    fight();
+    Object.assign(stats.equipped, { rightHand: 'Bow', leftHand: 'Bow', rightHandKind: 'bow', leftHandKind: 'bow', ammoCount: 5, rightHandPoisonCount: 2, rightHandChargePct: 12 });
+    await draw();
+    expect(read('.cluster-shield-ammo')).toBe('5');
+    expect(read('[data-slot=rightHand] small')).toBe('2');
+    expect(find('[data-slot=rightHand] .cluster-charge i')?.getAttribute('style')).toContain('--c-warn');
+    expect(host.querySelectorAll('[data-slot=voice] [data-unlocked=true]')).toHaveLength(2);
+    stats.equipped.ammoCount = null; await draw();
+    expect(find('.cluster-shield-ammo[data-danger=true]')?.textContent).toBe('—');
+    Object.assign(stats.equipped, { rightHand: 'Staff', leftHand: '', rightHandKind: 'staff', leftHandKind: 'empty' });
+    stats.offense.rightHandDamage = 0; await draw();
+    expect(read('[data-slot=rightHand] b')).toBe('12%');
+    expect(find('[data-slot=leftHand]')?.getAttribute('data-empty')).toBe('true');
+  });
+  it('marks too much weight and a waiting level, unless those parts are off', async () => {
+    Object.assign(stats.playerInfo, { carryWeight: 301, maxCarryWeight: 300, experience: 90000 }); await draw();
+    expect(find('[data-badge=encumbered]')).toBeTruthy();
+    expect(read('[data-part=level]')).toContain('레벨업');
+    Object.assign(settings.cluster.parts, { carryWeight: false, level: false }); await draw();
+    expect(find('[data-badge=encumbered]')).toBeNull();
+    expect(find('[data-part=level]')).toBeNull();
+  });
+  it('honours the free camera and the part switches', async () => {
+    settings.general.freeCameraDisplay = 'vitals'; stats.freeCamera = true;
+    stats.alertData.healthPct = 50; stats.timedEffects = [effect(1, 9)]; await draw();
+    expect(read('.cluster-shield-health')).toBe('50%');
+    expect(find('[data-slot], [data-event], .cluster-chip')).toBeNull();
+  });
+  it('stops its clock while hidden and picks up the present when shown', async () => {
+    settings.cluster.parts.gameTime = false;
+    fight(); stats.timedEffects = [effect(1, 30)]; await draw({ opacity: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+    const hidden = read('[data-event=e1]');
+    await advance(10000);
+    expect(read('[data-event=e1]')).toBe(hidden);
+    await draw();
+    expect(read('[data-event=e1]')).toBe('20');
+  });
+  it('previews the axis while the layout is edited', async () => {
+    await draw({ editing: true });
+    expect(find('.cluster-shield-axis')).toBeTruthy();
+    expect(find('.cluster-shield')?.getAttribute('data-engaged')).toBe('true');
+  });
+});

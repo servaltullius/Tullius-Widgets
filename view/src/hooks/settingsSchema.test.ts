@@ -116,6 +116,18 @@ describe('settingsSchema', () => {
     expect(fresh.offense.rightHandDamage).toBe(true);
   });
 
+  it('keeps the standard cluster shape for saves without one and round-trips the shield through a layout slot', () => {
+    const general = { hudStyle: 'compact', compactLayout: 'cluster' };
+    const saved = (cluster: object) => mergeWithDefaults({ schemaVersion: 8, general, cluster }, { preset: true });
+    expect(saved({}).cluster).toMatchObject({ shape: 'standard', shieldResources: true });
+    expect(saved({ shape: 'round', shieldResources: 'no' }).cluster).toMatchObject({ shape: 'standard', shieldResources: true });
+    const shield = saved({ shape: 'shield', shieldResources: false });
+    expect(shield.cluster).toMatchObject({ shape: 'shield', shieldResources: false });
+    expect({ ...shield, cluster: { ...shield.cluster, shape: 'standard', shieldResources: true } }).toEqual(saved({}));
+    const slot = { savedAt: 1, hudStyle: 'compact', compactLayout: 'cluster', cluster: shield.cluster, clusterLayouts: {} };
+    expect(mergeWithDefaults({ schemaVersion: 8, general, layoutSlots: [slot] }, { preset: true }).layoutSlots[0])
+      .toMatchObject({ cluster: { shape: 'shield', shieldResources: false } });
+  });
   it('defaults equipment names to on-change in a v8 cluster and respects explicit choices', () => {
     const merged = (compactLayout: string, nameDisplay?: string) => mergeWithDefaults({
       schemaVersion: 8, general: { compactLayout }, equipped: { nameDisplay },

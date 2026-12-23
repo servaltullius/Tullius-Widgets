@@ -56,6 +56,23 @@ it('seeds a first detach from the attached bounds, reverses growth in place, and
   expect(point().y).toBeCloseTo(before.y + 19 * before.scale);
 });
 
+it('wakes for an effect on the axis of the shield even where a list would have no room', async () => {
+  const general = { ...defaultSettings.general, autoHide: { enabled: true, showOnChange: true, hideDelaySeconds: 0,
+    showInCombat: false, showWeaponDrawn: false, showResourcesNotFull: false, showSneaking: false } };
+  const clusterLayouts = { clusterMain: { corner: 'bottomLeft', dx: 34, dy: 1075, scale: 1, locked: false, zIndex: 1 } };
+  const hud = host.querySelector<HTMLElement>('.tw-hud-font-root')!;
+  const wakes = async (shape: string) => {
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 8, general, clusterLayouts, cluster: { ...defaultSettings.cluster, shape } })));
+    await act(async () => window.updateStats?.(JSON.stringify({ ...mockStats, timedEffects: [] })));
+    await act(async () => vi.advanceTimersByTimeAsync(20000));
+    expect(hud.style.opacity).toBe('0');
+    await act(async () => window.updateStats?.(JSON.stringify({ ...mockStats, timedEffects: [{ ...mockStats.timedEffects[0], remainingSec: 20, snapshotAtMs: Date.now() }] })));
+    return hud.style.opacity === '1';
+  };
+  expect(await wakes('shield')).toBe(true);
+  expect(await wakes('standard')).toBe(false);
+});
+
 it('wakes for a visible hand attack, ignores a hidden context row, and clears history on mode changes', async () => {
   const general = { ...defaultSettings.general, autoHide: { enabled: true, showOnChange: true, hideDelaySeconds: 0,
     showInCombat: false, showWeaponDrawn: false, showResourcesNotFull: false, showSneaking: false } };

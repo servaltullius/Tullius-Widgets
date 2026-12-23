@@ -1,6 +1,7 @@
 import { clusterRowAtViewport, resolveClusterRow } from '../../data/clusterRegistry';
 import type { ClusterId, ClusterLayouts, UpdateSettingFn, WidgetSettings } from '../../types/settings';
 import { moveClusterRow } from '../../utils/clusterLayoutEditing';
+import { effectListHeight } from '../../utils/clusterPresentation';
 import type { WidgetBounds } from '../../utils/widgetBounds';
 
 export function commitClusterMove(settings: WidgetSettings, id: ClusterId, layouts: ClusterLayouts, update: UpdateSettingFn) {
@@ -27,9 +28,26 @@ export function measuredClusterPosition(settings: WidgetSettings, id: ClusterId,
   return { x, y };
 }
 
+type ListBox = Pick<DOMRect, 'left' | 'right' | 'top' | 'width' | 'height'>;
+
+/** Between the shield and a detached list, so that the equipment name label fits. */
+const SHIELD_LIST_GAP = 34;
+
+// The shield draws attached effects on its axis, so there is no list to keep the place of. A list
+// as long as the settings allow goes past the shield, on the side the cluster grows toward.
+export function besideShield(settings: WidgetSettings, shield: DOMRect, width: number, height: number): ListBox {
+  const row = resolveClusterRow(settings, 'clusterMain');
+  const { scale } = clusterRowAtViewport(row, width, height);
+  const up = row.corner.startsWith('bottom');
+  const edge = up ? shield.top - SHIELD_LIST_GAP * scale : shield.bottom + SHIELD_LIST_GAP * scale;
+  const longest = effectListHeight(settings.timedEffects.maxVisible) * scale;
+  const listHeight = Math.max(0, Math.min(longest, up ? edge : height - edge));
+  return { left: shield.left, right: shield.right, width: shield.width, top: up ? edge - listHeight : edge, height: listHeight };
+}
+
 // A detached list keeps its physical bounds when its growth edge changes. Hidden lists
 // have no DOM box, so use one compact row as the fallback.
-export function detachedEffectPlacement(settings: WidgetSettings, box: DOMRect | null, attached: boolean,
+export function detachedEffectPlacement(settings: WidgetSettings, box: ListBox | null, attached: boolean,
   nextUp: boolean, width: number, height: number) {
   const row = resolveClusterRow(settings, attached ? 'clusterMain' : 'clusterEffects');
   const point = clusterRowAtViewport(row, width, height);

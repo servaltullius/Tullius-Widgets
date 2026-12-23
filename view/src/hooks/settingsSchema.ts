@@ -129,6 +129,8 @@ function readClusterPreferences(raw: unknown, layouts: unknown): ClusterPreferen
   const source = isPlainObject(raw) ? raw : {};
   const main = isPlainObject(layouts) && isPlainObject(layouts.clusterMain) ? layouts.clusterMain : {};
   return {
+    shape: readEnum(source.shape, defaults.shape, ['standard', 'shield']),
+    shieldResources: readBoolean(source.shieldResources, defaults.shieldResources),
     anchor: readEnum(source.anchor, readEnum(main.corner, defaults.anchor, CORNERS), CORNERS),
     size: readEnum(source.size, defaults.size, WIDGET_SIZES),
     contextRow: readEnum(source.contextRow, defaults.contextRow, ['auto', 'both']),
