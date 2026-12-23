@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { defaultClusterRow } from '../src/data/clusterRegistry';
 import { defaultSettings } from '../src/data/defaultSettings';
 import { boxOf, makeEffects, overlaps, savedSettings, sendSettings, sendStats, widget } from './hud';
 import { clusterFile, newInstall, peaceful } from './newInstall';
@@ -11,6 +12,12 @@ const VANILLA_BARS = {
 const fight = { ...peaceful, isInCombat: true, weaponDrawn: true, alertData: { healthPct: 45, magickaPct: 70, staminaPct: 50 },
   timedEffects: makeEffects(9).map((effect, i) => ({ ...effect, remainingSec: 3 + i * 6 })),
   equipped: { ...peaceful.equipped, voiceCooldownSec: 21 } };
+
+/** Every box at one moment: the icons move and leave while the test runs. */
+const boxesOf = (page: Page, selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  return { left, top, right, bottom, text: element.className + ' ' + element.textContent?.trim() };
+}));
 
 test('the settings window switches to the shield and back without touching anything else', async ({ page }) => {
   await newInstall(page);
@@ -34,19 +41,22 @@ test('the shield clears the vanilla bars and stays on screen in every corner', a
   await sendStats(page, fight);
   const root = widget(page, 'clusterMain');
   for (const corner of ['bottomLeft', 'bottomRight', 'topLeft', 'topRight'] as const) {
-    for (const size of ['xsmall', 'large'] as const) {
-      await sendSettings(page, clusterFile({ shape: 'shield', anchor: corner, size }));
+    // The third is as large as the edit mode lets the cluster be, still in its first place.
+    for (const size of ['xsmall', 'large', 'edited'] as const) {
+      const cluster = { shape: 'shield', anchor: corner, size: size === 'edited' ? 'medium' : size } as const;
+      const row = defaultClusterRow('clusterMain', corner, cluster.size);
+      await sendSettings(page, clusterFile(cluster, size === 'edited' ? { clusterLayouts: { clusterMain: { ...row, scale: 2.4 } } } : {}));
       const right = corner.endsWith('Right');
       await expect.poll(async () => (await boxOf(root))[right ? 'right' : 'left']).toBeCloseTo(right ? 1920 - 34 : 34);
-      await expect(page.locator('[data-event=voice] .cluster-shield-coin')).toBeVisible();
-      for (const element of [root, ...await page.locator('.cluster-shield-coin, .cluster-shield-more, .cluster-chip').all()]) {
-        const box = await boxOf(element);
+      await expect(page.locator('.cluster-shield-coin').first()).toBeVisible();
+      for (const box of [await boxOf(root), ...await boxesOf(page, '.cluster-shield-coin, .cluster-shield-more, .cluster-shield-pool, .cluster-chip')]) {
         expect(Math.min(box.left, box.top, 1920 - box.right, 1080 - box.bottom), corner + size).toBeGreaterThanOrEqual(0);
-        if (corner.startsWith('bottom')) expect(overlaps(box, VANILLA_BARS[corner as 'bottomLeft'])).toBe(false);
+        if (corner.startsWith('bottom')) expect(overlaps(box, VANILLA_BARS[corner as 'bottomLeft']), `${corner} ${size} ${JSON.stringify(box)}`).toBe(false);
       }
       // Mirrored, the shield stays in the corner and the axis runs toward the middle.
-      const shield = await boxOf(page.locator('.cluster-shield-body')), shout = await boxOf(page.locator('[data-event=voice] .cluster-shield-coin'));
-      expect(right ? shout.right : -shout.left).toBeLessThan(right ? shield.left : -shield.right);
+      const shield = await boxOf(page.locator('.cluster-shield-body')), icons = await boxesOf(page, '.cluster-shield-coin');
+      expect(icons.length).toBeGreaterThan(0);
+      for (const icon of icons) expect(right ? icon.left : -icon.right).toBeLessThan(right ? shield.left : -shield.right);
     }
   }
 });
@@ -84,18 +94,15 @@ test('nothing in the shield uses a filter, and nothing covers the equipment or t
     .map(element => [element.tagName, element.isConnected, getComputedStyle(element).filter].join(' ')).filter(text => !text.endsWith(' none')));
   expect(filtered).toEqual([]);
   const health = await boxOf(page.locator('.cluster-shield-health'));
-  const marks = await Promise.all((await page.locator('.cluster-shield-cell .cluster-shield-mark, .cluster-shield-cell > b').all()).map(boxOf));
+  const marks = await boxesOf(page, '.cluster-shield-cell .cluster-shield-mark, .cluster-shield-cell > b');
   expect(marks.length).toBeGreaterThanOrEqual(6);
-  const others = await Promise.all((await page.locator('.cluster-shield-coin, .cluster-shield-event b, .cluster-chip').all()).map(boxOf));
+  const others = await boxesOf(page, '.cluster-shield-coin, .cluster-shield-event b, .cluster-shield-pool, .cluster-chip');
   for (const [index, mark] of marks.entries()) {
     expect(overlaps(mark, health), 'health').toBe(false);
     for (const other of [...others, ...marks.slice(index + 1)]) expect(overlaps(mark, other)).toBe(false);
   }
-  for (const chip of await page.locator('.cluster-chip').all()) {
-    for (const event of await page.locator('.cluster-shield-coin, .cluster-shield-event b').all()) {
-      expect(overlaps(await boxOf(chip), await boxOf(event)), 'chip under an icon').toBe(false);
-    }
-  }
+  const chips = await boxesOf(page, '.cluster-chip'), icons = await boxesOf(page, '.cluster-shield-coin, .cluster-shield-event b');
+  expect(chips.flatMap(chip => icons.filter(icon => overlaps(chip, icon)).map(icon => `${chip.text} under ${icon.text}`))).toEqual([]);
 });
 
 test('chips and names keep clear of the time axis in every corner, with few parts or all of them', async ({ page }) => {
@@ -118,12 +125,9 @@ test('chips and names keep clear of the time axis in every corner, with few part
     await sendStats(page, stats);
     await expect(page.locator('.cluster-shield-side'), label).toHaveAttribute('data-stacked', String(name === 'fight' || name === 'calm'));
     await expect(page.locator('.cluster-name')).toBeVisible();
-    const boxes = (selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
-      const { left, top, right, bottom } = element.getBoundingClientRect();
-      return { left, top, right, bottom, text: element.className + ' ' + element.textContent?.trim() };
-    }));
+    const boxes = (selector: string) => boxesOf(page, selector);
     await expect.poll(async () => {
-      const axis = await boxes('.cluster-shield-coin, .cluster-shield-event b, .cluster-shield-more, .cluster-shield-tick i');
+      const axis = await boxes('.cluster-shield-coin, .cluster-shield-event b, .cluster-shield-more, .cluster-shield-tick i, .cluster-shield-pool');
       const ends = axis.filter(a => a.text.startsWith(' ')), body = await boxes('.cluster-shield-body');
       // The bar itself is painted: it runs from the shield to the last mark.
       if (ends.length) axis.push({ left: Math.min(body[0].right, ...ends.map(e => e.left)), right: Math.max(body[0].left, ...ends.map(e => e.right)), top: (body[0].top + body[0].bottom) / 2 - 5, bottom: (body[0].top + body[0].bottom) / 2 + 5, text: 'bar' });

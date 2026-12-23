@@ -2,7 +2,7 @@ import type { WidgetSettings } from '../types/settings';
 import type { CombatStats, TimedEffect } from '../types/stats';
 import type { ClusterPresentation } from './clusterPresentation';
 import { resolveExperienceProgress } from './hudPresentation';
-import { healthStep, poolStep } from './shieldGeometry';
+import { healthStep, poolStep, type Pool } from './shieldGeometry';
 import type { ShieldFrame, ShieldSample, TimedAxisEvent } from './shieldMotion';
 import { effectIconName } from './timedEffectText';
 
@@ -61,13 +61,20 @@ function axisEvent(effect: TimedEffect): TimedAxisEvent {
   };
 }
 
+/** A spell or a power attack costs points, which a short strip cannot tell. Told in a fight, while some are missing. */
+const poolText = (shield: ShieldModel, pool: Pool, stats: CombatStats): number | null =>
+  shield.showResources && shield.engaged && shield[pool] < 1 ? Math.round(stats.playerInfo[pool]) : null;
+
 export function shieldSample(stats: CombatStats, shield: ShieldModel, model: ClusterPresentation, settings: WidgetSettings): ShieldSample {
   const showAxis = model.effects && settings.cluster.effectsPlacement === 'attached';
   return {
     health: shield.showResources ? healthStep(shield.health) : null,
+    healthExact: shield.showResources ? shield.health : null,
     magicka: poolStep(shield.magicka),
     stamina: poolStep(shield.stamina),
     healthText: shield.healthText,
+    magickaText: poolText(shield, 'magicka', stats),
+    staminaText: poolText(shield, 'stamina', stats),
     events: showAxis ? stats.timedEffects.map(axisEvent) : [],
     voiceSec: model.slots.includes('voice') && stats.equipped.voice ? stats.equipped.voiceCooldownSec : null,
     showAxis,

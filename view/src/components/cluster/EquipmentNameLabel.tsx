@@ -2,6 +2,10 @@ import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { placeEquipmentLabel, placeShieldLabel, type SlotPart } from '../../utils/clusterPresentation';
 import { FONTS_READY_EVENT } from '../../utils/fontsReady';
 
+const GAP = 6;
+/** The number of the stamina left hangs below the shield. */
+const GAP_BELOW_SHIELD = GAP + 4;
+
 interface Props {
   slots: SlotPart[];
   names: Partial<Record<SlotPart, string>>;
@@ -30,8 +34,8 @@ export function EquipmentNameLabel({ slots, names, host, placement, outside }: P
       .filter(element => element !== slot)
       .map(element => element.getBoundingClientRect());
     const { x, y } = outside
-      ? placeShieldLabel(frame, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, 6 * scale, outside.up, outside.right)
-      : placeEquipmentLabel(target, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, 6 * scale);
+      ? placeShieldLabel(frame, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, (outside.up ? GAP : GAP_BELOW_SHIELD) * scale, outside.up, outside.right)
+      : placeEquipmentLabel(target, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, GAP * scale);
     tag.style.left = (x - frame.left) / scale + 'px';
     tag.style.top = (y - frame.top) / scale + 'px';
   });

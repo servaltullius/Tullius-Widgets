@@ -9,7 +9,7 @@
 .cluster-shield-plate { position: absolute; top: 0; left: 0; width: 176px; height: 176px; transform-origin: 0 0; }
 .cluster-shield-art { position: absolute; display: block; pointer-events: none; }
 .cluster-shield-cell { position: absolute; }
-.cluster-shield-cell[data-empty=true] .cluster-shield-mark, .cluster-shield-cell [data-muted=true] .cluster-shield-mark { opacity: .42; }
+.cluster-shield-cell[data-empty=true] .cluster-shield-mark { opacity: .42; }
 .cluster-shield-cell[data-held=true] .cluster-shield-mark { opacity: .3; }
 .cluster-shield-mark { position: absolute; transform: translate(-50%, -50%); }
 .cluster-shield-cell > b { position: absolute; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 700; line-height: 18px; }
@@ -25,6 +25,14 @@
 .cluster-shield-health { display: flex; align-items: center; justify-content: center; font-size: 25px; font-weight: 700; line-height: 1; }
 .cluster-shield-health[data-low=true] { color: #fff; }
 .cluster-shield-health small { font-size: 13px; font-weight: 700; margin-top: 7px; }
+.cluster-shield-pool { position: absolute; margin-top: -8px; padding: 0 3.5px; border-radius: 2.5px; background: #17140f; text-shadow: none; font-size: 15px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+/* Magicka grows toward the shield with more digits, not into the chips beside it. Stamina ends
+   4px below the shield: the game's own bars start 11px below a bottom corner, however large the
+   player makes the cluster. */
+.cluster-shield-pool[data-pool=magicka] { right: -13px; top: 13px; }
+.cluster-shield-pool[data-pool=magicka][data-right=true] { right: auto; left: -13px; }
+.cluster-shield-pool[data-pool=stamina] { left: 124px; top: 172px; }
+.cluster-shield-pool[data-pool=stamina][data-right=true] { left: auto; right: 124px; }
 .cluster-shield-face { border-radius: 50%; overflow: hidden; }
 .cluster-shield-face img { display: block; margin: -4px 0 0 -11px; }
 .cluster-shield-face[data-gold=true] { transform: scale(.8); }
@@ -40,13 +48,13 @@
 .cluster-shield-coin { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; background: #17140f; }
 .cluster-shield-event[data-near=true] .cluster-shield-coin { border-color: rgba(12,11,10,.95); }
 .cluster-shield-event b, .cluster-shield-more { font-size: 16px; font-weight: 700; line-height: 16px; }
-.cluster-shield-event b { position: absolute; width: 40px; left: -20px; text-align: center; bottom: 15px; }
+.cluster-shield-event b { position: absolute; width: 60px; left: -30px; text-align: center; white-space: nowrap; bottom: 15px; }
 .cluster-shield-event[data-harmful=true] b { bottom: auto; top: 15px; }
 .cluster-shield-more { width: 40px; margin: -8px -20px; text-align: center; }
 .cluster-shield-more[data-harmful=true] { color: #ff8a70; }
 .cluster-shield-side { align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; margin-left: 9px; }
 .cluster-shield[data-resting=false] .cluster-shield-side { justify-content: space-between; margin-left: 14px; }
-.cluster-shield-side[data-axis=true] { min-width: 296px; }
+.cluster-shield-side[data-axis=true] { min-width: 336px; }
 .cluster-shield[data-right=true] .cluster-shield-side { align-items: flex-end; margin: 0 9px 0 0; }
 .cluster-shield[data-right=true][data-resting=false] .cluster-shield-side { margin-right: 14px; }
 .cluster-shield[data-resting=false] [data-row=combat] { margin-top: auto; }

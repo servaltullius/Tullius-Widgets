@@ -131,7 +131,7 @@ export const ShieldRim = memo(function ShieldRim({ clock, showResources, color, 
   const plates = useMemo(() => healthDrawing(solid, color), [solid, color]);
   const upper = useMemo(() => poolDrawing('magicka', magicka, plain, showResources), [magicka, plain, showResources]);
   const lower = useMemo(() => poolDrawing('stamina', stamina, plain, showResources), [stamina, plain, showResources]);
-  const loose = useMemo(() => looseDrawing(flakes, flash, solid, color), [flakes, flash, solid, color]);
+  const loose = useMemo(() => looseDrawing(flakes, flash, color), [flakes, flash, color]);
   return <span className="cluster-shield-rim" data-sneaking={sneaking} data-solid={solid} data-flakes={flakes.length}>
     <ShieldCanvas drawing={RIM_WOOD} box={WHOLE_BOX} mirrored={right} fit={fit} />
     <ShieldCanvas drawing={plates} box={HEALTH_BOX} mirrored={right} fit={fit} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AXIS_END, AXIS_LIFT, AXIS_SPACING, axisX } from './shieldGeometry';
+import { AXIS_END, AXIS_LIFT, AXIS_SPACING, axisX, healthStep } from './shieldGeometry';
 import { advanceShield, initialShieldState, isSameScene, keepDrawn, layoutAxis, nextShieldFrame, settleShield, shieldFrame, vitalsDue, type AxisItem, type ShieldFrame, type ShieldSample, type ShieldState, type TimedAxisEvent } from './shieldMotion';
 
 /** Mulberry32: spreads out from the first value on, even for the small seeds used here. */
@@ -16,7 +16,7 @@ const event = (id: string, now: number, remainingSec: number, harmful = false): 
   const whole = Math.ceil(remainingSec);
   return { id, icon: 'armor', packIcon: 'armor', harmful, color: '#fff', earliest: now + (whole - 1) * 1000, latest: now + whole * 1000 };
 };
-const sample = (extra: Partial<ShieldSample> = {}): ShieldSample => ({ health: 1, magicka: 1, stamina: 1, healthText: null, events: [], voiceSec: null, showAxis: true, filter: 'all', maxVisible: 6, ...extra });
+const sample = (extra: Partial<ShieldSample> = {}): ShieldSample => ({ health: 1, healthExact: extra.health === undefined ? 1 : extra.health, magicka: 1, stamina: 1, healthText: null, magickaText: null, staminaText: null, events: [], voiceSec: null, showAxis: true, filter: 'all', maxVisible: 6, ...extra });
 const quiet = (state: ShieldState, now: number) => nextShieldFrame(state, now) === null;
 
 describe('shield news', () => {
@@ -51,31 +51,36 @@ describe('shield health pieces', () => {
     expect(shieldFrame(state, 1901).flakes).toHaveLength(0);
     expect(quiet(state, 1901)).toBe(true);
   });
-  it('flies pieces back for a potion, never past the health there is, and grows quietly for slow healing', () => {
+  it('has the iron back at once for a potion, under a short light, and grows quietly for slow healing', () => {
     let state = initialShieldState(sample({ health: 0.2 }), 0);
     state = advanceShield(state, sample({ health: 0.85 }), 0);
-    let last = 0;
-    for (let now = 0; now <= 800; now += 10) {
-      const { solid } = shieldFrame(state, now);
-      expect(solid).toBeGreaterThanOrEqual(last);
-      expect(solid).toBeLessThanOrEqual(0.85);
-      last = solid;
-    }
-    expect(last).toBe(0.85);
-    expect(shieldFrame(state, 300).solid).toBeLessThan(0.6);
-    expect(shieldFrame(state, 300).flakes.some(f => f.kind === 'rising')).toBe(true);
+    expect(shieldFrame(state, 0)).toMatchObject({ solid: 0.85, flakes: [], flash: { from: 0.2, to: 0.85 } });
+    expect(quiet(state, 499)).toBe(false);
+    expect(shieldFrame(state, 500).flash).toBeNull();
+    expect(quiet(state, 500)).toBe(true);
     state = advanceShield(state, sample({ health: 0.87 }), 900);
-    expect(shieldFrame(state, 900)).toMatchObject({ solid: 0.87, flakes: [] });
+    expect(shieldFrame(state, 900)).toMatchObject({ solid: 0.87, flakes: [], flash: null });
     expect(quiet(state, 900)).toBe(true);
   });
-  it('gives up the flight when a hit lands in the middle of it', () => {
+  it('judges a gain by the reported health, not by the steps the rim is drawn in', () => {
+    const lit = (before: number, after: number) => {
+      const at = (healthExact: number) => sample({ health: healthStep(healthExact), healthExact });
+      return shieldFrame(advanceShield(initialShieldState(at(before), 0), at(after), 0), 0).flash !== null;
+    };
+    expect([lit(0.4, 0.461), lit(0.17, 0.2299), lit(0.941, 1)]).toEqual([true, false, false]);
+    for (let seed = 1; seed <= 300; seed++) {
+      const random = randomizer(seed), before = random(), after = before + random() * (1 - before);
+      if (Math.abs(after - before - 0.06) > 1e-9) expect(lit(before, after), `${before} to ${after}`).toBe(after - before > 0.06);
+    }
+  });
+  it('puts the light of a potion out when a hit lands under it', () => {
     let state = initialShieldState(sample({ health: 0.2 }), 0);
     state = advanceShield(state, sample({ health: 0.9 }), 0);
     state = advanceShield(state, sample({ health: 0.4 }), 200);
-    expect(shieldFrame(state, 200).solid).toBe(0.4);
-    expect(shieldFrame(state, 200).flakes.every(f => f.kind === 'falling')).toBe(true);
+    expect(shieldFrame(state, 201)).toMatchObject({ solid: 0.4, flash: null });
+    expect(shieldFrame(state, 201).flakes.length).toBeGreaterThan(0);
   });
-  it('always settles on the reported health after random changes', () => {
+  it('never shows any other health than the reported one, whatever happens', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const random = randomizer(seed);
       let state = initialShieldState(sample({ health: random() }), 0), now = 0, health = 0;
@@ -83,10 +88,11 @@ describe('shield health pieces', () => {
         now += 20 + random() * 600;
         health = random() < 0.2 ? 1 : random();
         state = advanceShield(state, sample({ health }), now);
-        const { solid } = shieldFrame(state, now);
-        expect(solid).toBeLessThanOrEqual(health);
+        const { solid, flash } = shieldFrame(state, now);
+        expect(solid).toBe(health);
+        if (flash) expect(flash.to).toBeLessThanOrEqual(health);
       }
-      expect(shieldFrame(state, now + 1000)).toMatchObject({ solid: health, flakes: [], flash: 0 });
+      expect(shieldFrame(state, now + 1000)).toMatchObject({ solid: health, flakes: [], flash: null });
     }
   });
   it('neither falls nor flies when the rim stops showing resources', () => {
@@ -159,6 +165,7 @@ describe('shield time axis', () => {
           check(item.x <= last.x && item.foot <= last.foot && item.lift <= last.lift, item.id + ' goes back');
           if (item.remaining > last.remaining) seen.held++;
         }
+        for (const { id, run } of drawn.waiting) check(before.get(id)?.run !== run, id + ' leaves the axis to wait again');
         if (drawn.hiddenHelpful + drawn.hiddenHarmful) seen.crowded++;
         for (const { id, startedAt } of state.arrivals) {
           const light = id + '@' + startedAt;
@@ -203,8 +210,8 @@ describe('shield time axis', () => {
     const first = shieldFrame(state, 0);
     state = advanceShield(state, sample({ events: [event('a', 100, 12), event('b', 100, 11)] }), 100);
     const places = (axis: readonly AxisItem[]) => axis.map(item => [item.id, item.x]);
-    expect(places(first.axis)).toEqual([['a', 342], ['b', 372]]);
-    expect(places(shieldFrame(state, 100, first.axis).axis)).toEqual([['a', 342], ['b', 372]]);
+    expect(places(first.axis)).toEqual([['a', 294], ['b', 324]]);
+    expect(places(shieldFrame(state, 100, first.axis).axis)).toEqual([['a', 292], ['b', 322]]);
   });
   it('holds an icon whose end slips a little, and moves it back when it was renewed', () => {
     const start = initialShieldState(sample({ events: [event('a', 0, 5)] }), 0);
@@ -242,6 +249,20 @@ describe('shield time axis', () => {
     expect(state.arrivals).toHaveLength(1);
     expect(quiet(settleShield(state, 5000), 5000)).toBe(true);
   });
+  it('lands an effect once while slow time holds its last second', () => {
+    for (const interval of [500, 1000]) {
+      let state = initialShieldState(sample({ events: [event('a', 0, 1)] }), 0), landings = 0;
+      const seen = new Set<number>();
+      const look = () => { for (const { startedAt } of state.arrivals) if (!seen.has(startedAt)) { seen.add(startedAt); landings++; } };
+      for (let now = 50; now <= 6000; now += 50) {
+        state = settleShield(state, now); look();
+        if (now % interval === 0) { state = advanceShield(state, sample({ events: now < 4000 ? [event('a', now, 1)] : [] }), now); look(); }
+      }
+      expect(landings, `a packet every ${interval} ms`).toBe(1);
+      // Once it is really over, the same effect used again is a new one.
+      expect(shieldFrame(advanceShield(state, sample({ events: [event('a', 6000, 9)] }), 6000), 6000).axis).toHaveLength(1);
+    }
+  });
   it('tells a dispelled effect from one that ran out', () => {
     const state = initialShieldState(sample({ events: [event('a', 0, 20)] }), 0);
     expect(shieldFrame(advanceShield(state, sample(), 5000), 5000).arrivals).toHaveLength(0);
@@ -258,22 +279,24 @@ describe('shield time axis', () => {
     // A partial packet repeats the old value and must not push the end back.
     state = advanceShield(state, sample({ voiceSec: 20 }), 5000);
     expect(shieldFrame(state, 5000)).toMatchObject({ voice: { remaining: 15, recovered: 0.25 } });
-    expect(shieldFrame(state, 5000).axis[0]).toMatchObject({ id: 'voice', harmful: false });
+    // The next picture is due as the number changes, with or without an effect on its way.
+    expect(nextShieldFrame(state, 5600)).toBe(401);
+    expect(nextShieldFrame(advanceShield(state, sample({ voiceSec: 20, events: [event('a', 5000, 50)] }), 5600), 5600)).toBe(401);
     state = advanceShield(state, sample({ voiceSec: 0 }), 20050);
-    expect(shieldFrame(state, 20050).arrivals).toHaveLength(1);
-    expect(shieldFrame(state, 20600).voiceGlow).toBeGreaterThan(0.8);
-    expect(shieldFrame(state, 21700)).toMatchObject({ voiceGlow: 0, voice: { remaining: 0, recovered: 1 } });
-    expect(quiet(advanceShield(state, sample({ voiceSec: 0 }), 21700), 21700)).toBe(true);
+    expect(shieldFrame(state, 20050)).toMatchObject({ voiceGlow: 1, voice: { remaining: 0, recovered: 1 } });
+    expect(shieldFrame(state, 21200).voiceGlow).toBe(0);
+    expect(quiet(advanceShield(state, sample({ voiceSec: 0 }), 21200), 21200)).toBe(true);
   });
-  it('shows a shout at once, on the axis or off it, and glows without delay where there is no axis', () => {
+  it('shows a shout and its return at once, and never on the axis', () => {
     for (const showAxis of [true, false]) {
       const ready = initialShieldState(sample({ showAxis, voiceSec: 0 }), 0), drawn = shieldFrame(ready, 0);
       const used = advanceShield(ready, sample({ showAxis, voiceSec: 3 }), 1000), cooling = shieldFrame(used, 1000, drawn.axis);
+      expect(cooling).toMatchObject({ axis: [], later: null, hiddenHelpful: 0, voice: { remaining: 3 } });
       expect(isSameScene(drawn, cooling)).toBe(false);
       expect(isSameScene(cooling, shieldFrame(advanceShield(used, sample({ showAxis, voiceSec: 2.9 }), 1100), 1100, cooling.axis))).toBe(true);
       const back = advanceShield(used, sample({ showAxis, voiceSec: 0 }), 4000);
       expect(isSameScene(cooling, shieldFrame(back, 4000, cooling.axis))).toBe(false);
-      expect(shieldFrame(back, 4000).voiceGlow).toBe(showAxis ? 0 : 1);
+      expect(shieldFrame(back, 4000)).toMatchObject({ voiceGlow: 1, arrivals: [] });
     }
   });
   it('counts a shout as used again only when its cooldown grows', () => {
@@ -285,34 +308,49 @@ describe('shield time axis', () => {
     state = advanceShield(state, sample({ voiceSec: 20 }), 1000);
     expect(shieldFrame(state, 1000).voice).toMatchObject({ run: 1000, remaining: 20, recovered: 0 });
   });
-  it('leaves a shout without room on the axis to its cell', () => {
-    const state = initialShieldState(sample({ events: [event('a', 0, 50)], voiceSec: 53 }), 0);
-    expect(shieldFrame(state, 0)).toMatchObject({ axis: [{ id: 'a' }], hiddenHelpful: 0, voice: { remaining: 53 } });
-    expect(shieldFrame(initialShieldState(sample({ voiceSec: 90 }), 0), 0)).toMatchObject({ axis: [], later: null });
-  });
   it('does not celebrate a shout that was only unequipped', () => {
     const state = initialShieldState(sample({ voiceSec: 1 }), 0);
-    expect(shieldFrame(advanceShield(state, sample({ voiceSec: null }), 500), 500).arrivals).toHaveLength(0);
+    expect(shieldFrame(advanceShield(state, sample({ voiceSec: null }), 500), 500).voiceGlow).toBe(0);
   });
-  it('lands a shout once even if the last packet keeps repeating', () => {
+  it('stops with the glow of a shout when its cell is hidden', () => {
+    const back = advanceShield(initialShieldState(sample({ voiceSec: 1 }), 0), sample({ voiceSec: 0 }), 1000);
+    expect(quiet(back, 1100)).toBe(false);
+    expect(quiet(advanceShield(back, sample({ voiceSec: null }), 1100), 1100)).toBe(true);
+  });
+  it('brings a shout back once even if the last packet keeps repeating', () => {
     let state = settleShield(initialShieldState(sample({ voiceSec: 2 }), 0), 2401);
-    expect(state.arrivals).toHaveLength(1);
+    expect(shieldFrame(state, 2401).voiceGlow).toBe(1);
     state = advanceShield(state, sample({ voiceSec: 2 }), 2500);
     expect(shieldFrame(state, 2500)).toMatchObject({ axis: [], voice: { remaining: 0, recovered: 1 } });
     state = advanceShield(state, sample({ voiceSec: 0 }), 2600);
-    expect(state.arrivals).toHaveLength(1);
+    expect(shieldFrame(state, 2600).voiceGlow).toBeLessThan(0.9);
   });
-  it('keeps new icons apart, near their time and on the bar, and counts the rest', () => {
+  it('keeps new icons apart, near their time and on the bar, lets the first of the rest wait and counts the others', () => {
     let crowded = 0;
     for (let seed = 1; seed <= 500; seed++) {
       const random = randomizer(seed);
       const events = Array.from({ length: Math.floor(random() * 14) }, (_, i) => ({ ...event('e' + i, 0, 1), run: 0, remaining: random() < 0.2 ? 60 + random() * 4000 : random() * 60, harmful: random() < 0.4 }));
       const maximum = 1 + Math.floor(random() * 10);
-      const { items, hiddenHelpful, hiddenHarmful } = layoutAxis(events, maximum);
+      const { items, waiting, hiddenHelpful, hiddenHarmful } = layoutAxis(events, maximum);
+      const placed = new Set([...items, ...waiting].map(i => i.id));
       if (items.length > 4 && hiddenHelpful + hiddenHarmful > 0) crowded++;
-      expect(items.length).toBeLessThanOrEqual(maximum);
-      expect(hiddenHarmful).toBe(events.filter(e => e.harmful && !items.some(i => i.id === e.id)).length);
-      expect(items.length + hiddenHelpful + hiddenHarmful).toBe(events.length);
+      expect(placed.size).toBe(items.length + waiting.length);
+      expect(placed.size).toBeLessThanOrEqual(maximum);
+      expect(hiddenHarmful).toBe(events.filter(e => e.harmful && !placed.has(e.id)).length);
+      expect(placed.size + hiddenHelpful + hiddenHarmful).toBe(events.length);
+      // Something harmful is never left to the count alone, and a long effect of the player's own always is.
+      if (hiddenHarmful) expect([...items, ...waiting].some(i => i.harmful)).toBe(true);
+      expect(waiting.every(i => i.harmful || i.remaining <= 60)).toBe(true);
+      // The limit hides nothing while it is not reached: only a lack of room on the bar does.
+      if (placed.size < maximum) {
+        const free = layoutAxis(events, events.length + 1);
+        expect([...free.items, ...free.waiting].map(i => i.id)).toEqual([...placed]);
+      }
+      for (const harmful of [true, false]) {
+        const first = waiting.filter(i => i.harmful === harmful);
+        expect(first.length).toBeLessThanOrEqual(1);
+        if (first.length && maximum >= events.length) expect(events.filter(e => e.harmful === harmful && !placed.has(e.id) && e.remaining <= 60).every(e => e.remaining >= first[0].remaining)).toBe(true);
+      }
       for (const harmful of [true, false]) {
         const row = items.filter(i => i.harmful === harmful);
         for (let i = 0; i < row.length; i++) {
@@ -330,25 +368,62 @@ describe('shield time axis', () => {
     const at = (id: string, remaining: number) => ({ ...event(id, 0, 1), run: 0, remaining });
     const places = (axis: readonly AxisItem[]) => axis.map(item => [item.id, item.x]);
     const drawn = layoutAxis([at('a', 12)], 6).items;
-    expect(places(layoutAxis([at('a', 12), at('b', 10)], 6, drawn).items)).toEqual([['b', 312], ['a', 342]]);
-    const { items, hiddenHelpful } = layoutAxis(['a', 'b', 'c', 'd', 'e'].map(id => at(id, 60)), 6);
+    expect(places(layoutAxis([at('a', 12), at('b', 10)], 6, drawn).items)).toEqual([['b', 264], ['a', 294]]);
+    const { items, waiting, hiddenHelpful } = layoutAxis(['a', 'b', 'c', 'd', 'e'].map(id => at(id, 60)), 6);
     expect(items.map(item => item.x)).toEqual([AXIS_END - AXIS_SPACING, AXIS_END]);
-    expect(hiddenHelpful).toBe(3);
+    expect(waiting.map(item => item.id)).toEqual(['c']);
+    expect(hiddenHelpful).toBe(2);
     // One that ends sooner is not pushed out of the way: the new one waits its turn.
-    expect(places(layoutAxis([at('a', 57), at('b', 60)], 6, layoutAxis([at('a', 57)], 6).items).items)).toEqual([['a', 432]]);
+    expect(places(layoutAxis([at('a', 57), at('b', 60)], 6, layoutAxis([at('a', 57)], 6).items).items)).toEqual([['a', 430]]);
+  });
+  it('counts only what is shown against the limit', () => {
+    const at = (remaining: number, harmful = false) => ({ ...event((harmful ? 'bad' : 'mine') + remaining, 0, 1, harmful), run: 0, remaining });
+    const mine = [5, 10, 15, 25].map(remaining => at(remaining)), bad = [57, 60].map(remaining => at(remaining, true));
+    const before = layoutAxis([...mine, ...bad], 6);
+    const after = layoutAxis([...mine, ...bad, at(90, true)], 6, before.items);
+    expect(after.items.map(i => i.id)).toEqual(['mine5', 'mine10', 'mine15', 'mine25', 'bad57']);
+    expect(after).toMatchObject({ waiting: [{ id: 'bad60' }], hiddenHelpful: 0, hiddenHarmful: 1 });
+  });
+  it('leaves an icon on the axis when slow time puts its end past the last minute again', () => {
+    let state = initialShieldState(sample({ events: [event('a', 0, 61, true), event('mine', 0, 30)] }), 0), frame = shieldFrame(state, 0);
+    const places: number[] = [];
+    for (let now = 100; now <= 4000; now += 100) {
+      state = advanceShield(state, sample({ events: [event('a', now, 61, true), event('mine', now, 30)] }), now);
+      frame = shieldFrame(state, now, frame.axis);
+      const item = frame.axis.find(({ id }) => id === 'a');
+      expect(Boolean(item) || !places.length, `on the axis at ${now}`).toBe(true);
+      if (item) places.push(item.x);
+    }
+    expect(places.length).toBeGreaterThan(20);
+    expect(places).toEqual([...places].sort((a, b) => b - a));
   });
   it('keeps harmful effects under a tight limit', () => {
     const events = [1, 2, 3, 40].map(remaining => ({ ...event('e' + remaining, 0, remaining, remaining === 40), run: 0, remaining }));
     expect(layoutAxis(events, 1).items.map(i => i.id)).toEqual(['e40']);
+    const long = { ...event('long', 0, 90, true), run: 0, remaining: 90 };
+    expect(layoutAxis([...events.slice(0, 3), long], 1)).toMatchObject({ items: [], waiting: [{ id: 'long' }], hiddenHelpful: 3, hiddenHarmful: 0 });
+  });
+  it('names a long harmful effect past the end, and moves it onto the axis in its last minute', () => {
+    const state = initialShieldState(sample({ events: [event('mine', 0, 50), event('food', 0, 900), event('slow', 0, 89, true), event('weak', 0, 200, true)] }), 0);
+    const far = shieldFrame(state, 0);
+    expect(far).toMatchObject({ axis: [{ id: 'mine' }], waiting: [{ id: 'slow', remaining: 89 }], hiddenHelpful: 1, hiddenHarmful: 1, later: null });
+    expect(keepDrawn(far, shieldFrame(state, 400, far.axis)).waiting).toBe(far.waiting);
+    expect(keepDrawn(far, shieldFrame(state, 1400, far.axis)).waiting).not.toBe(far.waiting);
+    const near = shieldFrame(state, 29500, far.axis);
+    expect(near).toMatchObject({ axis: [{ id: 'mine' }, { id: 'slow' }], waiting: [{ id: 'weak' }], hiddenHarmful: 0 });
+    expect(isSameScene(far, near)).toBe(false);
+  });
+  it('tells of a harmful effect first when nothing is near enough for the axis', () => {
+    const state = initialShieldState(sample({ events: [event('food', 0, 90), event('slow', 0, 300, true), event('blessing', 0, 900)] }), 0);
+    expect(shieldFrame(state, 0)).toMatchObject({ axis: [], waiting: [], later: { event: { id: 'slow' }, others: 2 } });
   });
   it('stops as soon as the light of an arrival is out, and waits only for the glow of the shout', () => {
     const effect = advanceShield(initialShieldState(sample({ events: [event('a', 0, 1)] }), 0), sample(), 1000);
     expect(quiet(effect, 1890)).toBe(false);
     expect(quiet(effect, 1900)).toBe(true);
     const shout = advanceShield(initialShieldState(sample({ voiceSec: 1 }), 0), sample({ voiceSec: 0 }), 1000);
-    expect(shieldFrame(shout, 2500).voiceGlow).toBeGreaterThan(0);
-    expect(quiet(shout, 2500)).toBe(false);
-    expect(quiet(shout, 2600)).toBe(true);
+    expect(quiet(shout, 2140)).toBe(false);
+    expect(quiet(shout, 2150)).toBe(true);
   });
   it('moves icons in whole steps and draws again only what looks different', () => {
     const events = [event('soon', 0, 9), event('late', 0, 50), event('bad', 0, 30, true)];

@@ -12,7 +12,7 @@ describe('shield geometry', () => {
       const paths = [healthRim(share), poolRim('magicka', share), poolRim('stamina', share)]
         .flatMap(part => Object.values(part).flatMap(value => typeof value === 'object' ? Object.values(value) : [value]))
         .filter(value => typeof value === 'string');
-      for (const path of [...paths, healthArc(share), voiceFill(share), arrivalArc(true, share), arrivalArc(false, share)]) {
+      for (const path of [...paths, healthArc(share / 2, share), voiceFill(share), arrivalArc(true, share), arrivalArc(false, share)]) {
         expect(path).not.toMatch(/NaN|undefined|Infinity/);
       }
     }

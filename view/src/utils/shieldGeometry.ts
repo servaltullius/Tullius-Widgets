@@ -180,8 +180,9 @@ export function healthPiece(index: number) {
   };
 }
 
-export function healthArc(share: number): string {
-  return share > 0 ? arc(RIM_MIDDLE, HEALTH_FROM, HEALTH_FROM + HEALTH_SWEEP * share) : '';
+/** Part of the health rim, between two shares of it. */
+export function healthArc(from: number, to: number): string {
+  return to > from ? arc(RIM_MIDDLE, HEALTH_FROM + HEALTH_SWEEP * from, HEALTH_FROM + HEALTH_SWEEP * to) : '';
 }
 
 /** The boards of the shield's face. */
@@ -201,6 +202,8 @@ export function voiceFill(recovered: number): string {
 
 // The time axis runs from the clasp on the rim. Near the shield a second is wide, far away narrow.
 export const AXIS_LIMIT_SEC = 60;
+/** The larger, the more even the seconds. At 8 the last 45 of them, where most effects start, get half the axis. */
+const AXIS_EVENNESS = 8;
 export const AXIS_CLASP = SHIELD_CENTER + 79;
 export const AXIS_START = SHIELD_CENTER + 98;
 export const AXIS_LENGTH = 250;
@@ -208,15 +211,17 @@ export const AXIS_END = AXIS_START + AXIS_LENGTH;
 export const AXIS_LIFT = 26;
 /** Icons closer than this would touch. */
 export const AXIS_SPACING = 30;
+/** Beyond the end of the bar: an effect that has no place on it. */
+export const AXIS_WAITING = AXIS_END + 36;
 
 export function axisX(remainingSec: number): number {
   const capped = Math.max(0, Math.min(AXIS_LIMIT_SEC, remainingSec));
-  return AXIS_START + AXIS_LENGTH * Math.log(1 + capped) / Math.log(1 + AXIS_LIMIT_SEC);
+  return AXIS_START + AXIS_LENGTH * Math.log(1 + capped / AXIS_EVENNESS) / Math.log(1 + AXIS_LIMIT_SEC / AXIS_EVENNESS);
 }
 
 /** Pixels per second at the given distance: how soon an icon has moved by one pixel. */
 export function axisSpeed(remainingSec: number): number {
-  return AXIS_LENGTH / Math.log(1 + AXIS_LIMIT_SEC) / (1 + Math.max(0, remainingSec));
+  return AXIS_LENGTH / Math.log(1 + AXIS_LIMIT_SEC / AXIS_EVENNESS) / (AXIS_EVENNESS + Math.max(0, remainingSec));
 }
 
 /** Rim arc lit when something reaches the clasp: up for the player's own, down for harmful. */
