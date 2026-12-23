@@ -6,7 +6,7 @@ import { defaultSettings } from '../../data/defaultSettings';
 import { mergeWithDefaults } from '../../hooks/settingsSchema';
 import { mockStats } from '../../data/mockStats';
 import type { WidgetSettings } from '../../types/settings';
-import type { CombatStats } from '../../types/stats';
+import type { CombatStats, EquippedItemKind } from '../../types/stats';
 import { CompactHudItem } from './CompactHudItem';
 
 const NOW_MS = Date.UTC(2026, 9, 11, 3, 5);
@@ -93,6 +93,10 @@ describe('CompactHudItem', () => {
     expect(text).toContain('(양손)');
     expect(text).not.toContain('긴 활');
     expect(text).not.toContain('12');
+    // Neither hand has a name to compare with a nameless one.
+    expect(render('equipped.leftHand', stats => {
+      Object.assign(stats.equipped, { rightHand: '', leftHand: '', rightHandKind: 'greatsword', leftHandKind: 'greatsword' });
+    }, free)).toContain('(양손)');
     // Two identical one-handed weapons stay separate.
     expect(render('equipped.leftHand', stats => {
       stats.equipped.rightHand = '강철 검';
@@ -100,6 +104,19 @@ describe('CompactHudItem', () => {
       stats.equipped.rightHandKind = 'sword';
       stats.equipped.leftHandKind = 'sword';
     }, free)).toContain('강철 검');
+  });
+
+  it('shows bare hands and a nameless weapon as held, not as an empty slot', () => {
+    const always = structuredClone(defaultSettings);
+    always.equipped.nameDisplay = 'always';
+    const hand = (rightHandKind: EquippedItemKind) => render('equipped.rightHand', stats => {
+      Object.assign(stats.equipped, { rightHand: '', rightHandKind });
+      stats.offense.rightHandDamage = 6;
+    }, always);
+    expect(hand('unarmed')).toMatch(/6.*맨손|맨손.*6/);
+    expect(hand('sword')).toMatch(/6.*\(이름 없음\)|\(이름 없음\).*6/);
+    expect(hand('empty')).toContain('(비어 있음)');
+    expect(hand('empty')).not.toContain('6');
   });
 
   it('marks a capped damage reduction with its raw value', () => {

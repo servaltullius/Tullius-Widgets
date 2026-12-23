@@ -3,7 +3,7 @@ import { t } from '../../i18n/translations';
 import type { EquipNameDisplay, Language } from '../../types/settings';
 import type { CombatStats } from '../../types/stats';
 import { changedSlotNames, type SlotPart } from '../../utils/clusterPresentation';
-import { isLeftHandHeldByTwoHanded } from '../../utils/hudPresentation';
+import { getHandItemName, isLeftHandHeldByTwoHanded } from '../../utils/hudPresentation';
 
 /** Names of what the slots hold, and which of them to label now: on a change, for three seconds. */
 export function useEquipmentNames(slots: SlotPart[], stats: CombatStats, lang: Language, mode: EquipNameDisplay) {
@@ -13,7 +13,7 @@ export function useEquipmentNames(slots: SlotPart[], stats: CombatStats, lang: L
   for (const slot of slots) {
     const held = slot === 'leftHand' && isLeftHandHeldByTwoHanded(stats);
     const name = slot === 'potion' ? (eq.potionCount === null ? '' : eq.potionName)
-      : eq[slot];
+      : slot === 'voice' ? eq.voice : getHandItemName(stats, slot, lang);
     identities[slot] = JSON.stringify([held, name]);
     names[slot] = held ? t(lang, 'clusterTwoHanded') : name || t(lang, 'equippedEmpty');
   }

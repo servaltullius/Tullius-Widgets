@@ -27,6 +27,7 @@ import {
   LOW_RESOURCE_THRESHOLDS,
   getVisibleHudItemIds,
   hasMeaningfulDifference,
+  getHandItemName,
   isLeftHandHeldByTwoHanded,
   type HudVisibility,
   type ItemPresenceContext,
@@ -656,7 +657,7 @@ function FreeHudWidgetItems({
                 icon="rightHand"
                 standardIcon="rightHandEquipped"
                 iconColor="#e85050"
-                value={stats.equipped.rightHand || t(lang, 'equippedEmpty')}
+                value={getHandItemName(stats, 'rightHand', lang) || t(lang, 'equippedEmpty')}
                 helperText={buildClassicEquipDetail(stats, 'right', lang)}
                 visible
                 prominence="secondary"
@@ -672,7 +673,7 @@ function FreeHudWidgetItems({
                 iconColor="#4090e8"
                 value={isLeftHandHeldByTwoHanded(stats)
                   ? t(lang, 'equippedTwoHanded')
-                  : stats.equipped.leftHand || t(lang, 'equippedEmpty')}
+                  : getHandItemName(stats, 'leftHand', lang) || t(lang, 'equippedEmpty')}
                 helperText={isLeftHandHeldByTwoHanded(stats) ? undefined : buildClassicEquipDetail(stats, 'left', lang)}
                 visible
                 prominence="secondary"

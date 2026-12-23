@@ -125,6 +125,8 @@
   "voiceShout": "Shout",
   "voicePower": "Power",
   "equippedEmpty": "(Empty)",
+  "equippedUnarmed": "Unarmed",
+  "equippedNameless": "(No name)",
   "time": "Time",
   "gameDateTime": "Skyrim Date/Time",
   "gameDateTimePattern": "4E {year}, {monthName} {day} {time}",
