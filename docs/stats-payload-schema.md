@@ -172,7 +172,7 @@
 - 날씨 계약:
   - `time.weather`는 `clear | cloudy | rain | snow | indoor | unknown` 중 하나입니다. 비/눈은 하늘의 전환(fade) 상태를 반영하며, 실내는 `indoor`입니다. 구버전 payload에서는 생략될 수 있고 UI는 이전 값(없으면 `unknown`)을 유지합니다.
 - 장착 표시 계약:
-  - `equipped.rightHand`, `equipped.leftHand`는 가능한 경우 인벤토리 표시명(`InventoryEntryData::GetDisplayName`)을 우선 사용합니다.
+  - `equipped.rightHand`, `equipped.leftHand`는 가능한 경우 인벤토리 표시명(`InventoryEntryData::GetDisplayName`)을 우선 사용합니다. 맨손처럼 게임에 이름이 없는 장비는 빈 문자열이고, UI는 `rightHandKind`, `leftHandKind`로 빈손과 구별합니다.
   - 왼손은 주문/무기 외에 방패 슬롯 보강 판별을 포함합니다.
   - `equipped.voice`는 현재 선택된 포효/파워 이름입니다.
   - `equipped.rightHandChargePct`, `equipped.leftHandChargePct`는 무기(지팡이 포함) 마법부여 충전률(0~100)이며, 마법부여가 없으면 `-1`입니다.

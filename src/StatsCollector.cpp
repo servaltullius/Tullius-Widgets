@@ -50,11 +50,20 @@ static RE::TESForm* GetEquippedForm(RE::PlayerCharacter* player, bool leftHand)
     return nullptr;
 }
 
+// For an item without a name, such as bare hands, GetDisplayName returns this text instead.
+static bool IsMissingName(const char* name)
+{
+    auto* gameSettings = RE::GameSettingCollection::GetSingleton();
+    const auto* missingName = gameSettings ? gameSettings->GetSetting("sMissingName") : nullptr;
+    const char* text = missingName ? missingName->GetString() : nullptr;
+    return text && std::string_view(name) == text;
+}
+
 static std::string GetEquippedName(RE::PlayerCharacter* player, bool leftHand)
 {
     if (!player) return "";
     if (auto* entry = player->GetEquippedEntryData(leftHand)) {
-        if (const char* displayName = entry->GetDisplayName(); displayName && displayName[0] != '\0') {
+        if (const char* displayName = entry->GetDisplayName(); displayName && displayName[0] != '\0' && !IsMissingName(displayName)) {
             return displayName;
         }
         if (auto* object = entry->object) {
