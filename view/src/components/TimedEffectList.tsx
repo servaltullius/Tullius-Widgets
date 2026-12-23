@@ -27,6 +27,7 @@ import type { EffectCategory, TimedEffect } from '../types/stats';
 import { CompactIconThemeContext, getCompactStatArt } from './compact/compactIconTheme';
 import { ClusterIcon } from './cluster/ClusterIcon';
 import { fitEffectRows, MIN_CLUSTER_EFFECT_HEIGHT } from '../utils/clusterPresentation';
+import { effectIconName, formatCompactRemaining } from '../utils/timedEffectText';
 import { useEffectListFit } from '../hooks/useEffectListFit';
 
 const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
@@ -88,14 +89,6 @@ interface TimedEffectListProps {
   cluster?: boolean;
   previewEmpty?: boolean;
   variant?: 'card' | 'compact';
-}
-
-function formatCompactRemaining(value: number): string {
-  const total = Math.max(0, Math.round(value));
-  if (total < 60) return `${total}s`;
-  const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes}:${String(total % 60).padStart(2, '0')}`;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 
 function formatRemainingSec(value: number): string {
@@ -214,7 +207,7 @@ export function TimedEffectList({
           >
             <span className="tw-ceffect-name">
               {(() => {
-                if (cluster) return <ClusterIcon name={effect.category === 'fire' && effect.isDebuff ? 'effect-fire' : effect.category}
+                if (cluster) return <ClusterIcon name={effectIconName(effect)}
                   packName={effect.category} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[effect.category]} />;
                 const art = getCompactStatArt(iconSource, effect.category);
                 if (art) {
