@@ -41,6 +41,8 @@ test('stats collector writer still emits core payload contract sections', () => 
   assert.match(statsWriterText, /\\"leftHandPoisonCount\\"/);
   assert.match(statsWriterText, /\\"ammoCount\\"/);
   assert.match(statsWriterText, /\\"rightHandChargePct\\"/);
+  assert.match(statsWriterText, /\\"conditions\\"/);
+  assert.match(statsWriterText, /\\"element\\"/);
 });
 
 test('stats collector assigns each resource maximum by name after initializing player info', () => {
