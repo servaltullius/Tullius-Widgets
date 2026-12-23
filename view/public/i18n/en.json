@@ -99,6 +99,8 @@
   "clusterShapeHint": "The shield loses iron plates from its rim as health drops. Timed effects slide toward it along a time axis, and the shout cooldown counts down in the top cell.",
   "clusterShieldResources": "Show health, magicka and stamina on the rim",
   "clusterShieldResourcesHint": "The half away from the time axis is health. On the axis side, magicka is above and stamina below. Iron is what is left, bare wood is what is lost. In a fight or with a weapon out, what is left of magicka and stamina is also shown as a number.",
+  "clusterShieldConditions": "Show fire, frost, poison and diseases on the shield",
+  "clusterShieldConditionsHint": "Flames rise from the rim while you burn, ice grows out of it when frost hits you, and poison drips from it while you are poisoned. Diseases and a vampire's need for blood get a small mark at the top of the shield.",
   "clusterShieldAxisHint": "Attached effects ending within 60 seconds move along the time axis beside the shield. Your effects are above it, harmful effects below. A harmful effect longer than that waits at the end with its time.",
   "clusterAnchorLabel": "Cluster corner",
   "clusterSizeLabel": "Cluster size",

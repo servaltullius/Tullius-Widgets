@@ -119,7 +119,8 @@ describe('settingsSchema', () => {
   it('keeps the standard cluster shape for saves without one and round-trips the shield through a layout slot', () => {
     const general = { hudStyle: 'compact', compactLayout: 'cluster' };
     const saved = (cluster: object) => mergeWithDefaults({ schemaVersion: 8, general, cluster }, { preset: true });
-    expect(saved({}).cluster).toMatchObject({ shape: 'standard', shieldResources: true });
+    expect(saved({}).cluster).toMatchObject({ shape: 'standard', shieldResources: true, shieldConditions: true });
+    expect(saved({ shieldConditions: false }).cluster.shieldConditions).toBe(false);
     expect(saved({ shape: 'round', shieldResources: 'no' }).cluster).toMatchObject({ shape: 'standard', shieldResources: true });
     const shield = saved({ shape: 'shield', shieldResources: false });
     expect(shield.cluster).toMatchObject({ shape: 'shield', shieldResources: false });

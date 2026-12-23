@@ -5,13 +5,13 @@ import { formatSlotCount, readEquipmentSlot, type EquipmentSlotReading } from '.
 import { INK } from '../../utils/shieldColors';
 import { polar, SHIELD_SIZE, type Pool } from '../../utils/shieldGeometry';
 import { ironColor } from '../../utils/shieldDrawing';
-import { isShieldResting, isVoiceCooling, shieldModel, shieldSample } from '../../utils/shieldPresentation';
+import { isShieldResting, isVoiceCooling, shieldModel, shieldSample, type ShieldBadge } from '../../utils/shieldPresentation';
 import { CompactIconThemeContext, getCompactSlotArt } from '../compact/compactIconTheme';
 import type { ChipProps } from './ClusterChips';
 import { ClusterIcon } from './ClusterIcon';
 import { EquipmentNameLabel } from './EquipmentNameLabel';
 import { ShieldAxis } from './ShieldAxis';
-import { ShieldFace, ShieldRim, ShieldVoice } from './ShieldCanvas';
+import { ShieldAilment, ShieldFace, ShieldRim, ShieldVoice } from './ShieldCanvas';
 import { ShieldSide } from './ShieldSide';
 import { useEquipmentNames } from './useEquipmentNames';
 import { useShieldClock, useShieldPart, type ShieldClock } from './useShieldFrame';
@@ -24,7 +24,8 @@ const THEME_ART_MARGIN = 9;
 const LOW_CHARGE = 20;
 /** Light enough to read on the shield and past its rim. */
 const VITAL_INK = { health: '#ff7a6a', magicka: '#8db8f5', stamina: '#a6de87' } as const;
-const BADGE = polar(101, 60);
+/** Badges line up over the top, clear of the magicka number and the time axis, and as close to the rim as they fit. */
+const BADGE_RADIUS = 97, BADGE_FROM = 22, BADGE_STEP = 25;
 
 function CellIcon({ x, y, size, themed, ...icon }: { x: number; y: number; size: number; themed: boolean; name: string; hand?: 'left' | 'right'; color?: string; defaultArt?: boolean }) {
   const drawn = themed && !icon.defaultArt ? size + THEME_ART_MARGIN : size;
@@ -55,6 +56,16 @@ function HandCell({ slot, reading, twoHanded, engaged, themed }: {
       <i style={{ width: charge + '%', background: lowCharge ? 'var(--c-warn)' : '#a991e8' }} /></span>}
     {engaged && poison > 0 && <small key={'poison' + poison} style={{ top: 2 }}><Droplet size={9} fill="currentColor" aria-hidden="true" />{poison}</small>}
   </div>;
+}
+
+function Badge({ kind, count, place, right }: ShieldBadge & { place: number; right: boolean }) {
+  const [x, y] = polar(BADGE_RADIUS, BADGE_FROM - BADGE_STEP * place);
+  return <span className="cluster-shield-badge" data-badge={kind} style={{ left: right ? SHIELD_SIZE - x : x, top: y }}>
+    {kind === 'vampire' ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M2 6C8 3.6 16 3.6 22 6L20.4 10H18.6L16.4 19L13.6 10H10.4L7.6 19L5.4 10H3.6Z" />
+    </svg> : <ClusterIcon name={kind === 'disease' ? 'disease' : 'weight'} size={18} />}
+    {count !== null && <b key={count}>{count}</b>}
+  </span>;
 }
 
 function Ammo({ count }: { count: number | null }) {
@@ -98,6 +109,7 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
   const { potionKind } = stats.equipped;
   const need = potionKind === 'other' || shield[potionKind] > 0.5 ? undefined : VITAL_INK[potionKind];
   // The companion of the Dororong theme hides behind the plates and shows more as they fall off.
+  // The second badge takes the place where it looks out.
   const companion = themed ? getCompactSlotArt(source, 'unarmed', 'right') : undefined;
   const scale = resting ? REST_SCALE : 1;
   const fit = placement + scale;
@@ -105,7 +117,8 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
   return <div className="cluster-shield" data-right={right} data-up={up} data-engaged={engaged} data-resting={resting}>
     <div className="cluster-shield-body" ref={body} style={{ width: SHIELD_SIZE * scale, height: SHIELD_SIZE * scale }}>
       <div className="cluster-shield-plate" style={{ transform: `scale(${scale})` }}>
-        {companion && <img className="cluster-shield-companion" src={companion} alt="" width={60} height={60} data-low={shield.low} />}
+        <ShieldAilment clock={clock} right={right} fit={fit} />
+        {companion && shield.badges.length < 2 && <img className="cluster-shield-companion" src={companion} alt="" width={60} height={60} data-low={shield.low} />}
         <ShieldFace engaged={engaged} sneaking={shield.sneaking} density={Math.min(1.16, settings.general.opacity / DEFAULT_OPACITY)}
           hurt={shield.healthText !== null} low={shield.low} levelUp={shield.levelUp} fit={fit} />
         {shown('voice') && <ShieldVoice clock={clock} fit={fit} />}
@@ -130,11 +143,10 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
         {shield.healthText !== null
           ? <b key={shield.healthText} className="cluster-shield-health" data-low={shield.low}>{shield.healthText}<small>%</small></b>
           : companion && <span className="cluster-shield-face" data-gold={shield.levelUp}><img src={companion} alt="" width={74} height={74} /></span>}
-        {shield.encumbered && <span className="cluster-shield-badge" data-badge="encumbered" style={{ left: right ? SHIELD_SIZE - BADGE[0] : BADGE[0], top: BADGE[1] }}>
-          <ClusterIcon name="weight" size={18} /></span>}
+        {shield.badges.map((badge, place) => <Badge key={badge.kind} {...badge} place={place} right={right} />)}
         {axis && <ShieldAxis clock={clock} right={right} fit={fit} />}
       </div>
-      {labelled.length > 0 && <EquipmentNameLabel slots={labelled} names={names} host={body} placement={fit} outside={{ up, right }} />}
+      {labelled.length > 0 && <EquipmentNameLabel slots={labelled} names={names} host={body} placement={fit + shield.badges.map(({ kind, count }) => kind + count).join()} outside={{ up, right }} />}
     </div>
     <ShieldSide model={model} stats={stats} settings={settings} lang={lang} nowMs={nowMs} later={later} axis={axis || (engaged && sample.showAxis)} />
   </div>;
