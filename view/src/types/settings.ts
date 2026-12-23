@@ -61,7 +61,13 @@ export interface ClusterLayoutRow {
 
 export type ClusterLayouts = Partial<Record<ClusterId, ClusterLayoutRow>>;
 
+/** 'shield' draws the cluster as a round shield: iron on its rim is what is left, bare wood what is lost. */
+export type ClusterShape = 'standard' | 'shield';
+
 export interface ClusterPreferences {
+  shape: ClusterShape;
+  /** Shield only: draw health, magicka and stamina on the rim. The bars keep their own part switches. */
+  shieldResources: boolean;
   anchor: CompactAnchor;
   size: WidgetSize;
   contextRow: 'auto' | 'both';
