@@ -68,6 +68,8 @@ export interface ClusterPreferences {
   shape: ClusterShape;
   /** Shield only: draw health, magicka and stamina on the rim. The bars keep their own part switches. */
   shieldResources: boolean;
+  /** For the shield: fire, frost and poison around it, and marks for lasting trouble. */
+  shieldConditions: boolean;
   anchor: CompactAnchor;
   size: WidgetSize;
   contextRow: 'auto' | 'both';

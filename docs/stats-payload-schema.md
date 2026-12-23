@@ -84,6 +84,13 @@
     "staminaPct": 100.0,
     "carryPct": 54.0
   },
+  "conditions": {
+    "burning": false,
+    "chilled": false,
+    "poisoned": false,
+    "diseases": 0,
+    "vampireStage": 0
+  },
   "timedEffects": [
     {
       "instanceId": 102,
@@ -96,6 +103,7 @@
       "effectFormId": 67890,
       "category": "other",
       "magnitude": 20.0,
+      "element": "none",
       "spellFormId": 112233
     }
   ],
@@ -148,7 +156,13 @@
 - 고빈도 fast 동기화 payload에서는 `timedEffects`가 생략될 수 있으며, UI는 이전 목록을 유지해야 합니다.
 - 지속 효과 표시 보조:
   - `timedEffects[].category`는 효과가 바꾸는 대상(주 액터 값/원형)에 따른 아이콘 분류입니다: `health | magicka | stamina | fire | frost | shock | magic | poison | disease | armor | speed | weight | water | invisibility | paralysis | vision | cloak | time | ethereal | skill | other`.
+  - `timedEffects[].element`는 해로운 효과가 무엇으로 이루어졌는지입니다: `none | fire | frost | shock | poison`. `category`는 효과가 바꾸는 대상이라서, 체력을 깎는 독은 `category: "health"`, `element: "poison"`입니다. 구버전 payload에는 없으며 UI는 `none`으로 봅니다.
   - `timedEffects[].magnitude`는 효과 크기(엔진 magnitude)이며, UI는 수치형 분류에서만 표시합니다.
+- 플레이어 상태(`conditions`):
+  - `burning`, `chilled`, `poisoned`: 불·냉기·독 효과가 지금 플레이어의 체력·매지카·스태미나나 그 재생, 이동 속도를 깎거나 몸을 마비시키고 있으면 `true`입니다. 효과의 저항 종류(`resistVariable`)와 주 액터 값으로 판정합니다. 화염 망토처럼 남을 해치는 효과와 저항만 낮추는 효과는 세지 않습니다. 마법 메뉴에 숨겨진 효과와 지속시간이 0인 집중 주문도 셉니다.
+  - `diseases`: 걸린 질병의 수입니다. 질병 하나에 효과가 여러 개 있어도 하나로 셉니다. 효과가 모두 마법 메뉴에 숨겨진 질병은 세지 않습니다.
+  - `vampireStage`: `PlayerVampireQuest`(`000EAFD5`)의 스크립트 속성 `VampireStatus`입니다. 흡혈귀가 아니면 `0`, 막 피를 마셨으면 `1`, 굶을수록 `4`까지 오릅니다. 퀘스트나 스크립트를 찾지 못하면 `0`입니다.
+  - 일시 정지 중에도 보냅니다. 구버전 payload에는 없으며, UI는 없는 값을 이전 값으로 두지 않고 "이상 없음"으로 봅니다.
 - 무기 독:
   - `equipped.rightHandPoisonCount` / `leftHandPoisonCount`는 해당 손 무기에 바른 독의 남은 횟수입니다(없으면 0).
 - 플레이 시간:

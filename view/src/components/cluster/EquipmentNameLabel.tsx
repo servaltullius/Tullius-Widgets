@@ -10,6 +10,7 @@ interface Props {
   slots: SlotPart[];
   names: Partial<Record<SlotPart, string>>;
   host: React.RefObject<HTMLDivElement | null>;
+  /** Changes whenever something the label keeps clear of may have moved. */
   placement: string;
   /** For the shield: keeps the label out of it, on the side the cluster grows toward. */
   outside?: { up: boolean; right: boolean };
@@ -30,7 +31,7 @@ export function EquipmentNameLabel({ slots, names, host, placement, outside }: P
     const target = slot?.getBoundingClientRect() ?? { left: centerX, right: centerX, top: centerY, bottom: centerY };
     const rect = tag.getBoundingClientRect();
     const root = box.closest('.cluster-main');
-    const obstacles = Array.from(root?.querySelectorAll('.cluster-context, .cluster-effects, .cluster-slot, .cluster-level, .cluster-resources, .cluster-shield-companion') ?? [])
+    const obstacles = Array.from(root?.querySelectorAll('.cluster-context, .cluster-effects, .cluster-slot, .cluster-level, .cluster-resources, .cluster-shield-companion, .cluster-shield-badge, .cluster-shield-badge b') ?? [])
       .filter(element => element !== slot)
       .map(element => element.getBoundingClientRect());
     const { x, y } = outside

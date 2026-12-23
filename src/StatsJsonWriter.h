@@ -26,6 +26,7 @@ private:
     void AppendTime(const GameTimeEntry& time);
     void AppendPlayerInfo(const PlayerInfoSnapshot& playerInfo);
     void AppendAlertData(const AlertDataSnapshot& alertData);
+    void AppendConditions(const PlayerConditions& conditions);
     void AppendTimedEffects(const std::vector<TimedEffectEntry>& timedEffects);
 
     std::string json_{};

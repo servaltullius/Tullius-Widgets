@@ -1,7 +1,8 @@
 import type { WidgetSettings } from '../types/settings';
 import type { CombatStats, TimedEffect } from '../types/stats';
 import type { ClusterPresentation } from './clusterPresentation';
-import { resolveExperienceProgress } from './hudPresentation';
+import { getVampireHunger, resolveExperienceProgress } from './hudPresentation';
+import { AILMENTS, type Ailment } from './shieldAilment';
 import { healthStep, poolStep, type Pool } from './shieldGeometry';
 import type { ShieldFrame, ShieldSample, TimedAxisEvent } from './shieldMotion';
 import { effectIconName } from './timedEffectText';
@@ -14,6 +15,23 @@ const HARMFUL_COLORS: Partial<Record<TimedEffect['category'], string>> = {
 const WHOLE = 0.995;
 const share = (percent: number) => percent >= WHOLE * 100 ? 1 : Math.max(0, percent / 100);
 
+export interface ShieldBadge { kind: 'disease' | 'vampire' | 'encumbered'; count: number | null }
+
+function shieldBadges(stats: CombatStats, settings: WidgetSettings): ShieldBadge[] {
+  const { parts, shieldConditions } = settings.cluster;
+  const { diseases } = stats.conditions, hunger = getVampireHunger(stats), { carryWeight, maxCarryWeight } = stats.playerInfo;
+  const badges: ShieldBadge[] = [];
+  if (shieldConditions && diseases > 0) badges.push({ kind: 'disease', count: diseases > 1 ? diseases : null });
+  if (shieldConditions && hunger > 0) badges.push({ kind: 'vampire', count: hunger });
+  if (parts.carryWeight && carryWeight > maxCarryWeight) badges.push({ kind: 'encumbered', count: null });
+  return badges;
+}
+
+function currentAilment({ burning, chilled, poisoned }: CombatStats['conditions']): Ailment | null {
+  const suffered: Record<Ailment, boolean> = { fire: burning, frost: chilled, poison: poisoned };
+  return AILMENTS.find(ailment => suffered[ailment]) ?? null;
+}
+
 export interface ShieldModel {
   /** Shares of 1; all whole when the rim does not show resources. */
   health: number;
@@ -25,7 +43,10 @@ export interface ShieldModel {
   low: boolean;
   engaged: boolean;
   sneaking: boolean;
-  encumbered: boolean;
+  /** Lasting trouble, with a number where there is more to say than that it is there. */
+  badges: readonly ShieldBadge[];
+  /** What the player suffers from at this moment, the first of AILMENTS. */
+  ailment: Ailment | null;
   levelUp: boolean;
 }
 
@@ -43,18 +64,22 @@ export function shieldModel(stats: CombatStats, model: ClusterPresentation, sett
     low: health <= 0.25,
     engaged: model.engaged,
     sneaking: stats.sneaking,
-    encumbered: settings.cluster.parts.carryWeight && !model.vitalsOnly && stats.playerInfo.carryWeight > stats.playerInfo.maxCarryWeight,
+    badges: model.vitalsOnly ? [] : shieldBadges(stats, settings),
+    ailment: settings.cluster.shieldConditions && !model.vitalsOnly ? currentAilment(stats.conditions) : null,
     levelUp: model.level && resolveExperienceProgress(stats.playerInfo).levelUpPending,
   };
 }
 
 function axisEvent(effect: TimedEffect): TimedAxisEvent {
+  // Poison that eats at health is poison here: its own colour and picture say more than a heart does.
+  // Being unable to move says more than what it comes from.
+  const category = effect.element === 'none' || effect.category === 'paralysis' ? effect.category : effect.element;
   return {
     id: effect.stableKey,
-    icon: effectIconName(effect),
-    packIcon: effect.category,
+    icon: effectIconName({ ...effect, category }),
+    packIcon: category,
     harmful: effect.isDebuff,
-    color: effect.isDebuff ? HARMFUL_COLORS[effect.category] ?? '#ff8a70' : '#ece4d0',
+    color: effect.isDebuff ? HARMFUL_COLORS[category] ?? '#ff8a70' : '#ece4d0',
     // The plugin rounds up to whole seconds.
     earliest: effect.snapshotAtMs + (effect.remainingSec - 1) * 1000,
     latest: effect.snapshotAtMs + effect.remainingSec * 1000,
@@ -73,6 +98,7 @@ export function shieldSample(stats: CombatStats, shield: ShieldModel, model: Clu
     magicka: poolStep(shield.magicka),
     stamina: poolStep(shield.stamina),
     healthText: shield.healthText,
+    ailment: shield.ailment,
     magickaText: poolText(shield, 'magicka', stats),
     staminaText: poolText(shield, 'stamina', stats),
     events: showAxis ? stats.timedEffects.map(axisEvent) : [],
@@ -86,7 +112,7 @@ export function shieldSample(stats: CombatStats, shield: ShieldModel, model: Clu
 /** The last moment before the shout is back already counts as ready. */
 export const isVoiceCooling = (voice: ShieldFrame['voice']): boolean => voice.remaining > 0.05;
 
-/** Out of a fight, unhurt and with nothing coming, the shield draws small. */
+/** Out of a fight, unhurt, free of fire, frost and poison and with nothing coming, the shield draws small. */
 export function isShieldResting(shield: ShieldModel, frame: ShieldFrame): boolean {
-  return !shield.engaged && shield.health === 1 && !frame.axis.length && !frame.arrivals.length && !frame.flakes.length;
+  return !shield.engaged && shield.health === 1 && !frame.ailment && !frame.axis.length && !frame.arrivals.length && !frame.flakes.length;
 }

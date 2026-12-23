@@ -21,10 +21,29 @@ int main()
     payload.playerInfo.magickaMax = 115.5f;
     payload.playerInfo.staminaMax = 236.0f;
 
+    payload.conditions = { .burning = true, .chilled = false, .poisoned = true, .diseases = 2, .vampireStage = 3 };
+    payload.timedEffects.push_back({ 7, "Poison", "Damage Health", 4, 10, true, 1, 2, 3, "health", 5.0f, TulliusWidgets::HarmElement::kPoison });
+
     StatsJsonWriter writer;
     const auto json = writer.Build(payload);
     if (TryReadUIntMember(json, { "schemaVersion" }) != 1u) {
         std::fprintf(stderr, "Expected stats schema version 1 in valid JSON\n");
+        return 1;
+    }
+
+    const std::pair<std::string_view, std::string_view> conditions[] = {
+        { "burning", "true" }, { "chilled", "false" }, { "poisoned", "true" }, { "diseases", "2" }, { "vampireStage", "3" },
+    };
+    for (const auto& [key, value] : conditions) {
+        const auto actual = FindMemberToken(json, { "conditions", key }).value_or("<missing>");
+        if (actual != value) {
+            std::fprintf(stderr, "conditions.%s: expected %s, got %s\n",
+                std::string(key).c_str(), std::string(value).c_str(), std::string(actual).c_str());
+            return 1;
+        }
+    }
+    if (json.find(R"("magnitude":5.00,"element":"poison","spellFormId":3})") == std::string::npos) {
+        std::fprintf(stderr, "timedEffects[].element is missing: %s\n", json.c_str());
         return 1;
     }
 

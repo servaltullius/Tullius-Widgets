@@ -1,7 +1,7 @@
 import { CLUSTER_PART_ITEMS } from '../data/clusterRegistry';
 import type { ClusterPart, ClusterSettings, WidgetSettings } from '../types/settings';
 import type { CombatStats } from '../types/stats';
-import { getEffectListTopLimit, getResistanceCap, isArmorOverCap, isResistanceOverCap } from './hudPresentation';
+import { getEffectListTopLimit, getResistanceCap, isArmorOverCap, isResistanceOverCap, LASTING_CONDITIONS_ID } from './hudPresentation';
 
 export const MIN_CLUSTER_EFFECT_HEIGHT = 13;
 
@@ -81,8 +81,9 @@ export function clusterPresentation(stats: CombatStats, settings: WidgetSettings
   const visibleParts: ClusterPart[] = [...resources, ...slots, ...life, ...enabledCombat.map(c => c.part)];
   if (level) visibleParts.push('level');
   if (effects) visibleParts.push('effects');
-  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, effects,
-    itemIds: new Set<string>(visibleParts.map(part => CLUSTER_PART_ITEMS[part])) };
+  const itemIds = new Set<string>(visibleParts.map(part => CLUSTER_PART_ITEMS[part]));
+  if (shield && settings.cluster.shieldConditions && !vitalsOnly) itemIds.add(LASTING_CONDITIONS_ID);
+  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, effects, itemIds };
 }
 export type ClusterPresentation = ReturnType<typeof clusterPresentation>;
 

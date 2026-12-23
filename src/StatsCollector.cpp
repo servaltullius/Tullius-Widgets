@@ -90,12 +90,9 @@ static std::string GetEquippedName(RE::PlayerCharacter* player, bool leftHand)
 
 static bool ShouldDisplayActiveEffect(const RE::ActiveEffect* effect)
 {
-    if (!effect) return false;
-    if (effect->flags.all(RE::ActiveEffect::Flag::kInactive)) return false;
-    if (effect->flags.all(RE::ActiveEffect::Flag::kDispelled)) return false;
+    if (!IsEffectWorking(effect)) return false;
 
     const auto* baseEffect = effect->GetBaseObject();
-    if (!baseEffect) return false;
     if (baseEffect->data.flags.all(RE::EffectSetting::EffectSettingData::Flag::kHideInUI)) return false;
     if (baseEffect->data.flags.all(RE::EffectSetting::EffectSettingData::Flag::kNoDuration)) return false;
 
@@ -282,7 +279,8 @@ static std::vector<TimedEffectEntry> CollectTimedEffects(RE::PlayerCharacter* pl
             GetFormId(baseEffect),
             GetFormId(effect->spell),
             GetEffectCategory(baseEffect),
-            magnitude
+            magnitude,
+            GetHarmElement(effect)
         });
     }
 
@@ -766,6 +764,7 @@ StatsPayload CollectStatsPayload(RE::PlayerCharacter* player)
     const auto playerState = CollectPlayerStateSnapshot(player);
     payload.playerInfo = playerState.playerInfo;
     payload.alertData = playerState.alertData;
+    payload.conditions = CollectPlayerConditions(player);
     payload.timedEffects = CollectTimedEffects(player);
     payload.inCombat = player && player->IsInCombat();
     payload.weaponDrawn = player && player->AsActorState()->IsWeaponDrawn();

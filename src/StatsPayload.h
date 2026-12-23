@@ -7,10 +7,12 @@
 // The evaluator headers only need declarations of the game types.
 namespace RE {
 enum class ActorValue;
+class ActiveEffect;
 class PlayerCharacter;
 }
 
 #include "CriticalChanceEvaluator.h"
+#include "PlayerConditions.h"
 #include "ResistanceEvaluator.h"
 
 namespace TulliusWidgets::StatsCollectorInternal {
@@ -38,6 +40,7 @@ struct TimedEffectEntry {
     std::uint32_t spellFormId;
     std::string category{"other"};  // icon category for the HUD, see GetEffectCategory
     float magnitude{0.0f};
+    HarmElement element{HarmElement::kNone};  // what a harmful effect is made of
 };
 
 struct GameTimeEntry {
@@ -143,6 +146,7 @@ struct StatsPayload {
     GameTimeEntry time{};
     PlayerInfoSnapshot playerInfo{};
     AlertDataSnapshot alertData{};
+    PlayerConditions conditions{};
     std::vector<TimedEffectEntry> timedEffects{};
     bool inCombat{false};
     bool weaponDrawn{false};

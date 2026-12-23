@@ -12,6 +12,10 @@ const VANILLA_BARS = {
 const fight = { ...peaceful, isInCombat: true, weaponDrawn: true, alertData: { healthPct: 45, magickaPct: 70, staminaPct: 50 },
   timedEffects: makeEffects(9).map((effect, i) => ({ ...effect, remainingSec: 3 + i * 6 })),
   equipped: { ...peaceful.equipped, voiceCooldownSec: 21 } };
+/** Everything that can be wrong with the player at once. */
+const troubled = { ...fight, conditions: { burning: true, chilled: true, poisoned: true, diseases: 9, vampireStage: 4 },
+  playerInfo: { ...peaceful.playerInfo, carryWeight: 400, magicka: 1234, magickaMax: 1500 } };
+const BADGES = '.cluster-shield-badge, .cluster-shield-badge b';
 
 /** Every box at one moment: the icons move and leave while the test runs. */
 const boxesOf = (page: Page, selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
@@ -38,7 +42,7 @@ test('the settings window switches to the shield and back without touching anyth
 
 test('the shield clears the vanilla bars and stays on screen in every corner', async ({ page }) => {
   await newInstall(page);
-  await sendStats(page, fight);
+  await sendStats(page, troubled);
   const root = widget(page, 'clusterMain');
   for (const corner of ['bottomLeft', 'bottomRight', 'topLeft', 'topRight'] as const) {
     // The third is as large as the edit mode lets the cluster be, still in its first place.
@@ -49,7 +53,7 @@ test('the shield clears the vanilla bars and stays on screen in every corner', a
       const right = corner.endsWith('Right');
       await expect.poll(async () => (await boxOf(root))[right ? 'right' : 'left']).toBeCloseTo(right ? 1920 - 34 : 34);
       await expect(page.locator('.cluster-shield-coin').first()).toBeVisible();
-      for (const box of [await boxOf(root), ...await boxesOf(page, '.cluster-shield-coin, .cluster-shield-more, .cluster-shield-pool, .cluster-chip')]) {
+      for (const box of [await boxOf(root), ...await boxesOf(page, '.cluster-shield-coin, .cluster-shield-more, .cluster-shield-pool, .cluster-chip, .cluster-shield-ailment canvas, ' + BADGES)]) {
         expect(Math.min(box.left, box.top, 1920 - box.right, 1080 - box.bottom), corner + size).toBeGreaterThanOrEqual(0);
         if (corner.startsWith('bottom')) expect(overlaps(box, VANILLA_BARS[corner as 'bottomLeft']), `${corner} ${size} ${JSON.stringify(box)}`).toBe(false);
       }
@@ -57,6 +61,30 @@ test('the shield clears the vanilla bars and stays on screen in every corner', a
       const shield = await boxOf(page.locator('.cluster-shield-body')), icons = await boxesOf(page, '.cluster-shield-coin');
       expect(icons.length).toBeGreaterThan(0);
       for (const icon of icons) expect(right ? icon.left : -icon.right).toBeLessThan(right ? shield.left : -shield.right);
+    }
+  }
+});
+
+test('badges keep clear of each other, the numbers, the axis and the equipment, in a fight and at rest', async ({ page }) => {
+  await newInstall(page);
+  const rest = { ...troubled, isInCombat: false, weaponDrawn: false, timedEffects: [], alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 },
+    conditions: { ...troubled.conditions, burning: false, chilled: false, poisoned: false } };
+  for (const anchor of ['bottomLeft', 'bottomRight', 'topLeft', 'topRight'] as const) {
+    await sendSettings(page, clusterFile({ shape: 'shield', anchor, holdSeconds: 0 }, { equipped: { nameDisplay: 'always' }, general: { ...clusterFile().general, iconTheme: 'dororong' } }));
+    for (const [name, stats] of [['fight', troubled], ['rest', rest], ['one', { ...rest, conditions: { diseases: 9 }, playerInfo: peaceful.playerInfo }]] as const) {
+      const label = `${anchor} ${name}`;
+      await sendStats(page, stats);
+      await expect(page.locator('.cluster-shield'), label).toHaveAttribute('data-resting', String(name !== 'fight'));
+      await expect(page.locator('.cluster-shield-ailment'), label).toHaveCount(name === 'fight' ? 1 : 0);
+      await expect(page.locator('.cluster-shield-badge'), label).toHaveCount(name === 'one' ? 1 : 3);
+      await expect(page.locator('.cluster-shield-companion'), label).toHaveCount(name === 'one' ? 1 : 0);
+      await expect.poll(async () => {
+        const badges = await boxesOf(page, BADGES);
+        const others = await boxesOf(page, '.cluster-shield-coin, .cluster-shield-event b, .cluster-shield-pool, .cluster-chip, .cluster-name, .cluster-shield-cell .cluster-shield-mark, .cluster-shield-cell > b, .cluster-shield-health, .cluster-shield-companion');
+        // A number belongs to its own badge, right before it in the list.
+        return badges.flatMap((badge, i) => [...others, ...badges.slice(i + 1).filter(next => !next.text.startsWith(' '))]
+          .filter(other => overlaps(badge, other)).map(other => `${badge.text} covers ${other.text}`));
+      }, label).toEqual([]);
     }
   }
 });
@@ -73,10 +101,11 @@ test('a list detached from the shield starts clear of it, and stays clear when i
       await expect(list).toHaveCount(0);
       await expect.poll(async () => (await boxOf(shield)).top < 540, label).toBe(anchor.startsWith('top'));
       await pickSelect(page, 'cluster-effects-placement-select', 'free');
-      await sendStats(page, fight);
+      await sendStats(page, troubled);
       await expect(list.locator('[data-effect-row], .tw-ceffect-name').first(), label).toBeVisible();
       const [from, to] = [await boxOf(shield), await boxOf(list)];
       expect(overlaps(from, to), label).toBe(false);
+      for (const badge of await boxesOf(page, BADGES)) expect(overlaps(badge, to), `${label} ${badge.text}`).toBe(false);
       expect(Math.min(to.left, to.top, 1920 - to.right, 1080 - to.bottom), label).toBeGreaterThanOrEqual(0);
       // On the side the cluster grows toward, and in line with its outer edge.
       expect(to.bottom <= from.top, label).toBe(anchor.startsWith('bottom'));
