@@ -68,10 +68,12 @@ function readResourceMax(value: unknown): number | undefined {
 }
 
 // Older plugins do not send a hand kind; fall back to what the item name alone can tell us.
-function readEquippedItemKind(value: unknown, name: string): EquippedItemKind {
+// A packet without a name says nothing about the hand, so the kind stays with the name kept from before.
+function readEquippedItemKind(value: unknown, name: unknown, fallback: EquippedItemKind): EquippedItemKind {
   if (typeof value === 'string' && (EQUIPPED_ITEM_KINDS as readonly string[]).includes(value)) {
     return value as EquippedItemKind;
   }
+  if (typeof name !== 'string') return fallback;
   return name ? 'other' : 'empty';
 }
 
@@ -375,36 +377,32 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
       leftHandDamage: readNumber(rawOffense?.leftHandDamage, fallback.offense.leftHandDamage, -100000, 100000),
       critChance: readNumber(rawOffense?.critChance, fallback.offense.critChance, -1000, 1000),
     },
-    equipped: (() => {
-      const rightHand = readText(rawEquipped?.rightHand, fallback.equipped.rightHand, true);
-      const leftHand = readText(rawEquipped?.leftHand, fallback.equipped.leftHand, true);
-      return {
-        rightHand,
-        leftHand,
-        rightHandKind: readEquippedItemKind(rawEquipped?.rightHandKind, rightHand),
-        leftHandKind: readEquippedItemKind(rawEquipped?.leftHandKind, leftHand),
-        rightHandChargePct: readOptionalPercent(rawEquipped?.rightHandChargePct),
-        leftHandChargePct: readOptionalPercent(rawEquipped?.leftHandChargePct),
-        rightHandPoisonCount: Math.trunc(readNumber(rawEquipped?.rightHandPoisonCount, 0, 0, 9999)),
-        leftHandPoisonCount: Math.trunc(readNumber(rawEquipped?.leftHandPoisonCount, 0, 0, 9999)),
-        ammoName: readText(rawEquipped?.ammoName, '', true),
-        ammoCount: typeof rawEquipped?.ammoCount === 'number' && Number.isFinite(rawEquipped.ammoCount) && rawEquipped.ammoCount >= 0
-          ? Math.trunc(rawEquipped.ammoCount)
-          : null,
-        voiceCooldownSec: readNumber(rawEquipped?.voiceCooldownSec, 0, 0, 100000),
-        voiceWordsKnown: Math.trunc(readNumber(rawEquipped?.voiceWordsKnown, 0, 0, 3)),
-        voiceWordsUnlocked: Math.trunc(readNumber(rawEquipped?.voiceWordsUnlocked, 0, 0, 3)),
-        potionName: readText(rawEquipped?.potionName, '', true),
-        potionCount: typeof rawEquipped?.potionCount === 'number' && Number.isFinite(rawEquipped.potionCount) && rawEquipped.potionCount >= 0
-          ? Math.trunc(rawEquipped.potionCount)
-          : null,
-        potionKind: rawEquipped?.potionKind === 'health' || rawEquipped?.potionKind === 'magicka' || rawEquipped?.potionKind === 'stamina'
-          ? rawEquipped.potionKind
-          : 'other',
-        voice: readText(rawEquipped?.voice, fallback.equipped.voice, true),
-        voiceType: readEquippedVoiceType(rawEquipped?.voiceType, fallback.equipped.voiceType),
-      };
-    })(),
+    equipped: {
+      rightHand: readText(rawEquipped?.rightHand, fallback.equipped.rightHand, true),
+      leftHand: readText(rawEquipped?.leftHand, fallback.equipped.leftHand, true),
+      rightHandKind: readEquippedItemKind(rawEquipped?.rightHandKind, rawEquipped?.rightHand, fallback.equipped.rightHandKind),
+      leftHandKind: readEquippedItemKind(rawEquipped?.leftHandKind, rawEquipped?.leftHand, fallback.equipped.leftHandKind),
+      rightHandChargePct: readOptionalPercent(rawEquipped?.rightHandChargePct),
+      leftHandChargePct: readOptionalPercent(rawEquipped?.leftHandChargePct),
+      rightHandPoisonCount: Math.trunc(readNumber(rawEquipped?.rightHandPoisonCount, 0, 0, 9999)),
+      leftHandPoisonCount: Math.trunc(readNumber(rawEquipped?.leftHandPoisonCount, 0, 0, 9999)),
+      ammoName: readText(rawEquipped?.ammoName, '', true),
+      ammoCount: typeof rawEquipped?.ammoCount === 'number' && Number.isFinite(rawEquipped.ammoCount) && rawEquipped.ammoCount >= 0
+        ? Math.trunc(rawEquipped.ammoCount)
+        : null,
+      voiceCooldownSec: readNumber(rawEquipped?.voiceCooldownSec, 0, 0, 100000),
+      voiceWordsKnown: Math.trunc(readNumber(rawEquipped?.voiceWordsKnown, 0, 0, 3)),
+      voiceWordsUnlocked: Math.trunc(readNumber(rawEquipped?.voiceWordsUnlocked, 0, 0, 3)),
+      potionName: readText(rawEquipped?.potionName, '', true),
+      potionCount: typeof rawEquipped?.potionCount === 'number' && Number.isFinite(rawEquipped.potionCount) && rawEquipped.potionCount >= 0
+        ? Math.trunc(rawEquipped.potionCount)
+        : null,
+      potionKind: rawEquipped?.potionKind === 'health' || rawEquipped?.potionKind === 'magicka' || rawEquipped?.potionKind === 'stamina'
+        ? rawEquipped.potionKind
+        : 'other',
+      voice: readText(rawEquipped?.voice, fallback.equipped.voice, true),
+      voiceType: readEquippedVoiceType(rawEquipped?.voiceType, fallback.equipped.voiceType),
+    },
     movement: {
       speedMult: readNumber(rawMovement?.speedMult, fallback.movement.speedMult, 0, 10000),
     },
