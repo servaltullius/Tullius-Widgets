@@ -19,6 +19,7 @@ function effect(name: string, isDebuff: boolean, totalSec: number): TimedEffect 
     spellFormId: 0,
     category: 'other',
     magnitude: 0,
+    element: 'none',
   };
 }
 

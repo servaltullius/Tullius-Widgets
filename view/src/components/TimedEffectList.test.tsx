@@ -21,6 +21,7 @@ function buildEffects(): TimedEffect[] {
       spellFormId: 3,
       category: 'other',
       magnitude: 0,
+      element: 'none',
     },
     {
       instanceId: 2,
@@ -36,6 +37,7 @@ function buildEffects(): TimedEffect[] {
       spellFormId: 6,
       category: 'other',
       magnitude: 0,
+      element: 'none',
     },
     {
       instanceId: 3,
@@ -51,6 +53,7 @@ function buildEffects(): TimedEffect[] {
       spellFormId: 9,
       category: 'other',
       magnitude: 0,
+      element: 'none',
     },
   ];
 }

@@ -61,6 +61,31 @@ describe('useGameStats', () => {
     expect(latest).toMatchObject({ weaponDrawn: false, sneaking: false, freeCamera: false });
   });
 
+  it('reads conditions from each packet, and takes missing or broken ones as all quiet', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+    const send = async (payload: object) => { await act(async () => window.updateStats?.(JSON.stringify(payload))); return latest?.conditions; };
+    const quiet = { burning: false, chilled: false, poisoned: false, diseases: 0, vampireStage: 0 };
+    const all = { burning: true, chilled: true, poisoned: true, diseases: 2, vampireStage: 4 };
+    expect(await send({ conditions: all })).toEqual(all);
+    // A plugin from before this display, or one that broke: nothing may stay on the shield for good.
+    expect(await send({ isInCombat: true })).toEqual(quiet);
+    expect(await send({ conditions: { burning: 1, chilled: 'yes', diseases: -3, vampireStage: 2.7 } })).toEqual({ ...quiet, vampireStage: 2 });
+    expect(await send({ conditions: 'fire' })).toEqual(quiet);
+  });
+
+  it('reads what a harmful effect is made of', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+    const timedEffects = ['poison', undefined, 'lava'].map((element, instanceId) => ({ instanceId, sourceName: 'Bite', remainingSec: 5, isDebuff: true, element }));
+    await act(async () => window.updateStats?.(JSON.stringify({ timedEffects })));
+    expect((latest as CombatStats | null)?.timedEffects.map(effect => effect.element)).toEqual(['poison', 'none', 'none']);
+  });
+
   it('preserves fractional XP values from updateStats payload', async () => {
     await act(async () => {
       root = createRoot(container);

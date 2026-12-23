@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRIDGE_HANDLERS } from '../constants/bridge';
-import { EFFECT_CATEGORIES, EQUIPPED_ITEM_KINDS, type CombatStats, type EffectCategory, type EquippedItemKind, type EquippedVoiceType, type GameTimeInfo, type TimedEffect, type WeatherKind } from '../types/stats';
+import { EFFECT_CATEGORIES, EQUIPPED_ITEM_KINDS, HARM_ELEMENTS, type CombatStats, type EffectCategory, type EquippedItemKind, type EquippedVoiceType, type GameTimeInfo, type PlayerConditions, type TimedEffect, type WeatherKind } from '../types/stats';
 import { mockStats } from '../data/mockStats';
 import { isPlainObject, readBoolean, readNumber, readText } from '../utils/normalize';
 import { registerDualBridgeHandler } from '../utils/bridge';
@@ -232,6 +232,7 @@ function normalizeTimedEffects(value: unknown): TimedEffect[] {
       ? item.category as EffectCategory
       : 'other';
     const magnitude = typeof item.magnitude === 'number' && Number.isFinite(item.magnitude) ? item.magnitude : 0;
+    const element = HARM_ELEMENTS.find(name => name === item.element) ?? 'none';
     const sourceFormId = readFormId(item.sourceFormId);
     const effectFormId = readFormId(item.effectFormId);
     const spellFormId = readFormId(item.spellFormId);
@@ -268,6 +269,7 @@ function normalizeTimedEffects(value: unknown): TimedEffect[] {
       spellFormId,
       category,
       magnitude,
+      element,
     });
   }
 
@@ -306,10 +308,23 @@ function normalizeTimedEffects(value: unknown): TimedEffect[] {
       spellFormId: merged.spellFormId,
       category: merged.category,
       magnitude: merged.magnitude,
+      element: merged.element,
     });
   }
 
   return out;
+}
+
+// Every packet that knows of conditions carries them all: a missing one is over, not unchanged.
+function normalizeConditions(value: unknown): PlayerConditions {
+  const raw = isPlainObject(value) ? value : {};
+  return {
+    burning: raw.burning === true,
+    chilled: raw.chilled === true,
+    poisoned: raw.poisoned === true,
+    diseases: Math.trunc(readNumber(raw.diseases, 0, 0, 99)),
+    vampireStage: Math.trunc(readNumber(raw.vampireStage, 0, 0, 9)),
+  };
 }
 
 function readXpThreshold(player: Record<string, unknown> | null, previous: number): number {
@@ -419,6 +434,7 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
       staminaPct: readNumber(rawAlertData?.staminaPct, fallback.alertData.staminaPct, 0, 1000),
       carryPct: readNumber(rawAlertData?.carryPct, fallback.alertData.carryPct, 0, 1000),
     },
+    conditions: normalizeConditions(value.conditions),
     timedEffects: value.timedEffects === undefined
       ? fallback.timedEffects
       : normalizeTimedEffects(value.timedEffects),
