@@ -38,6 +38,8 @@ export const defaultSettings: WidgetSettings = {
     transparentBg: false,
   },
   cluster: {
+    shape: 'standard',
+    shieldResources: true,
     anchor: 'bottomLeft',
     size: 'medium',
     contextRow: 'auto',

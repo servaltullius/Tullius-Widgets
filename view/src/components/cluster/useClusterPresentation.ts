@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetSettings } from '../../types/settings';
 import type { CombatStats } from '../../types/stats';
-import { clusterPresentation, contextRows } from '../../utils/clusterPresentation';
+import { clusterPresentation, contextRows, isClusterEngaged } from '../../utils/clusterPresentation';
 
 export function useClusterPresentation(enabled: boolean, settings: WidgetSettings, stats: CombatStats, editing: boolean) {
   const auto = enabled && settings.cluster.contextRow === 'auto';
-  const active = auto && (stats.isInCombat || (settings.cluster.switchOnWeaponDrawn && stats.weaponDrawn));
+  const active = auto && isClusterEngaged(stats, settings.cluster);
   const previous = useRef({ active, auto, releasedAt: null as number | null });
   const [sample, setSample] = useState({ active, held: false });
   const holdMs = settings.cluster.holdSeconds * 1000;

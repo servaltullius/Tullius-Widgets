@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings } from '../data/defaultSettings';
 import { mockStats } from '../data/mockStats';
-import { attachedEffectCapacity, changedSlotNames, clusterPresentation, combatChips, contextRows, fitEffectRows, placeEquipmentLabel } from './clusterPresentation';
+import { attachedEffectCapacity, changedSlotNames, clusterPresentation, combatChips, contextRows, fitEffectRows, placeEquipmentLabel, placeShieldLabel } from './clusterPresentation';
 import { buildItemChangeSignatures, resolveExperienceProgress } from './hudPresentation';
 
 describe('cluster presentation', () => {
@@ -97,6 +97,17 @@ describe('cluster presentation', () => {
     expect(changedSlotNames({ rightHand: 'A', leftHand: 'B' }, { rightHand: 'C', leftHand: '' })).toEqual(['leftHand','rightHand']);
     expect(changedSlotNames({ voice: 'A' }, { voice: 'A', potion: 'B' })).toEqual([]);
     expect(changedSlotNames({ potion: 'A' }, { potion: 'B' })).toEqual(['potion']);
+  });
+  it('keeps the shield label on the free side, past anything in the way', () => {
+    const shield = { left: 40, right: 60, top: 100, bottom: 120 };
+    const place = (obstacles: typeof shield[], up: boolean, right = false, width = 30) => placeShieldLabel(shield, width, 10, obstacles, 200, 200, 4, up, right);
+    expect(place([], true)).toEqual({ x: 40, y: 86 });
+    expect(place([], false, true)).toEqual({ x: 30, y: 124 });
+    // Two rows of chips stacked beside the shield reach over its top.
+    const rows = [{ left: 65, right: 120, top: 78, bottom: 84 }, { left: 65, right: 120, top: 90, bottom: 96 }];
+    expect(place(rows, true, false, 20)).toEqual({ x: 40, y: 86 });
+    expect(place(rows, true)).toEqual({ x: 40, y: 64 });
+    expect(place([], true, false, 190)).toEqual({ x: 10, y: 86 });
   });
   it('fits one row without reserving overflow and uses both protected screen edges', () => {
     expect(fitEffectRows(1, 5, 19)).toEqual({ rows: 1, more: false });

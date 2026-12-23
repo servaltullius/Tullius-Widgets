@@ -29,11 +29,12 @@ import { useUserFontFace } from './hooks/useUserFontFace';
 import './assets/ui-theme.css';
 import './assets/compact-theme.css';
 import './assets/cluster.css';
+import './assets/cluster-shield.css';
 import { CLUSTER_IDS, clusterRowAtViewport, isClusterId, resolveClusterRow, usesCluster } from './data/clusterRegistry';
 import { moveClusterRow, scaleCluster } from './utils/clusterLayoutEditing';
 import { attachedEffectCapacity } from './utils/clusterPresentation';
 import { useClusterPresentation } from './components/cluster/useClusterPresentation';
-import { commitClusterMove, detachedEffectPlacement, measuredClusterPosition } from './components/cluster/clusterEditing';
+import { besideShield, commitClusterMove, detachedEffectPlacement, measuredClusterPosition } from './components/cluster/clusterEditing';
 import type { UpdateSettingFn } from './types/settings';
 
 const SNAP_THRESHOLD = 15;
@@ -256,7 +257,7 @@ export function App() {
     hasLiveStats,
     general: settings.general,
     clusterItemIds: clusterModel?.itemIds,
-    attachedEffectsHaveRoom: clustered && settings.cluster.effectsPlacement === 'attached' ? attachedEffectsHaveRoom : undefined,
+    attachedEffectsHaveRoom: clustered && settings.cluster.effectsPlacement === 'attached' && settings.cluster.shape !== 'shield' ? attachedEffectsHaveRoom : undefined,
     stats,
     settingsOpen,
     itemLayouts,
@@ -305,9 +306,11 @@ export function App() {
       const switchGrowth = path === 'cluster.effectsGrowDirection' && value !== settings.cluster.effectsGrowDirection
         && settings.cluster.effectsPlacement === 'free';
       if (firstDetach || switchGrowth) {
+        const shield = firstDetach && itemElementRefs.current.clusterMain?.querySelector('.cluster-shield');
         const element = firstDetach ? itemElementRefs.current.clusterMain?.querySelector('.cluster-effects') : itemElementRefs.current.clusterEffects;
         const up = (switchGrowth ? value : settings.cluster.effectsGrowDirection) === 'up';
-        const row = detachedEffectPlacement(settings, element?.getBoundingClientRect() ?? null, firstDetach, up, viewport.width, viewport.height);
+        const box = shield ? besideShield(settings, shield.getBoundingClientRect(), viewport.width, viewport.height) : element?.getBoundingClientRect() ?? null;
+        const row = detachedEffectPlacement(settings, box, firstDetach, up, viewport.width, viewport.height);
         updateSetting('clusterLayouts', { ...settings.clusterLayouts, clusterEffects: row }, { persist: false });
       }
     }
