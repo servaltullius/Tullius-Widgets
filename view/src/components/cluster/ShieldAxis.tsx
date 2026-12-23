@@ -1,8 +1,9 @@
 import { memo, useMemo } from 'react';
-import { AXIS_CLASP, AXIS_END, AXIS_LIFT, axisX, SHIELD_CENTER } from '../../utils/shieldGeometry';
+import { AXIS_CLASP, AXIS_END, AXIS_LIFT, AXIS_LIMIT_SEC, AXIS_WAITING, axisX, SHIELD_CENTER } from '../../utils/shieldGeometry';
 import { arrivalsDrawing, AXIS_BAR, stemsDrawing } from '../../utils/shieldDrawing';
 import { INK } from '../../utils/shieldColors';
-import type { AxisItem } from '../../utils/shieldMotion';
+import type { AxisItem, UpcomingEvent } from '../../utils/shieldMotion';
+import { formatCompactRemaining } from '../../utils/timedEffectText';
 import { ClusterIcon } from './ClusterIcon';
 import { ShieldCanvas } from './ShieldCanvas';
 import { useShieldPart, type ShieldClock } from './useShieldFrame';
@@ -17,21 +18,23 @@ const ARRIVALS_BOX = { left: SHIELD_CENTER, top: SHIELD_CENTER - 84, width: AXIS
 
 const place = (x: number, y: number, right: boolean) => ({ transform: `translate(${right ? 2 * SHIELD_CENTER - x : x}px, ${y}px)` });
 
-const AxisIcon = memo(function AxisIcon({ item, right }: { item: AxisItem; right: boolean }) {
-  const { id, icon, packIcon, harmful, color, remaining, x, lift } = item;
+const AxisIcon = memo(function AxisIcon({ item, x, lift = 1, right }: { item: UpcomingEvent; x: number; lift?: AxisItem['lift']; right: boolean }) {
+  const { id, icon, packIcon, harmful, color, remaining } = item;
+  const seconds = Math.ceil(remaining), label = remaining > AXIS_LIMIT_SEC ? formatCompactRemaining(seconds) : String(seconds);
   const near = remaining <= NEAR_SEC;
   return <div className="cluster-shield-event" data-event={id} data-harmful={harmful} data-near={near}
     style={{ ...place(x, SHIELD_CENTER + AXIS_LIFT * lift * (harmful ? 1 : -1), right), color }}>
     <span className="cluster-shield-coin" style={near ? { background: color } : undefined}>
       <ClusterIcon name={icon} packName={packIcon} size={18} color={near ? INK : color} />
     </span>
-    {remaining >= 1 && <b key={Math.ceil(remaining)}>{Math.ceil(remaining)}</b>}
+    {remaining >= 1 && <b key={label}>{label}</b>}
   </div>;
 });
 
-/** The player's own effects and the shout ride above the bar, harmful effects below it. */
+/** The player's own effects ride above the bar, harmful effects below it. One of each may wait past its end. */
 export const ShieldAxis = memo(function ShieldAxis({ clock, right, fit }: { clock: ShieldClock; right: boolean; fit: string }) {
-  const axis = useShieldPart(clock, frame => frame.axis), arrivals = useShieldPart(clock, frame => frame.arrivals);
+  const axis = useShieldPart(clock, frame => frame.axis), waiting = useShieldPart(clock, frame => frame.waiting);
+  const arrivals = useShieldPart(clock, frame => frame.arrivals);
   const hiddenHelpful = useShieldPart(clock, frame => frame.hiddenHelpful), hiddenHarmful = useShieldPart(clock, frame => frame.hiddenHarmful);
   const stems = useMemo(() => stemsDrawing(axis), [axis]);
   const lights = useMemo(() => arrivalsDrawing(arrivals), [arrivals]);
@@ -40,8 +43,9 @@ export const ShieldAxis = memo(function ShieldAxis({ clock, right, fit }: { cloc
     <ShieldCanvas drawing={stems} box={STEMS_BOX} mirrored={right} fit={fit} />
     {arrivals.length > 0 && <ShieldCanvas drawing={lights} box={ARRIVALS_BOX} mirrored={right} fit={fit} />}
     {MARKS.map(([seconds, label]) => <span key={seconds} className="cluster-shield-tick" style={place(axisX(seconds), SHIELD_CENTER, right)}><i>{label}</i></span>)}
-    {axis.map(item => <AxisIcon key={item.id} item={item} right={right} />)}
+    {axis.map(item => <AxisIcon key={item.id} item={item} x={item.x} lift={item.lift} right={right} />)}
+    {waiting.map(item => <AxisIcon key={item.id} item={item} x={AXIS_WAITING} right={right} />)}
     {([[false, hiddenHelpful], [true, hiddenHarmful]] as const).map(([harmful, count]) => count > 0 && axis.length > 0 &&
-      <b key={`${harmful} ${count}`} className="cluster-shield-more" data-harmful={harmful} style={place(AXIS_END + 24, SHIELD_CENTER + AXIS_LIFT * (harmful ? 1 : -1), right)}>+{count}</b>)}
+      <b key={`${harmful} ${count}`} className="cluster-shield-more" data-harmful={harmful} style={place(waiting.some(item => item.harmful === harmful) ? AXIS_WAITING + 38 : AXIS_END + 24, SHIELD_CENTER + AXIS_LIFT * (harmful ? 1 : -1), right)}>+{count}</b>)}
   </div>;
 });

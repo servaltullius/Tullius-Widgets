@@ -106,22 +106,20 @@ export function poolDrawing(pool: Pool, value: number, plain: string, showResour
   ]) }];
 }
 
-function flakeMove({ piece, kind, away }: Flake): Group['move'] {
+function flakeMove({ piece, away }: Flake): Group['move'] {
   const { x, y, outX, outY } = healthPiece(piece);
   const side = piece % 2 ? 1 : -1;
-  const [out, drop, turn] = kind === 'falling'
-    ? [24 * away * (2 - away), 30 * away * away, (side > 0 ? 110 : -95) * away * (2 - away)]
-    : [34 * away, 10 * away, 70 * side * away];
-  return { x: outX * out, y: outY * out + drop, turn, around: [x, y] };
+  const out = 24 * away * (2 - away);
+  return { x: outX * out, y: outY * out + 30 * away * away, turn: (side > 0 ? 110 : -95) * away * (2 - away), around: [x, y] };
 }
 
-/** Pieces in flight, and the light over the rim when the last one snaps in. */
-export function looseDrawing(flakes: readonly Flake[], flash: number, solid: number, color: string): Group[] {
+/** Pieces that broke off, and the light over iron that came back. */
+export function looseDrawing(flakes: readonly Flake[], flash: ShieldFrame['flash'], color: string): Group[] {
   const groups: Group[] = flakes.map(flake => ({
     shapes: [{ d: healthPiece(flake.piece).path, fill: color, stroke: fade(SOOT, 0.92), width: 1.2 }],
     alpha: flake.opacity, move: flakeMove(flake),
   }));
-  if (flash > 0) groups.push({ shapes: drawn([{ d: healthArc(solid), stroke: fade('#ffffff', flash), width: 12 }]) });
+  if (flash) groups.push({ shapes: drawn([{ d: healthArc(flash.from, flash.to), stroke: fade('#ffffff', flash.strength), width: 12 }]) });
   return groups;
 }
 

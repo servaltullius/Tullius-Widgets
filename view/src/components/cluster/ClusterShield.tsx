@@ -3,9 +3,8 @@ import { Droplet } from 'lucide-react';
 import type { ClusterPresentation, SlotPart } from '../../utils/clusterPresentation';
 import { formatSlotCount, readEquipmentSlot, type EquipmentSlotReading } from '../../utils/equipmentSlots';
 import { INK } from '../../utils/shieldColors';
-import { polar, SHIELD_SIZE } from '../../utils/shieldGeometry';
+import { polar, SHIELD_SIZE, type Pool } from '../../utils/shieldGeometry';
 import { ironColor } from '../../utils/shieldDrawing';
-import { VOICE_EVENT } from '../../utils/shieldMotion';
 import { isShieldResting, isVoiceCooling, shieldModel, shieldSample } from '../../utils/shieldPresentation';
 import { CompactIconThemeContext, getCompactSlotArt } from '../compact/compactIconTheme';
 import type { ChipProps } from './ClusterChips';
@@ -15,7 +14,7 @@ import { ShieldAxis } from './ShieldAxis';
 import { ShieldFace, ShieldRim, ShieldVoice } from './ShieldCanvas';
 import { ShieldSide } from './ShieldSide';
 import { useEquipmentNames } from './useEquipmentNames';
-import { useShieldClock, useShieldPart } from './useShieldFrame';
+import { useShieldClock, useShieldPart, type ShieldClock } from './useShieldFrame';
 
 const REST_SCALE = 0.72;
 /** The background opacity the shield's own shades are drawn for. */
@@ -23,12 +22,19 @@ const DEFAULT_OPACITY = 70;
 /** Theme pictures carry a border that the line icons do not have. */
 const THEME_ART_MARGIN = 9;
 const LOW_CHARGE = 20;
-const POTION_NEED = { health: '#ff7a6a', magicka: '#8db8f5', stamina: '#a6de87' } as const;
+/** Light enough to read on the shield and past its rim. */
+const VITAL_INK = { health: '#ff7a6a', magicka: '#8db8f5', stamina: '#a6de87' } as const;
 const BADGE = polar(101, 60);
 
 function CellIcon({ x, y, size, themed, ...icon }: { x: number; y: number; size: number; themed: boolean; name: string; hand?: 'left' | 'right'; color?: string; defaultArt?: boolean }) {
   const drawn = themed && !icon.defaultArt ? size + THEME_ART_MARGIN : size;
   return <span className="cluster-shield-mark" style={{ left: x, top: y }}><ClusterIcon {...icon} size={drawn} /></span>;
+}
+
+/** What is left of a pool, past the rim where its strip begins: that end keeps its colour the longest. */
+function PoolNumber({ clock, pool, right }: { clock: ShieldClock; pool: Pool; right: boolean }) {
+  const points = useShieldPart(clock, frame => pool === 'magicka' ? frame.magickaText : frame.staminaText);
+  return points !== null && <b key={points} className="cluster-shield-pool" data-pool={pool} data-right={right} style={{ color: VITAL_INK[pool] }}>{points}</b>;
 }
 
 /** A hand's cell. Its numbers show once the weapon is out. */
@@ -80,9 +86,7 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
   const resting = useShieldPart(clock, frame => isShieldResting(shield, frame));
   const onAxis = useShieldPart(clock, frame => frame.axis.length > 0 || frame.arrivals.length > 0);
   const later = useShieldPart(clock, frame => frame.later);
-  const cooling = useShieldPart(clock, frame => isVoiceCooling(frame.voice));
-  // The cell counts the seconds down whenever the shout has no icon on the axis.
-  const voiceSec = useShieldPart(clock, ({ voice, axis }) => isVoiceCooling(voice) && !axis.some(item => item.id === VOICE_EVENT.id) ? Math.ceil(voice.remaining) : 0);
+  const voiceSec = useShieldPart(clock, ({ voice }) => isVoiceCooling(voice) ? Math.ceil(voice.remaining) : 0);
   const voiceLit = useShieldPart(clock, frame => frame.voiceGlow > 0.5);
   const { engaged } = shield;
   const body = useRef<HTMLDivElement>(null);
@@ -92,7 +96,7 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
   const voice = readEquipmentSlot('voice', stats), potion = readEquipmentSlot('potion', stats);
   const axis = sample.showAxis && (editing || onAxis);
   const { potionKind } = stats.equipped;
-  const need = potionKind === 'other' || shield[potionKind] > 0.5 ? undefined : POTION_NEED[potionKind];
+  const need = potionKind === 'other' || shield[potionKind] > 0.5 ? undefined : VITAL_INK[potionKind];
   // The companion of the Dororong theme hides behind the plates and shows more as they fall off.
   const companion = themed ? getCompactSlotArt(source, 'unarmed', 'right') : undefined;
   const scale = resting ? REST_SCALE : 1;
@@ -107,8 +111,8 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
         {shown('voice') && <ShieldVoice clock={clock} fit={fit} />}
         {shown('voice') && <div className="cluster-shield-cell" data-slot="voice" data-empty={voice.empty} style={{ left: 64, top: 22, width: 48, height: 36 }}>
           {voiceSec > 0 ? <b key={voiceSec} className="cluster-shield-cooldown">{voiceSec}<small>s</small></b>
-            : <span data-muted={cooling}><CellIcon x={24} y={voice.words ? 21 : 19} size={voice.words ? 27 : 29} themed={themed} name="voice" hand="right"
-              defaultArt={voice.empty} color={voiceLit ? INK : undefined} /></span>}
+            : <CellIcon x={24} y={voice.words ? 21 : 19} size={voice.words ? 27 : 29} themed={themed} name="voice" hand="right"
+              defaultArt={voice.empty} color={voiceLit ? INK : undefined} />}
           {voice.words && <span className="cluster-words">{[0, 1, 2].map(i =>
             <i key={i} data-known={i < voice.words!.known} data-unlocked={i < voice.words!.unlocked} />)}</span>}
         </div>}
@@ -122,6 +126,7 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
         </div>}
         <ShieldRim clock={clock} showResources={shield.showResources}
           color={ironColor(shield.health, engaged)} plain={ironColor(1, engaged || shield.health < 1)} sneaking={shield.sneaking} right={right} fit={fit} />
+        {(['magicka', 'stamina'] as const).map(pool => <PoolNumber key={pool} clock={clock} pool={pool} right={right} />)}
         {shield.healthText !== null
           ? <b key={shield.healthText} className="cluster-shield-health" data-low={shield.low}>{shield.healthText}<small>%</small></b>
           : companion && <span className="cluster-shield-face" data-gold={shield.levelUp}><img src={companion} alt="" width={74} height={74} /></span>}
@@ -131,6 +136,6 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
       </div>
       {labelled.length > 0 && <EquipmentNameLabel slots={labelled} names={names} host={body} placement={fit} outside={{ up, right }} />}
     </div>
-    <ShieldSide model={model} stats={stats} settings={settings} lang={lang} nowMs={nowMs} later={axis ? null : later} axis={axis || (engaged && sample.showAxis)} />
+    <ShieldSide model={model} stats={stats} settings={settings} lang={lang} nowMs={nowMs} later={later} axis={axis || (engaged && sample.showAxis)} />
   </div>;
 }

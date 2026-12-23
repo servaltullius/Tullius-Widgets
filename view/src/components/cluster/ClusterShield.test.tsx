@@ -161,11 +161,39 @@ describe('shield cluster', () => {
     await set({ healthPct: 100, magickaPct: 100, staminaPct: 100 });
     expect(await set({})).toMatchObject({ paintings: 0 });
     expect(await set({ magickaPct: 60 })).toMatchObject({ paintings: 1 });
-    // The boss once, the plates and the loose pieces for the colour and again as the pieces come off.
-    expect(await set({ healthPct: 20 })).toEqual({ paintings: 5, red: true, steel: false });
+    // The boss once, the loose pieces for the colour, the plates for that and again as pieces come off.
+    expect(await set({ healthPct: 20 })).toEqual({ paintings: 4, red: true, steel: false });
     await advance(2000);
+    // A potion fills the rim in the same draw as the number.
     expect(await set({ healthPct: 90 })).toMatchObject({ red: false, steel: true });
-    expect(rim('solid')).toBeLessThan(0.3);
+    expect(rim('solid')).toBeCloseTo(0.9, 2);
+  });
+  it('tells what is left of magicka and stamina in a fight, and only while some is missing', async () => {
+    const numbers = () => [...host.querySelectorAll('.cluster-shield-pool')].map(e => [e.getAttribute('data-pool'), e.textContent]);
+    const set = async (magicka: number, stamina: number) => {
+      Object.assign(stats.playerInfo, { magicka, stamina });
+      stats.alertData = { ...stats.alertData, magickaPct: magicka / 2, staminaPct: stamina / 2 };
+      await draw(); await advance(300);
+    };
+    await set(35.4, 12); expect(numbers()).toEqual([]);
+    fight(); await set(35.4, 12); expect(numbers()).toEqual([['magicka', '35'], ['stamina', '12']]);
+    // Creeping up waits for the next picture; the number and the strip change in the same one.
+    await set(36.2, 200); expect(numbers()).toEqual([['magicka', '36']]);
+    settings.cluster.shieldResources = false; await draw(); await advance(300); expect(numbers()).toEqual([]);
+  });
+  it('never leaves out a long harmful effect, not while another lands and not in the settings', async () => {
+    fight();
+    const slow = effect(2, 90, true);
+    stats.timedEffects = [effect(1, 1), slow]; await draw();
+    expect(read('[data-event=e2]')).toBe('1:30');
+    await advance(950);
+    stats.timedEffects = [slow]; await draw();
+    expect(find('.cluster-shield-axis')?.getAttribute('data-arrivals')).toBe('1');
+    for (let i = 0; i < 10; i++) { expect(read('[data-part=effects]')).toMatch(/^1:/); await advance(150); }
+    expect(find('.cluster-shield-axis')).toBeNull();
+    await draw({ editing: true });
+    expect(find('.cluster-shield-axis')).toBeTruthy();
+    expect(read('[data-part=effects]')).toMatch(/^1:/);
   });
   it('leaves the axis alone when only the rim changes', async () => {
     fight();
@@ -182,15 +210,19 @@ describe('shield cluster', () => {
     expect(find('.cluster-shield-health')).toBeNull();
     expect(rim('solid')).toBe(1);
   });
-  it('puts timed effects and the shout on the axis, harmful ones below, and lands them', async () => {
+  it('puts timed effects on the axis, harmful ones below, and lands them', async () => {
     fight();
     stats.timedEffects = [effect(1, 9, true), effect(2, 31), effect(3, 7200)];
     stats.equipped.voiceCooldownSec = 21;
     await draw();
     expect([...host.querySelectorAll('[data-event]')].map(e => [e.getAttribute('data-event'), e.getAttribute('data-harmful'), e.textContent.trim()]))
-      .toEqual([['voice', 'false', '21'], ['e2', 'false', '31'], ['e1', 'true', '9']]);
+      .toEqual([['e2', 'false', '31'], ['e1', 'true', '9']]);
+    expect(read('[data-slot=voice]')).toBe('21s');
     expect(read('.cluster-shield-more')).toBe('+1');
     expect(find('.cluster-effects')).toBeNull();
+    stats.timedEffects = [...stats.timedEffects, effect(4, 89, true)]; await draw();
+    expect(read('[data-event=e4]')).toBe('1:29');
+    stats.timedEffects = stats.timedEffects.slice(0, 3); await draw();
     await advance(8950);
     stats.timedEffects = [effect(2, 23), effect(3, 7191)]; await draw();
     expect(find('.cluster-shield-axis')?.getAttribute('data-arrivals')).toBe('1');
@@ -232,13 +264,18 @@ describe('shield cluster', () => {
     expect(find('[data-widget-item-id=clusterEffects] .cluster-effects')).toBeTruthy();
     expect(read('[data-slot=voice]')).toContain('12s');
   });
-  it('counts a shout in its cell whenever the axis has no room for it', async () => {
-    fight(); stats.timedEffects = [effect(1, 50)]; stats.equipped.voiceCooldownSec = 53; await draw();
-    expect(find('[data-event=voice]')).toBeNull();
-    expect(read('[data-slot=voice]')).toContain('53s');
-    stats.timedEffects = []; await draw();
-    expect(find('[data-event=voice]')).toBeTruthy();
+  it('counts a shout in one place, its own cell, from the first second to the last', async () => {
+    fight(); stats.timedEffects = [effect(1, 50)];
+    for (const seconds of [90, 53, 20, 4, 1]) {
+      // A cooldown cut short may wait for the next picture, half a second at most.
+      stats.equipped.voiceCooldownSec = seconds; await draw(); await advance(500);
+      expect(read('[data-slot=voice]')).toBe(`${seconds}s`);
+      expect(find('[data-slot=voice] .cluster-icon')).toBeNull();
+      expect(host.querySelectorAll('[data-event]')).toHaveLength(1);
+    }
+    stats.equipped.voiceCooldownSec = 0; await draw();
     expect(read('[data-slot=voice]')).toBe('');
+    expect(find('[data-slot=voice] .cluster-icon')).toBeTruthy();
   });
   it('counts a shout from the very packet that brings it', async () => {
     settings.cluster.effectsPlacement = 'free';

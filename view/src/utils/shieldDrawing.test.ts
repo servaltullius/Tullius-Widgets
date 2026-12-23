@@ -28,9 +28,9 @@ describe('shield drawing', () => {
       expectDrawable(healthDrawing(healthStep(share), color));
       expectDrawable(voiceDrawing(share, 1 - share));
       expectDrawable(looseDrawing([
-        { piece: i % HEALTH_PIECES, kind: 'falling', away: share, opacity: 1 - share },
-        { piece: (40 - i) % HEALTH_PIECES, kind: 'rising', away: share, opacity: share },
-      ], share, share, color));
+        { piece: i % HEALTH_PIECES, away: share, opacity: 1 - share },
+        { piece: (40 - i) % HEALTH_PIECES, away: 1 - share, opacity: share },
+      ], i % 2 ? { from: share / 2, to: share, strength: 1 - share } : null, color));
       for (const showResources of [true, false]) {
         for (const pool of ['magicka', 'stamina'] as const) expectDrawable(poolDrawing(pool, poolStep(share), color, showResources));
       }
