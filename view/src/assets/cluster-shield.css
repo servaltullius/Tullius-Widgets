@@ -1,0 +1,62 @@
+/* The shield shape of the cluster. It carries its own dark backing, so it needs neither the
+   cluster's shade nor the icons' shadow filter, which Prisma UI would redraw on the CPU. */
+.cluster-main[data-shape=shield]::before { display: none; }
+.cluster-shield { display: flex; }
+.cluster-shield[data-right=true] { flex-direction: row-reverse; }
+.cluster-shield[data-up=true] { align-items: flex-end; }
+.tw-compact .cluster-shield svg { filter: none; }
+.cluster-shield-body { position: relative; flex: none; }
+.cluster-shield-plate { position: absolute; top: 0; left: 0; width: 176px; height: 176px; transform-origin: 0 0; }
+.cluster-shield-art { position: absolute; display: block; pointer-events: none; }
+.cluster-shield-cell { position: absolute; }
+.cluster-shield-cell[data-empty=true] .cluster-shield-mark, .cluster-shield-cell [data-muted=true] .cluster-shield-mark { opacity: .42; }
+.cluster-shield-cell[data-held=true] .cluster-shield-mark { opacity: .3; }
+.cluster-shield-mark { position: absolute; transform: translate(-50%, -50%); }
+.cluster-shield-cell > b { position: absolute; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 700; line-height: 18px; }
+.cluster-shield-cell > b[data-danger=true], .cluster-shield-ammo[data-danger=true] { color: var(--c-danger); }
+.cluster-shield-cell > small { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 1px; color: #a8d46f; font-size: 11px; font-weight: 700; line-height: 11px; }
+.cluster-shield-cell .cluster-charge { position: absolute; left: 12px; width: 24px; height: 3px; }
+.cluster-shield-cell .cluster-words { position: absolute; top: 0; left: 50%; transform: translateX(-50%); gap: 3px; }
+.cluster-shield-cell .cluster-shield-cooldown { top: 9px; font-size: 22px; }
+.cluster-shield-cooldown small { font-size: 13px; }
+.cluster-shield-ammo { position: absolute; left: 18px; top: 74px; width: 48px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cluster-shield-ammo b { font-size: 17px; font-weight: 700; line-height: 18px; }
+.cluster-shield-health, .cluster-shield-face { position: absolute; left: 62px; top: 62px; width: 52px; height: 52px; }
+.cluster-shield-health { display: flex; align-items: center; justify-content: center; font-size: 25px; font-weight: 700; line-height: 1; }
+.cluster-shield-health[data-low=true] { color: #fff; }
+.cluster-shield-health small { font-size: 13px; font-weight: 700; margin-top: 7px; }
+.cluster-shield-face { border-radius: 50%; overflow: hidden; }
+.cluster-shield-face img { display: block; margin: -4px 0 0 -11px; }
+.cluster-shield-face[data-gold=true] { transform: scale(.8); }
+.cluster-shield-companion { position: absolute; left: 29px; top: -11px; transform: rotate(-16deg); }
+.cluster-shield-companion[data-low=true] { left: 36px; top: 5px; }
+[data-right=true] .cluster-shield-companion { left: 87px; transform: rotate(16deg); }
+[data-right=true] .cluster-shield-companion[data-low=true] { left: 80px; }
+.cluster-shield-badge { position: absolute; width: 27px; height: 27px; box-sizing: border-box; margin: -13.5px; display: flex; align-items: center; justify-content: center; border: 2px solid #f0c35a; border-radius: 50%; background: #17140f; color: #f0c35a; }
+.cluster-shield-axis, .cluster-shield-event, .cluster-shield-more { position: absolute; top: 0; left: 0; pointer-events: none; }
+.cluster-shield-rim[data-sneaking=true] .cluster-shield-art { opacity: .62; }
+.cluster-shield-tick { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+.cluster-shield-tick i { position: absolute; transform: translate(-50%, -50%); padding: 0 3.5px; border-radius: 2.5px; background: #17140f; color: #d9d0be; font-size: 13.5px; font-style: normal; font-weight: 600; line-height: 15px; text-shadow: none; }
+.cluster-shield-coin { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; background: #17140f; }
+.cluster-shield-event[data-near=true] .cluster-shield-coin { border-color: rgba(12,11,10,.95); }
+.cluster-shield-event b, .cluster-shield-more { font-size: 16px; font-weight: 700; line-height: 16px; }
+.cluster-shield-event b { position: absolute; width: 40px; left: -20px; text-align: center; bottom: 15px; }
+.cluster-shield-event[data-harmful=true] b { bottom: auto; top: 15px; }
+.cluster-shield-more { width: 40px; margin: -8px -20px; text-align: center; }
+.cluster-shield-more[data-harmful=true] { color: #ff8a70; }
+.cluster-shield-side { align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; margin-left: 9px; }
+.cluster-shield[data-resting=false] .cluster-shield-side { justify-content: space-between; margin-left: 14px; }
+.cluster-shield-side[data-axis=true] { min-width: 296px; }
+.cluster-shield[data-right=true] .cluster-shield-side { align-items: flex-end; margin: 0 9px 0 0; }
+.cluster-shield[data-right=true][data-resting=false] .cluster-shield-side { margin-right: 14px; }
+.cluster-shield[data-resting=false] [data-row=combat] { margin-top: auto; }
+/* Wrapped chips stack on the side of the axis that is free: the one the cluster grows toward. */
+.cluster-shield .cluster-shield-side[data-stacked=true] { justify-content: flex-start; padding-top: 151px; }
+.cluster-shield[data-up=true] .cluster-shield-side[data-stacked=true] { justify-content: flex-end; padding: 0 0 151px; }
+.cluster-shield .cluster-shield-side[data-stacked=true] [data-row=combat] { margin-top: 0; }
+.cluster-shield .cluster-context { max-width: 400px; gap: 4px; }
+.cluster-shield[data-resting=true] .cluster-context { max-width: 260px; }
+.cluster-shield[data-right=true] .cluster-context { justify-content: flex-end; }
+.cluster-shield .cluster-chip { height: 21px; padding: 0 6px 0 4px; border-radius: 3px; background: rgba(12,11,10,.62); font-size: 14px; }
+.cluster-shield .cluster-context[data-row=life] { color: var(--c-text); }
+.cluster-shield .cluster-chip meter[data-combined=true] { bottom: 0; left: 20px; width: calc(100% - 26px); }

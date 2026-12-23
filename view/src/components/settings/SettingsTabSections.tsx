@@ -93,7 +93,7 @@ function ClusterPartToggles({ lang, settings, onUpdate, parts }: {
   return parts.map(part => (
     <Toggle
       key={part}
-      label={t(lang, part === 'level' ? 'clusterLevelRing' : part === 'effects' ? 'timedEffectsEnabled'
+      label={t(lang, part === 'level' ? (settings.cluster.shape === 'shield' ? 'level' : 'clusterLevelRing') : part === 'effects' ? 'timedEffectsEnabled'
         : getWidgetItemRegistryEntry(CLUSTER_PART_ITEMS[part]).labelKey)}
       checked={settings.cluster.parts[part]}
       onChange={value => onUpdate(`cluster.parts.${part}`, value)}
@@ -200,7 +200,8 @@ export function GeneralTabSections({
   const { fonts: userFonts, status: userFontStatus } = useContext(UserFontsContext);
   const { autoHide, freeCameraDisplay, fontPreset, userFont } = settings.general;
   const clustered = usesCluster(settings);
-  const hasEnabledVital = clustered ? settings.cluster.parts.health || settings.cluster.parts.magicka || settings.cluster.parts.stamina
+  const hasEnabledVital = clustered && settings.cluster.shape === 'shield' ? settings.cluster.shieldResources
+    : clustered ? settings.cluster.parts.health || settings.cluster.parts.magicka || settings.cluster.parts.stamina
     : readItemVisibility(settings, 'player.health', settings.playerInfo.health)
     || readItemVisibility(settings, 'player.magicka', settings.playerInfo.magicka)
     || readItemVisibility(settings, 'player.stamina', settings.playerInfo.stamina);
@@ -535,8 +536,10 @@ export function CombatTabSections({
           <ClusterPartToggles {...partControls} parts={['level']} />
           {experienceNumbers}
         </SettingsSection>
-        <SettingsSection id="playerInfo" title={t(lang, 'clusterResources')} shown={isShown(sections, 'playerInfo')}>
-          <ClusterPartToggles {...partControls} parts={['health', 'magicka', 'stamina']} />
+        <SettingsSection id="playerInfo" title={t(lang, settings.cluster.shape === 'shield' ? 'playerInfo' : 'clusterResources')} shown={isShown(sections, 'playerInfo')}>
+          {settings.cluster.shape === 'shield'
+            ? <Toggle label={t(lang, 'clusterShieldResources')} help={t(lang, 'clusterShieldResourcesHint')} checked={settings.cluster.shieldResources} onChange={value => onUpdate('cluster.shieldResources', value)} />
+            : <ClusterPartToggles {...partControls} parts={['health', 'magicka', 'stamina']} />}
         </SettingsSection>
         <SettingsSection id="clusterContext" title={t(lang, 'clusterContextRow')} shown={isShown(sections, 'resistances')}>
           <SelectRow
@@ -793,6 +796,7 @@ export function EffectsTabSections({
 }: EffectsTabSectionsProps) {
   const clustered = usesCluster(settings);
   const effectsAttached = settings.cluster.effectsPlacement === 'attached';
+  const onAxis = effectsAttached && settings.cluster.shape === 'shield';
   const showGameTime = clustered ? settings.cluster.parts.gameTime : readItemVisibility(settings, 'time.game', settings.time.gameDateTime);
   const showRealTime = clustered ? settings.cluster.parts.realTime : readItemVisibility(settings, 'time.real', settings.time.realDateTime);
   const timeDisplayOptions = buildTimeDisplayOptions(lang);
@@ -886,6 +890,7 @@ export function EffectsTabSections({
           <>
             <SelectRow
               label={t(lang, 'clusterEffectsPlacement')}
+              help={onAxis ? t(lang, 'clusterShieldAxisHint') : undefined}
               value={settings.cluster.effectsPlacement}
               options={[
                 { value: 'attached', label: t(lang, 'clusterEffectsAttached') },
@@ -895,7 +900,7 @@ export function EffectsTabSections({
               testId="cluster-effects-placement-select"
               variant="segmented"
             />
-            <SelectRow
+            {!onAxis && <SelectRow
               label={t(lang, 'timedEffectsLayout')}
               help={effectsAttached ? t(lang, 'clusterAttachedLayoutHint') : undefined}
               value={effectsAttached ? 'vertical' : settings.cluster.effectsLayout}
@@ -905,7 +910,7 @@ export function EffectsTabSections({
               }}
               testId="cluster-effects-layout-select"
               variant="segmented"
-            />
+            />}
             {!effectsAttached && (
               <SelectRow
                 label={t(lang, 'timedEffectsGrow')}
@@ -1056,6 +1061,17 @@ export function PresetsTabSections({
             </button>
             <Note>{t(lang, 'layoutModeStartHint')}</Note>
           </>
+        )}
+        {clustered && (
+          <SelectRow
+            label={t(lang, 'clusterShape')}
+            help={t(lang, 'clusterShapeHint')}
+            value={settings.cluster.shape}
+            options={[{ value: 'standard', label: t(lang, 'clusterShapeStandard') }, { value: 'shield', label: t(lang, 'clusterShapeShield') }]}
+            onChange={value => onUpdate('cluster.shape', value)}
+            testId="cluster-shape-select"
+            variant="segmented"
+          />
         )}
         {settings.general.hudStyle === 'compact' && (
           <>

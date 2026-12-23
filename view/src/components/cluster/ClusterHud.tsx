@@ -10,6 +10,7 @@ import type { HudWidgetItemsProps } from '../HudWidgetItems';
 import { CompactIconThemeContext } from '../compact/compactIconTheme';
 import { ClusterBand } from './ClusterBand';
 import { ClusterEffects } from './ClusterEffects';
+import { ClusterShield } from './ClusterShield';
 import { useClusterPresentation } from './useClusterPresentation';
 
 const noop = () => {};
@@ -29,7 +30,10 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
     [packs, settings.general.iconTheme, settings.general.iconPack]);
   const ticking = props.shouldShow && props.visibility?.opacity !== 0 && (model.life.includes('gameTime') || model.life.includes('realTime'));
   const nowMs = useSharedTimeWidgetClock(stats.time.snapshotAtMs, ticking, true);
-  const lastExpiry = model.effects && props.shouldShow
+  const attached = settings.cluster.effectsPlacement === 'attached';
+  const shield = settings.cluster.shape === 'shield';
+  // The shield shows attached effects on its own time axis, which has its own clock.
+  const lastExpiry = model.effects && props.shouldShow && !(shield && attached)
     ? stats.timedEffects.reduce((at, e) => Math.max(at, e.snapshotAtMs + (e.remainingSec - 0.05) * 1000), 0) : 0;
   const [expiredAt, expire] = useState(Date.now);
   useEffect(() => {
@@ -44,21 +48,21 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
   }, [lastExpiry]);
   if (!props.shouldShow) return null;
   const effects = model.effects && (settingsOpen || lastExpiry > expiredAt);
-  const attached = settings.cluster.effectsPlacement === 'attached';
-  const stack = Boolean(model.level || model.resources.length || model.slots.length || model.life.length || model.combat.length);
+  const stack = Boolean((shield && model.effects && attached) || model.level || model.resources.length || model.slots.length || model.life.length || model.combat.length);
   const main = stack || (effects && attached) || settingsOpen;
   const render = (id: ClusterId) => {
     const row = resolveClusterRow(settings, id);
     const layout = props.itemLayouts[id] ?? { ...row, ...clusterRowAtViewport(row, window.innerWidth, window.innerHeight), visible: true };
     const right = row.corner.endsWith('Right');
     const up = id === 'clusterMain' ? row.corner.startsWith('bottom') : settings.cluster.effectsGrowDirection === 'up';
-    const attachedList = attached && effects && (stack
+    const attachedList = attached && !shield && effects && (stack
       || attachedEffectCapacity(layout.y, layout.scale, window.innerHeight, up) >= MIN_CLUSTER_EFFECT_HEIGHT);
     if (id === 'clusterMain' && !stack && !settingsOpen && !attachedList) return null;
     const registry = getEditableItemRegistryEntry(id);
     const ratio = window.innerHeight / 1080;
     const list = effects && <ClusterEffects attached={attached} effects={stats.timedEffects} settings={settings} lang={lang}
       layout={layout} editing={settingsOpen} up={up} />;
+    const content = { model, stats, settings, lang, nowMs, placement: [layout.x, layout.y, layout.scale, right, up, model.slots.join(',')].join(':') };
     return <EditableWidgetItem key={id} itemId={id} {...layout}
       minScale={registry.minScale * ratio} maxScale={registry.maxScale * ratio} opacity={settings.general.opacity}
       accentColor={props.accentColor} transparentBg={settings.general.transparentBg} surface="bare"
@@ -66,11 +70,12 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
       onSelect={props.onSelectItem ?? noop} onInteractionStart={props.onInteractionStart ?? noop} onInteractionEnd={props.onInteractionEnd ?? noop}
       onMove={props.onMoveItem ?? noop} onDragEnd={props.onMoveItemEnd ?? noop} onResize={props.onResizeItem ?? noop}
       onResizeEnd={props.onResizeItemEnd ?? noop} onElementRef={props.onItemElementRef}>
-      {id === 'clusterEffects' ? list : <div className="cluster-main" data-up={up} data-right={right}
+      {id === 'clusterEffects' ? list : <div className="cluster-main" data-shape={settings.cluster.shape} data-up={up} data-right={right}
         data-empty={!stack && !attachedList}>
         {attachedList && list}
-        {stack && <ClusterBand model={model} stats={stats} settings={settings} lang={lang} nowMs={nowMs}
-          placement={[layout.x, layout.y, layout.scale, right, up, model.slots.join(',')].join(':')} />}
+        {stack && (shield
+          ? <ClusterShield {...content} right={right} up={up} running={props.visibility?.opacity !== 0} editing={settingsOpen} />
+          : <ClusterBand {...content} />)}
       </div>}
     </EditableWidgetItem>;
   };

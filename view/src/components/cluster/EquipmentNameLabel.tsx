@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react';
-import { placeEquipmentLabel, type SlotPart } from '../../utils/clusterPresentation';
+import { placeEquipmentLabel, placeShieldLabel, type SlotPart } from '../../utils/clusterPresentation';
 import { FONTS_READY_EVENT } from '../../utils/fontsReady';
 
 interface Props {
@@ -7,9 +7,11 @@ interface Props {
   names: Partial<Record<SlotPart, string>>;
   host: React.RefObject<HTMLDivElement | null>;
   placement: string;
+  /** For the shield: keeps the label out of it, on the side the cluster grows toward. */
+  outside?: { up: boolean; right: boolean };
 }
 
-export function EquipmentNameLabel({ slots, names, host, placement }: Props) {
+export function EquipmentNameLabel({ slots, names, host, placement, outside }: Props) {
   const label = useRef<HTMLDivElement>(null);
   const targetSlot = slots.length === 1 ? slots[0] : 'rightHand';
   const place = useEffectEvent(() => {
@@ -24,10 +26,12 @@ export function EquipmentNameLabel({ slots, names, host, placement }: Props) {
     const target = slot?.getBoundingClientRect() ?? { left: centerX, right: centerX, top: centerY, bottom: centerY };
     const rect = tag.getBoundingClientRect();
     const root = box.closest('.cluster-main');
-    const obstacles = Array.from(root?.querySelectorAll('.cluster-context, .cluster-effects, .cluster-slot, .cluster-level, .cluster-resources') ?? [])
+    const obstacles = Array.from(root?.querySelectorAll('.cluster-context, .cluster-effects, .cluster-slot, .cluster-level, .cluster-resources, .cluster-shield-companion') ?? [])
       .filter(element => element !== slot)
       .map(element => element.getBoundingClientRect());
-    const { x, y } = placeEquipmentLabel(target, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, 6 * scale);
+    const { x, y } = outside
+      ? placeShieldLabel(frame, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, 6 * scale, outside.up, outside.right)
+      : placeEquipmentLabel(target, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, 6 * scale);
     tag.style.left = (x - frame.left) / scale + 'px';
     tag.style.top = (y - frame.top) / scale + 'px';
   });

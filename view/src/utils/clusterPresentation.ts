@@ -11,6 +11,10 @@ export const LIFE_PARTS = ['gold', 'carryWeight', 'gameTime', 'realTime', 'weath
 export type SlotPart = typeof SLOT_PARTS[number];
 export type LifePart = typeof LIFE_PARTS[number];
 
+export function isClusterEngaged(stats: CombatStats, cluster: ClusterSettings) {
+  return stats.isInCombat || (cluster.switchOnWeaponDrawn && stats.weaponDrawn);
+}
+
 export function contextRows(cluster: ClusterSettings, active: boolean, releasedAt: number | null, now: number, editing: boolean) {
   const both = editing || cluster.contextRow === 'both';
   const deadline = !both && !active && releasedAt !== null ? releasedAt + cluster.holdSeconds * 1000 : 0;
@@ -63,9 +67,13 @@ export function combatChips(stats: CombatStats, settings: WidgetSettings, editin
 export function clusterPresentation(stats: CombatStats, settings: WidgetSettings, rows: ReturnType<typeof contextRows>, editing: boolean) {
   const parts = settings.cluster.parts;
   const vitalsOnly = !editing && stats.freeCamera && settings.general.freeCameraDisplay === 'vitals';
-  const resources = RESOURCE_PARTS.filter(p => parts[p]);
+  const shield = settings.cluster.shape === 'shield';
+  const resources = RESOURCE_PARTS.filter(p => shield ? settings.cluster.shieldResources : parts[p]);
+  // With both rows always shown, the rows no longer tell whether the player is fighting.
+  const engaged = editing || (settings.cluster.contextRow === 'auto' ? rows.combat : isClusterEngaged(stats, settings.cluster));
   const slots = SLOT_PARTS.filter(p => !vitalsOnly && parts[p]);
-  const life = rows.life && !vitalsOnly ? LIFE_PARTS.filter(p => parts[p]) : [];
+  const lifeRow = rows.life && !vitalsOnly;
+  const life = lifeRow ? LIFE_PARTS.filter(p => parts[p]) : [];
   const enabledCombat = rows.combat && !vitalsOnly ? combatChips(stats, settings, true) : [];
   const combat = editing ? enabledCombat : enabledCombat.filter(chip => !chip.folded);
   const level = !vitalsOnly && parts.level;
@@ -73,7 +81,7 @@ export function clusterPresentation(stats: CombatStats, settings: WidgetSettings
   const visibleParts: ClusterPart[] = [...resources, ...slots, ...life, ...enabledCombat.map(c => c.part)];
   if (level) visibleParts.push('level');
   if (effects) visibleParts.push('effects');
-  return { resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, life, combat, effects,
+  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, effects,
     itemIds: new Set<string>(visibleParts.map(part => CLUSTER_PART_ITEMS[part])) };
 }
 export type ClusterPresentation = ReturnType<typeof clusterPresentation>;
@@ -85,8 +93,13 @@ export function attachedEffectCapacity(fixedEdge: number, scale: number, viewpor
   return Math.max(0, room / scale);
 }
 
+const EFFECT_ROW = 19, EFFECT_GAP = 5;
+
+/** Of `rows` effects and the count of those left out. */
+export const effectListHeight = (rows: number) => rows * (EFFECT_ROW + EFFECT_GAP) + MIN_CLUSTER_EFFECT_HEIGHT;
+
 export function fitEffectRows(count: number, maximum: number, room: number) {
-  const row = 19, gap = 5, more = MIN_CLUSTER_EFFECT_HEIGHT;
+  const row = EFFECT_ROW, gap = EFFECT_GAP, more = MIN_CLUSTER_EFFECT_HEIGHT;
   const all = Math.min(count, maximum);
   if (all === count && all * (row + gap) - gap <= room) return { rows: all, more: false };
   return { rows: Math.min(all, Math.max(0, Math.floor((room - more) / (row + gap)))), more: room >= more };
@@ -112,6 +125,17 @@ export function placeEquipmentLabel(anchor: Box, width: number, height: number, 
   }
   return candidates.find(clear)
     ?? { x: Math.max(0, Math.min(vw - width, candidates[0].x)), y: Math.max(0, Math.min(vh - height, centerY)) };
+}
+
+/** Beyond the shield on the side the cluster grows toward: clear of the time axis, so the label stays put when that appears. */
+export function placeShieldLabel(shield: Box, width: number, height: number, obstacles: Box[], vw: number, vh: number, gap: number, up: boolean, right: boolean) {
+  const x = Math.max(0, Math.min(vw - width, right ? shield.right - width : shield.left));
+  const beyond = (box: Box) => up ? box.top - gap - height : box.bottom + gap;
+  let y = beyond(shield);
+  for (const box of [...obstacles].sort((a, b) => up ? b.bottom - a.bottom : a.top - b.top)) {
+    if (x < box.right && x + width > box.left && y < box.bottom && y + height > box.top) y = beyond(box);
+  }
+  return { x, y: Math.max(0, Math.min(vh - height, y)) };
 }
 
 export function changedSlotNames(previous: Partial<Record<SlotPart, string>>, current: Partial<Record<SlotPart, string>>) {
