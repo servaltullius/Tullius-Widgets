@@ -204,6 +204,74 @@ describe('shield cluster', () => {
     stats.alertData = { ...stats.alertData, magickaPct: 60 }; await draw();
     expect(paintings).toBe(1);
   });
+  it('shows fire, frost and poison around the rim, painted once and gone soon after they are', async () => {
+    fight(); await draw(); await advance(2000);
+    const shown = () => find('.cluster-shield-ailment')?.getAttribute('data-ailment') ?? null;
+    const suffer = async (conditions: Partial<typeof stats.conditions>) => {
+      paintings = 0; stats.conditions = { ...mockStats.conditions, ...conditions }; await draw();
+      return [shown(), paintings];
+    };
+    expect(await suffer({ poisoned: true })).toEqual(['poison', 1]);
+    expect(await suffer({ poisoned: true })).toEqual(['poison', 0]);
+    expect(await suffer({ poisoned: true, chilled: true, burning: true })).toEqual(['fire', 1]);
+    await advance(5000);
+    expect([shown(), paintings]).toEqual(['fire', 1]);
+    expect(await suffer({})).toEqual(['fire', 0]);
+    await advance(550); expect([shown(), paintings]).toEqual(['fire', 0]);
+    await advance(450); expect(shown()).toBeNull();
+    expect(paintings).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('grows for fire that has not hurt yet, and rests again afterwards', async () => {
+    settings.cluster.parts.gameTime = false;
+    await draw();
+    const resting = () => find('.cluster-shield')?.getAttribute('data-resting');
+    expect(resting()).toBe('true');
+    stats.conditions = { ...stats.conditions, burning: true }; await draw();
+    expect(resting()).toBe('false');
+    stats.conditions = { ...stats.conditions, burning: false }; await draw(); await advance(1000);
+    expect(resting()).toBe('true');
+  });
+  it('marks lasting trouble with badges, and says nothing about a vampire who has fed', async () => {
+    const badges = () => [...host.querySelectorAll('.cluster-shield-badge')].map(e => [e.getAttribute('data-badge'), e.textContent.trim()]);
+    const set = async (diseases: number, vampireStage: number, carryWeight = 100) => {
+      stats.conditions = { ...stats.conditions, diseases, vampireStage };
+      stats.playerInfo = { ...stats.playerInfo, carryWeight, maxCarryWeight: 300 };
+      await draw(); return badges();
+    };
+    expect(await set(0, 0)).toEqual([]);
+    expect(await set(0, 1)).toEqual([]);
+    expect(await set(1, 2)).toEqual([['disease', ''], ['vampire', '2']]);
+    expect(await set(3, 4, 301)).toEqual([['disease', '3'], ['vampire', '4'], ['encumbered', '']]);
+    // They are no reason for the shield to grow.
+    expect(find('.cluster-shield')?.getAttribute('data-resting')).toBe('true');
+    settings.cluster.shieldConditions = false;
+    stats.conditions.burning = true;
+    expect(await set(3, 4, 301)).toEqual([['encumbered', '']]);
+    expect(find('.cluster-shield-ailment')).toBeNull();
+  });
+  it('shows only the vitals when the free camera asks for that', async () => {
+    settings.general.freeCameraDisplay = 'vitals';
+    stats.freeCamera = true; stats.conditions = { burning: true, chilled: true, poisoned: true, diseases: 2, vampireStage: 4 };
+    await draw();
+    expect(find('.cluster-shield-rim')).toBeTruthy();
+    expect(find('.cluster-shield-ailment, .cluster-shield-badge')).toBeNull();
+  });
+  it('shows poison on the axis as poison, not as the health it takes', async () => {
+    fight();
+    stats.timedEffects = [{ ...effect(1, 9, true), category: 'health', element: 'poison' }, { ...effect(2, 20, true), category: 'health', element: 'none' }];
+    await draw();
+    const color = (id: string) => (find(`[data-event=${id}]`) as HTMLElement).style.color;
+    const icon = (id: string) => find(`[data-event=${id}] svg`)?.innerHTML;
+    expect(color('e1')).not.toBe(color('e2'));
+    expect(icon('e1')).not.toBe(icon('e2'));
+    const poison = icon('e1');
+    // A poison that stops the player shows that instead.
+    stats.timedEffects = [{ ...effect(3, 9, true), category: 'paralysis', element: 'poison' }];
+    await draw();
+    expect(icon('e3')).toBeDefined();
+    expect(icon('e3')).not.toBe(poison);
+  });
   it('leaves health to the game when the rim does not show resources', async () => {
     settings.cluster.shieldResources = false;
     fight(); stats.alertData.healthPct = 20; await draw();

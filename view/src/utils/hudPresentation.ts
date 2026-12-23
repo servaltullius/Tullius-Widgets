@@ -143,6 +143,18 @@ export function resolveExperienceProgress(playerInfo: PlayerInfo): ExperiencePro
 
 const RESISTANCE_SIGNATURE_KEYS = ['magic', 'fire', 'frost', 'shock', 'poison', 'disease'] as const;
 
+/** A vampire who has fed is as well as a living person: only a stage past the first asks for blood. */
+const HUNGRY_STAGE = 2;
+
+/** The vampirism stage worth telling the player about, or 0. */
+export function getVampireHunger(stats: CombatStats): number {
+  const { vampireStage } = stats.conditions;
+  return vampireStage >= HUNGRY_STAGE ? vampireStage : 0;
+}
+
+/** Stands for the shield's disease and vampire badges among the ids below; no widget has it. */
+export const LASTING_CONDITIONS_ID = 'player.lastingConditions';
+
 // Per-item change signature. Clocks and effect countdowns tick on their own, so they are
 // deliberately left out: only changes the player should notice (values, equipment, effects
 // gained or lost) count.
@@ -171,6 +183,7 @@ function collectItemSignature(itemId: string, stats: CombatStats): string | null
     case 'player.level': return `pi.level:${stats.playerInfo.level}`;
     case 'player.gold': return `pi.gold:${stats.playerInfo.gold}`;
     case 'player.carryWeight': return `pi.carry:${stats.playerInfo.carryWeight}|pi.maxCarry:${stats.playerInfo.maxCarryWeight}`;
+    case LASTING_CONDITIONS_ID: return `cond:${stats.conditions.diseases}|${getVampireHunger(stats)}`;
     case 'player.health': return `pi.health:${stats.playerInfo.health}`;
     case 'player.magicka': return `pi.magicka:${stats.playerInfo.magicka}`;
     case 'player.stamina': return `pi.stamina:${stats.playerInfo.stamina}`;

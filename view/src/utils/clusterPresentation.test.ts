@@ -88,6 +88,28 @@ describe('cluster presentation', () => {
     stats.playerInfo.healthMax = 999;
     expect(signatures(true)).toEqual(vitals);
   });
+  it('counts a new disease or a hungrier vampire as a change, for the shield that shows them', () => {
+    const settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
+    settings.cluster.shape = 'shield';
+    const id = 'player.lastingConditions';
+    const signature = (conditions = {}) => {
+      const now = { ...stats, conditions: { ...stats.conditions, diseases: 0, vampireStage: 0, ...conditions } };
+      const { itemIds } = clusterPresentation(now, settings, { combat: false, life: true, expiresAt: null }, false);
+      return buildItemChangeSignatures(now, {}, itemIds)[id];
+    };
+    const well = signature();
+    expect(well).toBeDefined();
+    expect(signature({ diseases: 1 })).not.toBe(well);
+    expect(signature({ diseases: 2 })).not.toBe(signature({ diseases: 1 }));
+    expect(signature({ vampireStage: 2 })).not.toBe(well);
+    // Nothing on the shield changes for a vampire who has just fed.
+    expect(signature({ vampireStage: 1 })).toBe(well);
+    settings.cluster.shieldConditions = false;
+    expect(signature({ diseases: 1 })).toBeUndefined();
+    settings.cluster.shieldConditions = true;
+    settings.cluster.shape = 'standard';
+    expect(signature({ diseases: 1 })).toBeUndefined();
+  });
   it('keeps the cross with either vertical slot and distinguishes per-slot changes including unequipping', () => {
     const settings = structuredClone(defaultSettings);
     for (const voice of [true,false]) for (const potion of [true,false]) {

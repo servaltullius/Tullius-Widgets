@@ -40,7 +40,13 @@
 .cluster-shield-companion[data-low=true] { left: 36px; top: 5px; }
 [data-right=true] .cluster-shield-companion { left: 87px; transform: rotate(16deg); }
 [data-right=true] .cluster-shield-companion[data-low=true] { left: 80px; }
-.cluster-shield-badge { position: absolute; width: 27px; height: 27px; box-sizing: border-box; margin: -13.5px; display: flex; align-items: center; justify-content: center; border: 2px solid #f0c35a; border-radius: 50%; background: #17140f; color: #f0c35a; }
+/* The dark ring keeps a badge apart from the flames it may stand in, which share its colours. */
+.cluster-shield-badge { --badge: #f0c35a; position: absolute; width: 27px; height: 27px; box-sizing: border-box; margin: -13.5px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--badge); border-radius: 50%; background: #17140f; box-shadow: 0 0 0 4px #17140f; color: var(--badge); }
+.cluster-shield-badge[data-badge=disease] { --badge: #e8ab62; }
+.cluster-shield-badge[data-badge=vampire] { --badge: #ff8276; }
+/* Almost as large on the small shield: these are read out of a fight. */
+.cluster-shield[data-resting=true] .cluster-shield-badge { transform: scale(1.2); }
+.cluster-shield-badge b { position: absolute; left: 15px; top: -7px; min-width: 16px; box-sizing: border-box; padding: 0 3px; border-radius: 8px; background: var(--badge); box-shadow: 0 0 0 2px #17140f; color: #17140f; text-shadow: none; font-size: 13px; font-weight: 700; line-height: 16px; text-align: center; }
 .cluster-shield-axis, .cluster-shield-event, .cluster-shield-more { position: absolute; top: 0; left: 0; pointer-events: none; }
 .cluster-shield-rim[data-sneaking=true] .cluster-shield-art { opacity: .62; }
 .cluster-shield-tick { position: absolute; top: 0; left: 0; width: 0; height: 0; }

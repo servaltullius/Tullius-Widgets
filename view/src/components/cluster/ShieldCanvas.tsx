@@ -3,6 +3,7 @@ import {
   faceDrawing, healthDrawing, looseDrawing, poolDrawing, RIM_WOOD, voiceDrawing,
   type FaceLook, type Fill, type Group,
 } from '../../utils/shieldDrawing';
+import { AILMENT_BOTTOM, ailmentDrawing } from '../../utils/shieldAilment';
 import { SHIELD_SIZE, type Pool } from '../../utils/shieldGeometry';
 import { isVoiceCooling } from '../../utils/shieldPresentation';
 import { useShieldPart, type ShieldClock } from './useShieldFrame';
@@ -97,6 +98,18 @@ const HEALTH_BOX: Box = { left: 4, top: 4, width: 84, height: 168 };
 const POOL_BOXES: Record<Pool, Box> = { magicka: { left: 90, top: 4, width: 82, height: 82 }, stamina: { left: 90, top: 90, width: 82, height: 82 } };
 /** Loose pieces fly past the shield's square. */
 const LOOSE_BOX: Box = { left: -40, top: -40, width: 130, height: SHIELD_SIZE + 80 };
+
+/** Flames reach the highest, frost the farthest to the sides. */
+const AILMENT_BOX: Box = { left: -14, top: -30, width: SHIELD_SIZE + 28, height: AILMENT_BOTTOM + 30 };
+
+/** Fire, frost or poison around the rim. It stands still while it lasts, so it is painted once. */
+export const ShieldAilment = memo(function ShieldAilment({ clock, right, fit }: { clock: ShieldClock; right: boolean; fit: string }) {
+  const ailment = useShieldPart(clock, frame => frame.ailment), strength = useShieldPart(clock, frame => frame.ailmentStrength);
+  const drawing = useMemo(() => ailmentDrawing(ailment, strength), [ailment, strength]);
+  return ailment && <span className="cluster-shield-ailment" data-ailment={ailment}>
+    <ShieldCanvas drawing={drawing} box={AILMENT_BOX} mirrored={right} fit={fit} />
+  </span>;
+});
 
 export const ShieldFace = memo(function ShieldFace({ fit, ...look }: FaceLook & { fit: string }) {
   const { engaged, sneaking, density, hurt, low, levelUp } = look;

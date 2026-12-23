@@ -109,6 +109,10 @@ export const EFFECT_CATEGORIES = [
 
 export type EffectCategory = typeof EFFECT_CATEGORIES[number];
 
+/** What a harmful effect is made of, or 'none'. The category tells what an effect changes instead. */
+export const HARM_ELEMENTS = ['none', 'fire', 'frost', 'shock', 'poison'] as const;
+export type HarmElement = typeof HARM_ELEMENTS[number];
+
 export interface TimedEffect {
   instanceId: number;
   stableKey: string;
@@ -123,6 +127,18 @@ export interface TimedEffect {
   spellFormId: number;
   category: EffectCategory;
   magnitude: number;
+  element: HarmElement;
+}
+
+/** What the player suffers from right now. All quiet with a plugin that does not report it. */
+export interface PlayerConditions {
+  burning: boolean;
+  chilled: boolean;
+  poisoned: boolean;
+  /** Different diseases caught. */
+  diseases: number;
+  /** 0 for no vampire, 1 just after feeding, up to 4 when starved. */
+  vampireStage: number;
 }
 
 export interface CalculationCaps {
@@ -158,6 +174,7 @@ export interface CombatStats {
   time: GameTimeInfo;
   playerInfo: PlayerInfo;
   alertData: AlertData;
+  conditions: PlayerConditions;
   timedEffects: TimedEffect[];
   calcMeta: CalculationMeta;
   isInCombat: boolean;
