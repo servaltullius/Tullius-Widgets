@@ -13,8 +13,9 @@ import {
   formatThousands,
   getCompactEffectRowLimit,
   getEffectListTopLimit,
+  getHandItemName,
 } from './hudPresentation';
-import type { CombatStats, PlayerInfo } from '../types/stats';
+import { EQUIPPED_ITEM_KINDS, type CombatStats, type PlayerInfo } from '../types/stats';
 import type { WidgetSettings } from '../types/settings';
 
 function cloneSettings(): WidgetSettings {
@@ -41,6 +42,29 @@ describe('hudPresentation', () => {
     stats.equipped.leftHandChargePct = null;
     stats.equipped.leftHandPoisonCount = 0;
     expect(buildClassicEquipDetail(stats, 'left', 'ko')).toBeUndefined();
+  });
+
+  it('has words for every item the game has no name for, and only for those', () => {
+    const stats = cloneStats();
+    for (const lang of ['ko', 'en'] as const) {
+      for (const kind of EQUIPPED_ITEM_KINDS) {
+        Object.assign(stats.equipped, { rightHand: '', rightHandKind: kind, leftHand: 'Iron Dagger', leftHandKind: kind });
+        expect(getHandItemName(stats, 'rightHand', lang) === '', kind).toBe(kind === 'empty');
+        expect(getHandItemName(stats, 'leftHand', lang), kind).toBe('Iron Dagger');
+      }
+    }
+  });
+
+  it('counts bare hands as a change from an empty hand, though neither has a name', () => {
+    for (const hand of ['rightHand', 'leftHand'] as const) {
+      const stats = cloneStats();
+      const signature = () => buildItemChangeSignatures(stats, {}, new Set([`equipped.${hand}`]))[`equipped.${hand}`];
+      Object.assign(stats.equipped, { [hand]: '', [`${hand}Kind`]: 'empty' });
+      const before = signature();
+      expect(signature()).toBe(before);
+      Object.assign(stats.equipped, { [`${hand}Kind`]: 'unarmed' });
+      expect(signature()).not.toBe(before);
+    }
   });
 
   it('stops the compact effect list above the resource bars', () => {

@@ -247,6 +247,18 @@ describe('useGameStats', () => {
     expect(latest!.equipped).toMatchObject({ rightHandKind: 'other', leftHandKind: 'other', ammoCount: null, voiceCooldownSec: 0, rightHandPoisonCount: 0 });
   });
 
+  it('keeps the kind of an item together with its name when a packet says nothing about the hands', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+    const held = { rightHand: '', rightHandKind: 'unarmed', leftHand: 'Iron Dagger', leftHandKind: 'dagger' };
+    await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload({ seq: 1, equipped: held }))));
+    await act(async () => window.updateStats?.(JSON.stringify({ isInCombat: true })));
+    expect(latest!.isInCombat).toBe(true);
+    expect(latest!.equipped).toMatchObject(held);
+  });
+
   it('reads the weather kind and keeps the previous one for unknown values', async () => {
     await act(async () => {
       root = createRoot(container);

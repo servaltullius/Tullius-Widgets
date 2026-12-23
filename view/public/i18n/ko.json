@@ -125,6 +125,8 @@
   "voiceShout": "포효",
   "voicePower": "파워",
   "equippedEmpty": "(비어 있음)",
+  "equippedUnarmed": "맨손",
+  "equippedNameless": "(이름 없음)",
   "time": "시간",
   "gameDateTime": "스카이림 날짜/시간",
   "gameDateTimePattern": "4E {year}년 {month}월 {day}일 {time}",

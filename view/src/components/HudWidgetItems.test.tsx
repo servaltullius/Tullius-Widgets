@@ -579,6 +579,21 @@ describe('HudWidgetItems', () => {
     expect(iconClass('equipped.leftHand')).toContain('lucide-hand');
   });
 
+  it('names bare hands on the equipped cards', async () => {
+    const settings = cloneSettings();
+    const stats = cloneStats();
+    Object.assign(stats.equipped, { rightHand: '', rightHandKind: 'unarmed', leftHand: '', leftHandKind: 'empty' });
+    const itemLayouts = resolveWidgetItemLayouts({ settings, viewportWidth: 1920, viewportHeight: 1080 });
+    hideAllItems(itemLayouts);
+    for (const itemId of ['equipped.rightHand', 'equipped.leftHand']) itemLayouts[itemId] = { ...itemLayouts[itemId], visible: true };
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<HudWidgetItems shouldShow stats={stats} settings={settings} settingsOpen={false} lang="ko" itemLayouts={itemLayouts} accentColor="#4fd1c5" />);
+    });
+    expect(getWidget(container, 'equipped.rightHand').textContent).toContain('맨손');
+    expect(getWidget(container, 'equipped.leftHand').textContent).toContain('(비어 있음)');
+  });
+
   it('updates real time-only display with the shared clock', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-16T11:00:00Z'));
