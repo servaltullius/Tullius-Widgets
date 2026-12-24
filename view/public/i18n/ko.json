@@ -242,7 +242,7 @@
   "layoutGuideDragTitle": "끌어서 옮기기",
   "layoutGuideDragText": "위젯을 끌어 원하는 자리에 놓습니다. 모서리를 끌면 크기가 바뀝니다.",
   "layoutGuideWheelTitle": "휠로 다듬기",
-  "layoutGuideWheelText": "위젯 위에서 휠로 그 위젯의 크기를 바꿉니다. Shift+휠은 모든 위젯의 투명도(컴팩트 HUD는 배경 진하기)를 바꿉니다. 클릭하면 세부 조정 카드가 뜹니다.",
+  "layoutGuideWheelText": "휠로 위젯의 크기를 바꿉니다. Shift+휠은 모든 위젯의 투명도(컴팩트 HUD는 배경 진하기)를 바꿉니다. 클릭하면 세부 조정 카드가 뜹니다.",
   "layoutGuideApplyTitle": "적용 또는 취소",
   "layoutGuideApplyText": "\"적용\"하면 그대로 남고, Esc는 위치와 크기를 편집 전으로 되돌립니다. Shift+휠로 바꾼 투명도는 그대로 남습니다.",
   "layoutModeApply": "적용",

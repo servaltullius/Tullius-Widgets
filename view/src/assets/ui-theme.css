@@ -44,6 +44,11 @@
 
   --tw-color-success-text: #88ff88;
   --tw-color-hint-text: #666666;
+
+  /* Korean lines end between words, as English ones do, instead of after any letter. Text without a
+     space to break at, such as a file path, still breaks where it must. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* A bar blinks when an action needed more than was left (utils/resourceFlash.ts). */
