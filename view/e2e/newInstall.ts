@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { defaultSettings } from '../src/data/defaultSettings';
 import type { ClusterPreferences, ClusterPart } from '../src/types/settings';
-import { sendStats } from './hud';
+import { dropEnterCharacter, sendStats } from './hud';
 
 export const peaceful = {
   isInCombat: false, weaponDrawn: false, timedEffects: [],
@@ -18,6 +18,7 @@ export const peaceful = {
 };
 
 export async function newInstall(page: Page) {
+  await dropEnterCharacter(page);
   await page.addInitScript(() => {
     Object.defineProperty(window, 'sendDataToSKSE', { value: () => undefined });
     window.__e2eSaves = [];

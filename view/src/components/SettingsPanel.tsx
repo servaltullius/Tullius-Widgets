@@ -19,6 +19,7 @@ import {
   getSettingsCategory,
   type SettingsCategoryId,
 } from './settings/settingsCategories';
+import { pressFocusedControlOnEnter } from './settings/enterPress';
 import { PanelPortalContext } from './settings/panelPortal';
 import { resolveAutoDockSide, resolveDockSide, resolveSettingsWindowRect, type PanelDockSide } from './settings/panelDock';
 import { keepCardClearOfBar, placeQuickEditCard, placeUnanchoredQuickEditCard, resolveEditBarEdge, type EditBarEdge } from './settings/floatingPlacement';
@@ -394,6 +395,7 @@ export function SettingsPanel({
       data-selected-item-id={selectedItemId ?? undefined}
       data-has-selected-item-actions={hasSelectedItemActions ? 'true' : 'false'}
       style={layerStyle}
+      onKeyDown={pressFocusedControlOnEnter}
     >
       <PanelPortalContext.Provider value={portalTarget}>
         {loading ? (
