@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { boxOf, makeEffects, overlaps, savedSettings, sendSettings, sendStats, widget } from './hud';
 import { clusterFile, newInstall, peaceful } from './newInstall';
@@ -211,24 +211,31 @@ test('drag, resize, undo, redo and locked nudge preserve free layouts', async ({
 
 test.describe('visual verification', () => {
   test.use({ deviceScaleFactor: 2 });
-  test('seven HUD states on the QA scene', async ({ page }, info) => {
-    // Seven full-page captures plus the combat hold run past the default 30 s on a loaded machine.
-    test.setTimeout(60_000);
+  const openScene = async (page: Page, info: TestInfo) => {
     const bg = readFileSync('../docs/design/qa-scene-1080p.jpg').toString('base64');
     await newInstall(page);
-    await page.getByRole('button', { name: /다시 보지 않기|dismiss/i }).click();
+    // Opening the settings once ends the first-run guide.
+    await page.evaluate(() => window.toggleSettings?.());
+    await expect(page.getByTestId('onboarding')).toHaveCount(0);
+    await page.evaluate(() => window.closeSettings?.());
     await page.addStyleTag({ content: `body {background: url(data:image/jpeg;base64,${bg}) center / cover no-repeat !important; min-height: 100vh;}` });
-    const capture = async (state: string) => {
+    return async (state: string) => {
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: info.outputPath(state + '.png') });
     };
+  };
+
+  test('seven HUD states on the QA scene', async ({ page }, info) => {
+    // Seven full-page captures plus the combat hold run past the default 30 s on a loaded machine.
+    test.setTimeout(60_000);
+    const capture = await openScene(page, info);
     await capture('peaceful');
     await sendStats(page, { ...peaceful, weaponDrawn: true });
     await expect(page.locator('[data-row=combat]')).toBeVisible();
     await capture('drawn');
     await sendStats(page, { ...peaceful, isInCombat: true, equipped: { ...peaceful.equipped, voiceCooldownSec: 21 },
       resistances: { ...peaceful.resistances, fire: -15 }, calcMeta: { rawResistances: { ...peaceful.resistances, fire: -15 } },
-      timedEffects: makeEffects(3).map((e, i) => ({ ...e, sourceName: ['화염 약화', '석갑옷', '궁술 강화'][i], category: i ? 'armor' : 'fire', magnitude: i ? 10 : 15 })) });
+      timedEffects: makeEffects(3).map((e, i) => ({ ...e, sourceName: ['화염 약화', '석갑옷', '궁술 강화'][i], category: ['fire', 'armor', 'skill'][i], magnitude: i ? 10 : 15 })) });
     await capture('combat');
     await sendStats(page, { equipped: { ...peaceful.equipped, rightHand: '냉기 마법부여 강철 검' } });
     await expect(page.locator('.cluster-name')).toBeVisible();
@@ -243,8 +250,55 @@ test.describe('visual verification', () => {
     await sendSettings(page, clusterFile({}, { general: { compactLayout: 'cluster', iconTheme: 'dororong', onboardingSeen: true } }));
     await capture('dororong');
   });
+
+  test('the shield on the QA scene, in a fight and at rest', async ({ page }, info) => {
+    const capture = await openScene(page, info);
+    await sendSettings(page, clusterFile({ shape: 'shield' }));
+    const effects = [
+      { isDebuff: true, category: 'fire', element: 'fire', remainingSec: 9 },
+      { isDebuff: false, category: 'armor', element: 'none', remainingSec: 24 },
+      { isDebuff: true, category: 'poison', element: 'poison', remainingSec: 41 },
+      { isDebuff: false, category: 'health', element: 'none', remainingSec: 52 },
+    ];
+    await sendStats(page, { ...peaceful, isInCombat: true, weaponDrawn: true, alertData: { healthPct: 60, magickaPct: 70, staminaPct: 50 },
+      playerInfo: { ...peaceful.playerInfo, magicka: 80, stamina: 116 }, equipped: { ...peaceful.equipped, voiceCooldownSec: 21 },
+      conditions: { burning: true, chilled: false, poisoned: false, diseases: 1, vampireStage: 0 },
+      timedEffects: makeEffects(4).map((effect, i) => ({ ...effect, ...effects[i] })) });
+    await expect(page.locator('.cluster-shield-ailment canvas')).toBeVisible();
+    await expect(page.locator('.cluster-shield-coin')).toHaveCount(4);
+    await capture('shield');
+    await sendStats(page, { ...peaceful, conditions: {}, alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } });
+    await expect(page.locator('.cluster-shield')).toHaveAttribute('data-resting', 'true');
+    await capture('shield-rest');
+  });
 });
 
+
+test('the level number is painted over its ring', async ({ page }) => {
+  await newInstall(page);
+  await page.addStyleTag({ content: '.cluster-level * { pointer-events: auto !important; }' });
+  // A hit test finds what is painted last.
+  const top = await page.locator('.cluster-level b').evaluate(number => {
+    const { left, top, width, height } = number.getBoundingClientRect();
+    return document.elementFromPoint(left + width / 2, top + height / 2)?.tagName;
+  });
+  expect(top).toBe('B');
+});
+
+for (const anchor of ['bottomLeft', 'topRight'] as const) {
+  test(`marks for lasting trouble leave the other rows in place (${anchor})`, async ({ page }) => {
+    await newInstall(page);
+    await sendSettings(page, clusterFile({ anchor }));
+    await sendStats(page, { ...peaceful, conditions: {} });
+    const others = page.locator('[data-row=life], .cluster-band');
+    await expect(others).toHaveCount(2);
+    const places = () => others.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()));
+    const before = await places();
+    await sendStats(page, { conditions: { diseases: 2, vampireStage: 4 } });
+    await expect(page.locator('[data-row=conditions] .cluster-chip')).toHaveCount(2);
+    expect(await places()).toEqual(before);
+  });
+}
 
 test('top anchored effects grow down to the lower protected zone', async ({ page }) => {
   await newInstall(page);

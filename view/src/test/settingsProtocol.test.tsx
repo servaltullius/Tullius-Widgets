@@ -60,13 +60,11 @@ describe('settings generation protocol through the real hook', () => {
 
   function Screen() {
     const rendered = useSettings();
-    const { settingsOpen, allowOnboardingSave, settings, updateSetting } = rendered;
+    const { settingsOpen, dismissOnboarding, settings } = rendered;
     useEffect(() => { api = rendered; });
     useEffect(() => {
-      if (settingsOpen && allowOnboardingSave && !settings.general.onboardingSeen) {
-        updateSetting('general.onboardingSeen', true);
-      }
-    }, [settingsOpen, allowOnboardingSave, settings.general.onboardingSeen, updateSetting]);
+      if (settingsOpen && !settings.general.onboardingSeen) dismissOnboarding();
+    }, [settingsOpen, dismissOnboarding, settings.general.onboardingSeen]);
     return null;
   }
 
@@ -393,14 +391,14 @@ describe('settings generation protocol through the real hook', () => {
       native.read('Send');
       await deliver();
       expect(api.settingsFileNotice).toEqual({ kind: 'loadFailed', retained: true });
-      expect(api.allowOnboardingSave).toBe(false);
+      expect(api.allowAutomaticSave).toBe(false);
       expect(api.clusterNoticeVisible).toBe(true);
     }
     await act(async () => api.handleClusterNotice('switch'));
     await settle();
     expect(native.submitted[native.submitted.length - 1]).toMatchObject({ baseGen: 3, loadedFile: false, loadedRev: null });
     expect(api.settings.general.compactLayout).toBe('cluster');
-    expect(api.allowOnboardingSave).toBe(true);
+    expect(api.allowAutomaticSave).toBe(true);
   });
 
   it('recovers after two lost saves and a lost result without a failure warning', async () => {
@@ -553,9 +551,13 @@ describe('settings generation protocol through the real hook', () => {
   it('carries deferred onboarding to a new valid generation after a future file', async () => {
     await launch(a);
     await act(async () => api.setSettingsOpen(true));
+    await act(async () => api.dismissOnboarding());
+    expect(api.gameBarsOfferVisible).toBe(true);
     native.externalWrite(future);
     native.read('Send');
     await deliver();
+    // Its buttons would write over a file this version cannot read.
+    expect(api.gameBarsOfferVisible).toBe(false);
     await act(async () => api.setSettingsOpen(false));
     await tick(200);
     expect(native.submitted).toHaveLength(0);
@@ -859,7 +861,7 @@ describe('settings generation protocol through the real hook', () => {
     for (const event of trace) {
       const before = projected(api.settings);
       const wasReady = api.settingsReady;
-      const allowedOnOpen = api.allowOnboardingSave;
+      const allowedOnOpen = api.allowAutomaticSave;
       const awaitingExternal = native.disk !== native.knownRaw
         || (native.state.gen > 0 && !native.received.has(native.state.gen));
       const submissions = native.submitted.length;
@@ -876,7 +878,7 @@ describe('settings generation protocol through the real hook', () => {
           state.protectedOpening = submissions;
         }
       }
-      if (api.allowOnboardingSave) state.protectedOpening = undefined;
+      if (api.allowAutomaticSave) state.protectedOpening = undefined;
       if (state.protectedOpening !== undefined) expect(native.submitted.length).toBe(state.protectedOpening);
       if (editEvents.includes(event)) {
         for (const field of Object.keys(before) as Field[]) {
@@ -894,7 +896,7 @@ describe('settings generation protocol through the real hook', () => {
         } else {
           expect(api.settingsFileNotice?.kind).toBe('loadFailed');
           expect(Boolean(api.settingsFileNotice?.kind === 'loadFailed' && api.settingsFileNotice.retained)).toBe(state.retained);
-          expect(api.allowOnboardingSave).toBe(false);
+          expect(api.allowAutomaticSave).toBe(false);
           if (state.retained && api.settingsOpen && !usesCluster(api.settings) && api.settings.cluster.noticeState === 'pending') {
             expect(api.clusterNoticeVisible).toBe(true);
           }

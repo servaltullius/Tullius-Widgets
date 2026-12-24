@@ -18,6 +18,7 @@ const PLUGIN_CALLS = [
   'onImportSettings',
   'onHotkeyCapture',
   'onEscapeOwner',
+  'onGameBarsReplaced',
 ];
 
 declare global {

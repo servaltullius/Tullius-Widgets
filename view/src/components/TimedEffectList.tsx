@@ -27,7 +27,7 @@ import type { EffectCategory, TimedEffect } from '../types/stats';
 import { CompactIconThemeContext, getCompactStatArt } from './compact/compactIconTheme';
 import { ClusterIcon } from './cluster/ClusterIcon';
 import { fitEffectRows, MIN_CLUSTER_EFFECT_HEIGHT } from '../utils/clusterPresentation';
-import { effectIconName, formatCompactRemaining } from '../utils/timedEffectText';
+import { effectIconName, formatCompactRemaining, listedCategory } from '../utils/timedEffectText';
 import { useEffectListFit } from '../hooks/useEffectListFit';
 
 const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
@@ -207,19 +207,20 @@ export function TimedEffectList({
           >
             <span className="tw-ceffect-name">
               {(() => {
-                if (cluster) return <ClusterIcon name={effectIconName(effect)}
-                  packName={effect.category} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[effect.category]} />;
-                const art = getCompactStatArt(iconSource, effect.category);
+                const category = listedCategory(effect);
+                if (cluster) return <ClusterIcon name={effectIconName({ ...effect, category })}
+                  packName={category} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[category]} />;
+                const art = getCompactStatArt(iconSource, category);
                 if (art) {
                   // Drawn at 20 px over the line icon's 12 px footprint so rows keep their pitch.
                   return <img src={art} alt="" aria-hidden="true" width={20} height={20} style={{ flex: 'none', display: 'block', margin: -4 }} />;
                 }
-                const CategoryIcon = EFFECT_CATEGORY_ICONS[effect.category] ?? CircleDot;
+                const CategoryIcon = EFFECT_CATEGORY_ICONS[category] ?? CircleDot;
                 return (
                   <CategoryIcon
                     size={12}
                     strokeWidth={2.2}
-                    color={effect.isDebuff ? '#e8786d' : EFFECT_CATEGORY_COLORS[effect.category] ?? '#c3bdb0'}
+                    color={effect.isDebuff ? '#e8786d' : EFFECT_CATEGORY_COLORS[category] ?? '#c3bdb0'}
                     aria-hidden="true"
                     style={{ flex: 'none' }}
                   />

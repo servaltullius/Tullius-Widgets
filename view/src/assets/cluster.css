@@ -38,7 +38,8 @@
 .cluster-level { width: 52px; height: 52px; position: relative; display: grid; place-items: center; }
 .cluster-level svg, .cluster-level b { grid-area: 1 / 1; }
 .cluster-level svg { width: 52px; height: 52px; }
-.cluster-level b { font-size: 19px; }
+/* Positioned: the ring has a shadow filter, which lifts it over plain text. */
+.cluster-level b { position: relative; font-size: 19px; }
 .cluster-level[data-pending=true] { border-radius: 50%; box-shadow: 0 0 7px var(--c-gold); }
 .cluster-level small { position: absolute; bottom: -5px; background: var(--c-gold); color: #1b160d; text-shadow: none; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 7px; }
 .cluster-delta { position: absolute; bottom: 100%; left: 0; color: var(--c-good); font-size: 12px; pointer-events: none; }

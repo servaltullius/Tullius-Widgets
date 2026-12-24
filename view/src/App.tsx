@@ -17,7 +17,11 @@ import type { WidgetItemLayout } from './types/settings';
 import { COMPACT_EFFECT_COLUMN_WIDTH, COMPACT_EFFECT_ROW_WIDTH, isBottomAnchoredItem } from './data/widgetItemRegistry';
 import { getRuntimeWarningText, getSettingsSyncWarningText } from './utils/hudPresentation';
 import { t } from './i18n/translations';
+import { BRIDGE_CALLBACKS } from './constants/bridge';
+import { replacedGameBars } from './utils/gameBars';
 import { formatHotkey } from './utils/hotkeys';
+import { callNative } from './utils/nativeCalls';
+import { registerResourceFlash } from './utils/resourceFlash';
 import { applyTimedEffectFilter } from './utils/timedEffectFilter';
 import { measureWidgetBounds, measureWidgetBoundsMap } from './utils/widgetBounds';
 import { snapWidgetMoveWithAnchor, type AlignmentGuide } from './utils/widgetSnap';
@@ -62,7 +66,6 @@ export function App() {
     settings,
     visible,
     settingsOpen,
-    setSettingsOpen,
     closeSettings,
     updateSetting,
     accentColor,
@@ -71,7 +74,6 @@ export function App() {
     settingsReadRetrying,
     settingsSyncState,
     settingsFileNotice,
-    allowOnboardingSave,
     onboardingVisible,
     dismissOnboarding,
     layoutSession,
@@ -79,6 +81,8 @@ export function App() {
     handleClusterNotice,
     clusterNoticeVisible,
     canUndoClusterSwitch,
+    gameBarsOfferVisible,
+    dismissGameBarsOffer,
     freeLayoutThemeMismatch,
     resolveFreeLayoutTheme,
     dismissSettingsFileNotice,
@@ -229,9 +233,8 @@ export function App() {
   }, [clearPreviewState, interactionResetToken]);
 
   useEffect(() => {
-    if (!settingsOpen || settings.general.onboardingSeen || !allowOnboardingSave) return;
-    updateSetting('general.onboardingSeen', true);
-  }, [allowOnboardingSave, settings.general.onboardingSeen, settingsOpen, updateSetting]);
+    if (settingsOpen && !settings.general.onboardingSeen) dismissOnboarding();
+  }, [dismissOnboarding, settings.general.onboardingSeen, settingsOpen]);
 
   const attachedEffectsHaveRoom = useCallback(() => {
     const main = itemElementRefs.current.clusterMain;
@@ -262,6 +265,12 @@ export function App() {
     settingsOpen,
     itemLayouts,
   });
+
+  const replacedBars = replacedGameBars(settings, settingsReady && hasLiveStats && visible);
+  useEffect(() => {
+    callNative(BRIDGE_CALLBACKS.onGameBarsReplaced, replacedBars);
+  }, [replacedBars]);
+  useEffect(() => registerResourceFlash(), []);
 
   const measureSelectedItemBounds = useCallback(
     (itemId: string) => measureWidgetBounds(itemElementRefs.current[itemId] ?? null),
@@ -315,10 +324,6 @@ export function App() {
       }
     }
     updateSetting(path, value, options);
-  };
-
-  const handleOnboardingOpenSettings = () => {
-    setSettingsOpen(true);
   };
 
   const handleCloseSettings = useCallback(() => {
@@ -500,8 +505,6 @@ export function App() {
           lang={lang}
           settingsKeyLabel={formatHotkey(settings.general.settingsHotkey)}
           visibilityKeyLabel={formatHotkey(settings.general.visibilityHotkey)}
-          onOpenSettings={handleOnboardingOpenSettings}
-          onDismiss={dismissOnboarding}
         />
       )}
 
@@ -570,6 +573,8 @@ export function App() {
           clusterNoticeVisible={clusterNoticeVisible}
           canUndoClusterSwitch={canUndoClusterSwitch}
           onClusterNotice={handleClusterNotice}
+          gameBarsOfferVisible={gameBarsOfferVisible}
+          onDismissGameBarsOffer={dismissGameBarsOffer}
           freeLayoutThemeMismatch={freeLayoutThemeMismatch}
           onResolveFreeLayoutTheme={resolveFreeLayoutTheme}
         />

@@ -68,8 +68,8 @@ export interface ClusterPreferences {
   shape: ClusterShape;
   /** Shield only: draw health, magicka and stamina on the rim. The bars keep their own part switches. */
   shieldResources: boolean;
-  /** For the shield: fire, frost and poison around it, and marks for lasting trouble. */
-  shieldConditions: boolean;
+  /** Marks for diseases and a hungry vampire; on the shield also fire, frost and poison around it. */
+  conditions: boolean;
   anchor: CompactAnchor;
   size: WidgetSize;
   contextRow: 'auto' | 'both';
@@ -120,6 +120,8 @@ export interface WidgetSettings {
     showOnChangeOnly: boolean;
     autoHide: AutoHideSettings;
     freeCameraDisplay: FreeCameraDisplay;
+    /** Hide the game's health, magicka and stamina bars where this mod shows its own. */
+    hideGameBars: boolean;
     changeDisplaySeconds: number;
     onboardingSeen: boolean;
     opacity: number;

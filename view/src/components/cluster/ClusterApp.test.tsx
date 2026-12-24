@@ -120,8 +120,6 @@ it('blocks only onboarding writes after a late load failure until another file i
   expect(panel.clusterNoticeVisible).toBe(true);
   expect(panel.settingsFileNotice).toBeNull();
   expect(panel.settings.general.onboardingSeen).toBe(false);
-  const dismiss = Array.from(host.querySelectorAll('button')).find(button => /다시 보지 않기|show again/i.test(button.textContent ?? ''))!;
-  await act(async () => dismiss.click());
   await act(async () => vi.advanceTimersByTimeAsync(300));
   expect(save).not.toHaveBeenCalled();
   await act(async () => panel.onUpdate('general.opacity', 71));

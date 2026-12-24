@@ -94,6 +94,11 @@ describe('SettingsPanel', () => {
     return tab as HTMLButtonElement;
   }
 
+  function toggleNamed(label: string): HTMLElement | null {
+    const row = Array.from(container.querySelectorAll('.tw-p-toggle-row')).find(item => item.querySelector('.tw-p-label')?.textContent === label);
+    return row?.querySelector('[role="switch"]') ?? null;
+  }
+
   async function click(element: Element | null) {
     if (!element) throw new Error('expected an element to click');
     await act(async () => {
@@ -238,12 +243,51 @@ describe('SettingsPanel', () => {
     expect(body.dataset.category).toBe('progression');
     expect(categoryButton('성장·플레이어').getAttribute('aria-selected')).toBe('true');
     expect(categoryButton('표시와 모양').getAttribute('aria-selected')).toBe('false');
-    expect(Array.from(body.querySelectorAll('[data-section-id]')).map(section => section.getAttribute('data-section-id'))).toEqual(['experience', 'playerInfo']);
+    expect(Array.from(body.querySelectorAll('[data-section-id]')).map(section => section.getAttribute('data-section-id'))).toEqual(['experience', 'playerInfo', 'clusterConditions']);
     expect(window.sessionStorage.getItem(SETTINGS_PANEL_STORAGE_KEYS.activeTab)).toBe('progression');
 
     await act(async () => root?.unmount());
     await renderPanel();
     expect((container.querySelector('[data-settings-panel-body="true"]') as HTMLElement).dataset.category).toBe('progression');
+  });
+
+  it.each([
+    ['standard', { shape: 'standard' }, ['cluster.parts.health', 'cluster.parts.magicka', 'cluster.parts.stamina']],
+    ['shield without its rim', { shape: 'shield', shieldResources: false }, ['cluster.shieldResources']],
+  ] as const)("hides the game's bars in one step, turning this mod's on when none is (%s)", async (_, cluster, paths) => {
+    const settings = cloneSettings();
+    Object.assign(settings.cluster, cluster);
+    const onUpdate = vi.fn();
+    await renderPanel({ settings, onUpdate });
+    await click(categoryButton('성장·플레이어'));
+    await click(toggleNamed('게임 기본 바 숨기기'));
+    expect(onUpdate.mock.calls).toEqual([...paths.map(path => [path, true, { persist: false }]), ['general.hideGameBars', true]]);
+
+    // A bar the player picked is enough: the others stay as they are. Switching off touches no bar.
+    settings.general.hideGameBars = true;
+    onUpdate.mockClear();
+    await rerenderPanel({ settings: structuredClone(settings), onUpdate });
+    await click(toggleNamed('게임 기본 바 숨기기'));
+    expect(onUpdate.mock.calls).toEqual([['general.hideGameBars', false]]);
+
+    settings.general.hideGameBars = false;
+    settings.cluster.parts.health = settings.cluster.shieldResources = true;
+    onUpdate.mockClear();
+    await rerenderPanel({ settings: structuredClone(settings), onUpdate });
+    await click(toggleNamed('게임 기본 바 숨기기'));
+    expect(onUpdate.mock.calls).toEqual([['general.hideGameBars', true]]);
+  });
+
+  it("offers to hide the game's bars in the free layout too", async () => {
+    const settings = cloneSettings();
+    settings.general.compactLayout = 'free';
+    const onUpdate = vi.fn();
+    await renderPanel({ settings, onUpdate });
+    await click(categoryButton('성장·플레이어'));
+    await click(toggleNamed('게임 기본 바 숨기기'));
+    expect(onUpdate.mock.calls.map(([path]) => path)).toEqual([
+      'itemLayouts.player.health.visible', 'itemLayouts.player.magicka.visible', 'itemLayouts.player.stamina.visible', 'general.hideGameBars',
+    ]);
   });
 
   it('falls back to the first category for a tab id from the old layout', async () => {

@@ -100,6 +100,27 @@ describe('TimedEffectList', () => {
     expect(list?.lastElementChild?.textContent).toBe('+1');
   });
 
+  it.each([true, false])('draws poison that takes health as poison, and tells its other effects apart (cluster: %s)', async cluster => {
+    const [base] = buildEffects();
+    const effects: TimedEffect[] = [
+      { ...base, stableKey: 'poison', isDebuff: true, category: 'health', element: 'poison', magnitude: 4, remainingSec: 10 },
+      { ...base, stableKey: 'wound', isDebuff: true, category: 'health', element: 'none', magnitude: 4, remainingSec: 20 },
+      { ...base, stableKey: 'tired', isDebuff: true, category: 'stamina', element: 'poison', magnitude: 4, remainingSec: 30 },
+      { ...base, stableKey: 'venom', isDebuff: true, category: 'poison', element: 'poison', remainingSec: 40 },
+    ];
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<TimedEffectList effects={effects} maxVisible={9} emptyLabel="없음" variant="compact" cluster={cluster} />);
+    });
+    const [poison, wound, tired, venom] = [...container.querySelectorAll('.tw-ceffect-row')].map(row => row.querySelector('svg')?.innerHTML);
+    expect(poison).toBeTruthy();
+    expect(poison).toBe(venom);
+    expect(poison).not.toBe(wound);
+    // One poison can take both, under one name.
+    expect(tired).not.toBe(poison);
+    expect(container.querySelector('.tw-ceffect-magnitude')?.textContent).toBe('−4');
+  });
+
   it('switches to horizontal wrapping layout and keeps hidden count as the last flow item', async () => {
     await act(async () => {
       root = createRoot(container);
