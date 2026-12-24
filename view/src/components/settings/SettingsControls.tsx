@@ -149,16 +149,18 @@ interface SliderRowProps {
   disabled?: boolean;
   onChange: (value: number) => void;
   formatValue?: (value: number) => string;
+  /** A background for the whole track, in place of the filled part up to the value. */
+  track?: string;
   testId?: string;
 }
 
 // The callbacks and limits pass through unchanged; only the look is shared.
-export function SliderRow({ label, help, value, min, max, step = 1, disabled, onChange, formatValue, testId }: SliderRowProps) {
+export function SliderRow({ label, help, value, min, max, step = 1, disabled, onChange, formatValue, track, testId }: SliderRowProps) {
   const span = max - min;
   const fill = span > 0 ? Math.min(100, Math.max(0, ((value - min) / span) * 100)) : 0;
   return (
     <SettingRow label={label} help={help}>
-      <span className="tw-p-slider" style={disabled ? { opacity: 0.45 } : undefined}>
+      <span className={track ? 'tw-p-slider is-color' : 'tw-p-slider'} style={disabled ? { opacity: 0.45 } : undefined}>
         <input
           type="range"
           min={min}
@@ -168,7 +170,7 @@ export function SliderRow({ label, help, value, min, max, step = 1, disabled, on
           disabled={disabled}
           data-testid={testId}
           aria-label={typeof label === 'string' ? label : undefined}
-          style={{ '--fill': `${fill}%` } as CSSProperties}
+          style={{ '--fill': `${fill}%`, '--track': track } as CSSProperties}
           onChange={event => onChange(Number(event.target.value))}
         />
         <span className="tw-p-slider-value">{formatValue ? formatValue(value) : value}</span>

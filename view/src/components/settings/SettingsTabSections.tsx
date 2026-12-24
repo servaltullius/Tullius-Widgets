@@ -3,8 +3,9 @@ import type { ClusterPart, CompactLayout, Language, UpdateSettingFn, WidgetSetti
 import { t, type LocalizationLanguageEntry } from '../../i18n/translations';
 import { CLUSTER_PART_ITEMS, usesCluster } from '../../data/clusterRegistry';
 import { getWidgetItemRegistryEntry } from '../../data/widgetItemRegistry';
+import { AccentColorRow } from './AccentColorRow';
 import { LayoutEditGuide } from './LayoutEditGuide';
-import { GroupTitle, Note, SelectRow, SettingRow, SettingsSection, SliderRow, SubSettings, Toggle } from './SettingsControls';
+import { GroupTitle, Note, SelectRow, SettingsSection, SliderRow, SubSettings, Toggle } from './SettingsControls';
 import type { PanelDockPreference } from './settingsPanelState';
 import { PresetSection } from './PresetSection';
 import { HotkeySettings } from './HotkeySettings';
@@ -35,10 +36,6 @@ const AUTO_HIDE_CONDITIONS = [
   ['showResourcesNotFull', 'autoHideResourcesNotFull'],
   ['showOnChange', 'autoHideOnChange'],
 ] as const;
-
-const PRESET_COLORS = [
-  '', '#6699cc', '#cc6666', '#66cc99', '#cc99cc', '#ccaa66', '#66cccc', '#ffffff',
-];
 
 interface SectionControlProps {
   lang: Language;
@@ -437,32 +434,12 @@ export function GeneralTabSections({
                 onChange={value => onUpdate('general.showIconBadges', value)}
               />
             )}
-            <SettingRow
-              label={t(lang, 'accentColor')}
-              help={settings.general.accentColor ? settings.general.accentColor : t(lang, 'accentAuto')}
-            >
-              <span className="tw-p-swatches">
-                {PRESET_COLORS.map(color => (
-                  <button
-                    key={color || 'auto'}
-                    type="button"
-                    className="tw-p-swatch"
-                    aria-pressed={settings.general.accentColor === color}
-                    aria-label={color || t(lang, 'accentAuto')}
-                    title={color || t(lang, 'accentAuto')}
-                    onClick={() => onUpdate('general.accentColor', color)}
-                    style={{ background: color || 'linear-gradient(135deg, #6699cc, #cc6666, #66cc99)' }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  className="tw-p-swatch"
-                  aria-label={t(lang, 'accentColor')}
-                  value={accentColor}
-                  onChange={event => onUpdate('general.accentColor', event.target.value)}
-                />
-              </span>
-            </SettingRow>
+            <AccentColorRow
+              lang={lang}
+              value={settings.general.accentColor}
+              shownColor={accentColor}
+              onChange={color => onUpdate('general.accentColor', color)}
+            />
             <Toggle label={t(lang, 'transparentBg')} checked={settings.general.transparentBg} onChange={value => onUpdate('general.transparentBg', value)} />
           </>
         )}
