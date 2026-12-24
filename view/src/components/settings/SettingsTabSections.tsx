@@ -538,11 +538,16 @@ export function CombatTabSections({
         </SettingsSection>
         <SettingsSection id="playerInfo" title={t(lang, settings.cluster.shape === 'shield' ? 'playerInfo' : 'clusterResources')} shown={isShown(sections, 'playerInfo')}>
           {settings.cluster.shape === 'shield'
-            ? <>
-              <Toggle label={t(lang, 'clusterShieldResources')} help={t(lang, 'clusterShieldResourcesHint')} checked={settings.cluster.shieldResources} onChange={value => onUpdate('cluster.shieldResources', value)} />
-              <Toggle label={t(lang, 'clusterShieldConditions')} help={t(lang, 'clusterShieldConditionsHint')} checked={settings.cluster.shieldConditions} onChange={value => onUpdate('cluster.shieldConditions', value)} />
-            </>
+            ? <Toggle label={t(lang, 'clusterShieldResources')} help={t(lang, 'clusterShieldResourcesHint')} checked={settings.cluster.shieldResources} onChange={value => onUpdate('cluster.shieldResources', value)} />
             : <ClusterPartToggles {...partControls} parts={['health', 'magicka', 'stamina']} />}
+        </SettingsSection>
+        <SettingsSection id="clusterConditions" title={t(lang, 'clusterConditions')} shown={isShown(sections, 'playerInfo')}>
+          <Toggle
+            label={t(lang, settings.cluster.shape === 'shield' ? 'clusterShieldConditions' : 'clusterLastingConditions')}
+            help={t(lang, settings.cluster.shape === 'shield' ? 'clusterShieldConditionsHint' : 'clusterLastingConditionsHint')}
+            checked={settings.cluster.conditions}
+            onChange={value => onUpdate('cluster.conditions', value)}
+          />
         </SettingsSection>
         <SettingsSection id="clusterContext" title={t(lang, 'clusterContextRow')} shown={isShown(sections, 'resistances')}>
           <SelectRow

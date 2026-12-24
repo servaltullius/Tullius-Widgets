@@ -1,7 +1,7 @@
 import type { WidgetSettings } from '../types/settings';
 import type { CombatStats, TimedEffect } from '../types/stats';
-import type { ClusterPresentation } from './clusterPresentation';
-import { getVampireHunger, resolveExperienceProgress } from './hudPresentation';
+import type { ClusterPresentation, LastingCondition } from './clusterPresentation';
+import { resolveExperienceProgress } from './hudPresentation';
 import { AILMENTS, type Ailment } from './shieldAilment';
 import { healthStep, poolStep, type Pool } from './shieldGeometry';
 import type { ShieldFrame, ShieldSample, TimedAxisEvent } from './shieldMotion';
@@ -15,16 +15,11 @@ const HARMFUL_COLORS: Partial<Record<TimedEffect['category'], string>> = {
 const WHOLE = 0.995;
 const share = (percent: number) => percent >= WHOLE * 100 ? 1 : Math.max(0, percent / 100);
 
-export interface ShieldBadge { kind: 'disease' | 'vampire' | 'encumbered'; count: number | null }
+export type ShieldBadge = LastingCondition | { kind: 'encumbered'; count: null };
 
-function shieldBadges(stats: CombatStats, settings: WidgetSettings): ShieldBadge[] {
-  const { parts, shieldConditions } = settings.cluster;
-  const { diseases } = stats.conditions, hunger = getVampireHunger(stats), { carryWeight, maxCarryWeight } = stats.playerInfo;
-  const badges: ShieldBadge[] = [];
-  if (shieldConditions && diseases > 0) badges.push({ kind: 'disease', count: diseases > 1 ? diseases : null });
-  if (shieldConditions && hunger > 0) badges.push({ kind: 'vampire', count: hunger });
-  if (parts.carryWeight && carryWeight > maxCarryWeight) badges.push({ kind: 'encumbered', count: null });
-  return badges;
+function shieldBadges({ playerInfo }: CombatStats, model: ClusterPresentation, settings: WidgetSettings): readonly ShieldBadge[] {
+  const encumbered = !model.vitalsOnly && settings.cluster.parts.carryWeight && playerInfo.carryWeight > playerInfo.maxCarryWeight;
+  return encumbered ? [...model.conditions, { kind: 'encumbered', count: null }] : model.conditions;
 }
 
 function currentAilment({ burning, chilled, poisoned }: CombatStats['conditions']): Ailment | null {
@@ -64,8 +59,8 @@ export function shieldModel(stats: CombatStats, model: ClusterPresentation, sett
     low: health <= 0.25,
     engaged: model.engaged,
     sneaking: stats.sneaking,
-    badges: model.vitalsOnly ? [] : shieldBadges(stats, settings),
-    ailment: settings.cluster.shieldConditions && !model.vitalsOnly ? currentAilment(stats.conditions) : null,
+    badges: shieldBadges(stats, model, settings),
+    ailment: settings.cluster.conditions && !model.vitalsOnly ? currentAilment(stats.conditions) : null,
     levelUp: model.level && resolveExperienceProgress(stats.playerInfo).levelUpPending,
   };
 }

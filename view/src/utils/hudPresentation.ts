@@ -152,7 +152,7 @@ export function getVampireHunger(stats: CombatStats): number {
   return vampireStage >= HUNGRY_STAGE ? vampireStage : 0;
 }
 
-/** Stands for the shield's disease and vampire badges among the ids below; no widget has it. */
+/** Stands for the cluster's disease and vampire marks among the ids below; no widget has it. */
 export const LASTING_CONDITIONS_ID = 'player.lastingConditions';
 
 // Per-item change signature. Clocks and effect countdowns tick on their own, so they are

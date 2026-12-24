@@ -238,7 +238,7 @@ describe('SettingsPanel', () => {
     expect(body.dataset.category).toBe('progression');
     expect(categoryButton('성장·플레이어').getAttribute('aria-selected')).toBe('true');
     expect(categoryButton('표시와 모양').getAttribute('aria-selected')).toBe('false');
-    expect(Array.from(body.querySelectorAll('[data-section-id]')).map(section => section.getAttribute('data-section-id'))).toEqual(['experience', 'playerInfo']);
+    expect(Array.from(body.querySelectorAll('[data-section-id]')).map(section => section.getAttribute('data-section-id'))).toEqual(['experience', 'playerInfo', 'clusterConditions']);
     expect(window.sessionStorage.getItem(SETTINGS_PANEL_STORAGE_KEYS.activeTab)).toBe('progression');
 
     await act(async () => root?.unmount());

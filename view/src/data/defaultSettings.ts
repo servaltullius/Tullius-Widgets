@@ -40,7 +40,7 @@ export const defaultSettings: WidgetSettings = {
   cluster: {
     shape: 'standard',
     shieldResources: true,
-    shieldConditions: true,
+    conditions: true,
     anchor: 'bottomLeft',
     size: 'medium',
     contextRow: 'auto',
