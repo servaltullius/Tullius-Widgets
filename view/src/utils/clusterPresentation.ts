@@ -1,18 +1,24 @@
 import { CLUSTER_PART_ITEMS } from '../data/clusterRegistry';
 import type { ClusterPart, ClusterSettings, WidgetSettings } from '../types/settings';
 import type { CombatStats } from '../types/stats';
-import { getEffectListTopLimit, getResistanceCap, isArmorOverCap, isResistanceOverCap, LASTING_CONDITIONS_ID } from './hudPresentation';
+import { getEffectListTopLimit, getResistanceCap, getVampireHunger, isArmorOverCap, isResistanceOverCap, LASTING_CONDITIONS_ID } from './hudPresentation';
 
 export const MIN_CLUSTER_EFFECT_HEIGHT = 13;
 
 export const RESOURCE_PARTS = ['health', 'magicka', 'stamina'] as const;
 export const SLOT_PARTS = ['leftHand', 'rightHand', 'voice', 'potion'] as const;
 export const LIFE_PARTS = ['gold', 'carryWeight', 'gameTime', 'realTime', 'weather', 'playtime', 'daysPassed'] as const;
+export type ResourcePart = typeof RESOURCE_PARTS[number];
 export type SlotPart = typeof SLOT_PARTS[number];
 export type LifePart = typeof LIFE_PARTS[number];
 
 export function isClusterEngaged(stats: CombatStats, cluster: ClusterSettings) {
   return stats.isInCombat || (cluster.switchOnWeaponDrawn && stats.weaponDrawn);
+}
+
+/** The shield has one switch for its rim; the bars keep their own. */
+export function clusterResources(cluster: ClusterSettings) {
+  return RESOURCE_PARTS.filter(part => cluster.shape === 'shield' ? cluster.shieldResources : cluster.parts[part]);
 }
 
 export function contextRows(cluster: ClusterSettings, active: boolean, releasedAt: number | null, now: number, editing: boolean) {
@@ -64,11 +70,21 @@ export function combatChips(stats: CombatStats, settings: WidgetSettings, editin
   return chips;
 }
 
+/** Trouble that stays until the player sees to it, with a number where there is more to say than that it is there. */
+export interface LastingCondition { kind: 'disease' | 'vampire'; count: number | null }
+
+function lastingConditions(stats: CombatStats): LastingCondition[] {
+  const { diseases } = stats.conditions, hunger = getVampireHunger(stats);
+  const found: LastingCondition[] = [];
+  if (diseases > 0) found.push({ kind: 'disease', count: diseases > 1 ? diseases : null });
+  if (hunger > 0) found.push({ kind: 'vampire', count: hunger });
+  return found;
+}
+
 export function clusterPresentation(stats: CombatStats, settings: WidgetSettings, rows: ReturnType<typeof contextRows>, editing: boolean) {
   const parts = settings.cluster.parts;
   const vitalsOnly = !editing && stats.freeCamera && settings.general.freeCameraDisplay === 'vitals';
-  const shield = settings.cluster.shape === 'shield';
-  const resources = RESOURCE_PARTS.filter(p => shield ? settings.cluster.shieldResources : parts[p]);
+  const resources = clusterResources(settings.cluster);
   // With both rows always shown, the rows no longer tell whether the player is fighting.
   const engaged = editing || (settings.cluster.contextRow === 'auto' ? rows.combat : isClusterEngaged(stats, settings.cluster));
   const slots = SLOT_PARTS.filter(p => !vitalsOnly && parts[p]);
@@ -78,12 +94,14 @@ export function clusterPresentation(stats: CombatStats, settings: WidgetSettings
   const combat = editing ? enabledCombat : enabledCombat.filter(chip => !chip.folded);
   const level = !vitalsOnly && parts.level;
   const effects = !vitalsOnly && parts.effects;
+  const showConditions = !vitalsOnly && settings.cluster.conditions;
+  const conditions = showConditions ? lastingConditions(stats) : [];
   const visibleParts: ClusterPart[] = [...resources, ...slots, ...life, ...enabledCombat.map(c => c.part)];
   if (level) visibleParts.push('level');
   if (effects) visibleParts.push('effects');
   const itemIds = new Set<string>(visibleParts.map(part => CLUSTER_PART_ITEMS[part]));
-  if (shield && settings.cluster.shieldConditions && !vitalsOnly) itemIds.add(LASTING_CONDITIONS_ID);
-  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, effects, itemIds };
+  if (showConditions) itemIds.add(LASTING_CONDITIONS_ID);
+  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, conditions, effects, itemIds };
 }
 export type ClusterPresentation = ReturnType<typeof clusterPresentation>;
 

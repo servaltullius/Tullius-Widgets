@@ -18,6 +18,7 @@ export const defaultSettings: WidgetSettings = {
       hideDelaySeconds: 3,
     },
     freeCameraDisplay: 'hide',
+    hideGameBars: false,
     changeDisplaySeconds: 4,
     onboardingSeen: false,
     opacity: 70,
@@ -40,7 +41,7 @@ export const defaultSettings: WidgetSettings = {
   cluster: {
     shape: 'standard',
     shieldResources: true,
-    shieldConditions: true,
+    conditions: true,
     anchor: 'bottomLeft',
     size: 'medium',
     contextRow: 'auto',

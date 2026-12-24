@@ -242,6 +242,39 @@ describe('cluster HUD through the item renderer', () => {
       settings={{ ...settings }} settingsOpen={false} lang="en" itemLayouts={{}} accentColor="#ffffff" /></IconPacksContext.Provider>));
     expect(host.querySelector('.cluster-name')).toBeNull();
   });
+  it('tells of diseases and a hungry vampire on a row of their own, in a fight or out of it', async () => {
+    const marks = () => [...host.querySelectorAll('[data-row=conditions] .cluster-chip')].map(e => e.textContent.trim());
+    const set = async (diseases: number, vampireStage: number) => {
+      stats.conditions = { ...stats.conditions, diseases, vampireStage };
+      await draw(); return marks();
+    };
+    const life = async () => { await draw(); return read('[data-row=life]'); };
+    const before = await life();
+    expect(await set(0, 0)).toEqual([]);
+    expect(host.querySelector('[data-row=conditions]')).toBeNull();
+    // A vampire who has just fed lacks nothing.
+    expect(await set(0, 1)).toEqual([]);
+    expect(await set(1, 0)).toEqual(['질병']);
+    expect(await set(3, 4)).toEqual(['질병 ×3', '흡혈귀 4단계']);
+    expect(read('[data-row=life]')).toBe(before);
+    stats.isInCombat = true;
+    expect(await set(1, 2)).toEqual(['질병', '흡혈귀 2단계']);
+    expect(host.querySelector('[data-row=life]')).toBeNull();
+    settings.cluster.conditions = false;
+    expect(await set(1, 2)).toEqual([]);
+  });
+  it('keeps the marks for lasting trouble when they are all there is to show, but not in the vitals-only view', async () => {
+    for (const part of Object.keys(settings.cluster.parts) as (keyof typeof settings.cluster.parts)[]) settings.cluster.parts[part] = false;
+    stats.conditions = { ...stats.conditions, diseases: 0, vampireStage: 0 };
+    await draw();
+    expect(host.querySelector('.cluster-main')).toBeNull();
+    stats.conditions = { ...stats.conditions, diseases: 1 };
+    await draw();
+    expect(read('[data-row=conditions]')?.trim()).toBe('질병');
+    settings.general.freeCameraDisplay = 'vitals'; stats.freeCamera = true;
+    await draw();
+    expect(host.querySelector('[data-row=conditions]')).toBeNull();
+  });
   it('limits XP numbers to gains and refreshes a resumed clock immediately', async () => {
     settings.cluster.parts.realTime = true; await draw();
     expect(read('.cluster-level em')).toBeUndefined();

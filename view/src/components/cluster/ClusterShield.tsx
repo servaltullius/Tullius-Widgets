@@ -9,6 +9,7 @@ import { isShieldResting, isVoiceCooling, shieldModel, shieldSample, type Shield
 import { CompactIconThemeContext, getCompactSlotArt } from '../compact/compactIconTheme';
 import type { ChipProps } from './ClusterChips';
 import { ClusterIcon } from './ClusterIcon';
+import { ConditionIcon } from './ConditionIcon';
 import { EquipmentNameLabel } from './EquipmentNameLabel';
 import { ShieldAxis } from './ShieldAxis';
 import { ShieldAilment, ShieldFace, ShieldRim, ShieldVoice } from './ShieldCanvas';
@@ -35,7 +36,10 @@ function CellIcon({ x, y, size, themed, ...icon }: { x: number; y: number; size:
 /** What is left of a pool, past the rim where its strip begins: that end keeps its colour the longest. */
 function PoolNumber({ clock, pool, right }: { clock: ShieldClock; pool: Pool; right: boolean }) {
   const points = useShieldPart(clock, frame => pool === 'magicka' ? frame.magickaText : frame.staminaText);
-  return points !== null && <b key={points} className="cluster-shield-pool" data-pool={pool} data-right={right} style={{ color: VITAL_INK[pool] }}>{points}</b>;
+  // The number is a new element at each value; the one around it stays, so a blink is not cut short.
+  return points !== null && <span data-resource={pool}>
+    <b key={points} className="cluster-shield-pool" data-pool={pool} data-right={right} style={{ color: VITAL_INK[pool] }}>{points}</b>
+  </span>;
 }
 
 /** A hand's cell. Its numbers show once the weapon is out. */
@@ -61,9 +65,7 @@ function HandCell({ slot, reading, twoHanded, engaged, themed }: {
 function Badge({ kind, count, place, right }: ShieldBadge & { place: number; right: boolean }) {
   const [x, y] = polar(BADGE_RADIUS, BADGE_FROM - BADGE_STEP * place);
   return <span className="cluster-shield-badge" data-badge={kind} style={{ left: right ? SHIELD_SIZE - x : x, top: y }}>
-    {kind === 'vampire' ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M2 6C8 3.6 16 3.6 22 6L20.4 10H18.6L16.4 19L13.6 10H10.4L7.6 19L5.4 10H3.6Z" />
-    </svg> : <ClusterIcon name={kind === 'disease' ? 'disease' : 'weight'} size={18} />}
+    {kind === 'encumbered' ? <ClusterIcon name="weight" size={18} /> : <ConditionIcon kind={kind} size={18} />}
     {count !== null && <b key={count}>{count}</b>}
   </span>;
 }

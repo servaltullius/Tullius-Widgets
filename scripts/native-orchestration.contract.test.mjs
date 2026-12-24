@@ -254,3 +254,19 @@ test('user font scanning uses the shared name rules, its path and limits', () =>
   assert.match(scanner, /SortAndDropCaseDuplicates\(files\);\s*if \(files\.size\(\) > kMaxFilesPerFont\)/);
   assert.match(scanner, /std::sort\(fonts\.begin[\s\S]*fonts\.resize\(kMaxFonts\)/);
 });
+
+test("the page's word on the game's bars reaches the HUD movie, and hiding the view gives them back", () => {
+  const gameBarsText = readFileSync(new URL('../src/GameBars.cpp', import.meta.url), 'utf8');
+  const bridgeText = readFileSync(new URL('../view/src/constants/bridge.ts', import.meta.url), 'utf8');
+  const name = interopContractsText.match(/kOnGameBarsReplaced\[] = "(\w+)"/)?.[1];
+  assert.ok(name);
+  assert.match(bridgeText, new RegExp(`'${name}'`));
+  assert.match(jsListenersText, /kOnGameBarsReplaced[\s\S]{0,300}?SelfTestSession::IsActive\(\)[\s\S]{0,200}?GameBars::SetReplaced\(/);
+  assert.match(mainText, /static bool TryShowView\(\)[\s\S]*?GameBars::NoteViewShown\(\);/);
+  assert.match(mainText, /static void HideViewIfReady\(\)[\s\S]*?GameBars::NoteViewHidden\(\);/);
+  assert.match(mainText, /onVisibleHeartbeat = \[\]\(\) \{[\s\S]*?GameBars::Refresh\(\);/);
+  assert.match(mainText, /GameBars::SetBlinkListener\([\s\S]{0,200}?kFlashResource, bar\)/);
+  assert.match(bridgeText, new RegExp(`'${interopContractsText.match(/kFlashResource\[] = "(\w+)"/)?.[1]}'`));
+  // The HUD movie belongs to the interface: touch it only from there.
+  assert.match(gameBarsText, /AddUITask\(/);
+});

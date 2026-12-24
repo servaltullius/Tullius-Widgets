@@ -1,7 +1,7 @@
 import { t } from '../../i18n/translations';
 import type { ClusterPresentation } from '../../utils/clusterPresentation';
 import { clampPercent, resolveExperienceProgress } from '../../utils/hudPresentation';
-import { CombatChips, LifeChip, type ChipProps } from './ClusterChips';
+import { CombatChips, ConditionChips, LifeChip, type ChipProps } from './ClusterChips';
 import { ClusterEquipment } from './ClusterEquipment';
 import { useDelta } from './useDelta';
 
@@ -30,6 +30,10 @@ export function ClusterBand(props: Props) {
   const { model, stats, settings, lang } = props;
   const band = model.level || model.resources.length > 0 || model.slots.length > 0;
   return <div className="cluster-stack" data-band={band} data-resources={model.resources.length > 0}>
+    {/* On the far side of the other rows: only an attached effect list makes way for it. */}
+    {model.conditions.length > 0 && <div className="cluster-context" data-row="conditions">
+      <ConditionChips conditions={model.conditions} lang={lang} />
+    </div>}
     {model.life.length > 0 && <div className="cluster-context" data-row="life">
       {model.life.map(part => <LifeChip key={part} {...props} part={part} />)}
     </div>}
@@ -44,7 +48,7 @@ export function ClusterBand(props: Props) {
         const rawMax = stats.playerInfo[`${part}Max`];
         const max = rawMax === undefined ? undefined : Math.round(rawMax);
         const depleted = max !== undefined && value < max;
-        return <div key={part} data-part={part}>
+        return <div key={part} data-part={part} data-resource={part}>
           <span className="cluster-bar"><i style={{ width: pct + '%', background: `var(--c-${part})` }} /></span>
           <b key={depleted ? value + '/' + max : value}>{value}{depleted && max !== undefined && <small> / {max}</small>}</b>
         </div>;

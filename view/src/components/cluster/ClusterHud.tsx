@@ -48,7 +48,7 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
   }, [lastExpiry]);
   if (!props.shouldShow) return null;
   const effects = model.effects && (settingsOpen || lastExpiry > expiredAt);
-  const stack = Boolean((shield && model.effects && attached) || model.level || model.resources.length || model.slots.length || model.life.length || model.combat.length);
+  const stack = Boolean((shield && model.effects && attached) || model.level || model.resources.length || model.slots.length || model.life.length || model.combat.length || (!shield && model.conditions.length));
   const main = stack || (effects && attached) || settingsOpen;
   const render = (id: ClusterId) => {
     const row = resolveClusterRow(settings, id);

@@ -9,6 +9,7 @@ inline constexpr char kImportSettingsFromNative[] = "importSettingsFromNative";
 inline constexpr char kSetHUDColor[] = "setHUDColor";
 inline constexpr char kUpdateIconPacks[] = "updateIconPacks";
 inline constexpr char kUpdateUserFonts[] = "updateUserFonts";
+inline constexpr char kFlashResource[] = "flashResource";
 inline constexpr char kShowSettingsBackupNotice[] = "showSettingsBackupNotice";
 // Self-test session only (SelfTestRuntime.h): called as runSelfTest("<run id>", "<plugin version>").
 inline constexpr char kRunSelfTest[] = "runSelfTest";
@@ -23,6 +24,7 @@ inline constexpr char kOnSettingsVisibilityChanged[] = "onSettingsVisibilityChan
 inline constexpr char kOnHotkeyCapture[] = "onHotkeyCapture";
 inline constexpr char kOnEscapeOwner[] = "onEscapeOwner";
 inline constexpr char kOnSettingsLoadFailed[] = "onSettingsLoadFailed";
+inline constexpr char kOnGameBarsReplaced[] = "onGameBarsReplaced";
 inline constexpr char kOnSelfTestReport[] = "onSelfTestReport";
 
 inline constexpr char kOnExportResult[] = "onExportResult";

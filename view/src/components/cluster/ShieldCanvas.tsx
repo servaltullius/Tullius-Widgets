@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  faceDrawing, healthDrawing, looseDrawing, poolDrawing, RIM_WOOD, voiceDrawing,
+  faceDrawing, healthDrawing, looseDrawing, poolDrawing, RIM_WOOD, SHORT_POOLS, voiceDrawing,
   type FaceLook, type Fill, type Group,
 } from '../../utils/shieldDrawing';
 import { AILMENT_BOTTOM, ailmentDrawing } from '../../utils/shieldAilment';
@@ -150,6 +150,10 @@ export const ShieldRim = memo(function ShieldRim({ clock, showResources, color, 
     <ShieldCanvas drawing={plates} box={HEALTH_BOX} mirrored={right} fit={fit} />
     <ShieldCanvas drawing={upper} box={POOL_BOXES.magicka} mirrored={right} fit={fit} />
     <ShieldCanvas drawing={lower} box={POOL_BOXES.stamina} mirrored={right} fit={fit} />
+    {/* Unseen until it blinks: an empty strip has no iron left to blink, and its number is only there in a fight. */}
+    {showResources && (['magicka', 'stamina'] as const).map(pool => <span key={pool} className="cluster-shield-short" data-resource={pool}>
+      <ShieldCanvas drawing={SHORT_POOLS[pool]} box={POOL_BOXES[pool]} mirrored={right} fit={fit} />
+    </span>)}
     <ShieldCanvas drawing={loose} box={LOOSE_BOX} mirrored={right} fit={fit} />
   </span>;
 });

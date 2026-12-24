@@ -84,19 +84,17 @@ interface OnboardingPanelProps {
   lang: Language;
   settingsKeyLabel: string;
   visibilityKeyLabel: string;
-  onOpenSettings: () => void;
-  onDismiss: () => void;
 }
 
+// Shown while the settings are closed, when the view has no cursor in the game: text only, and opening
+// the settings ends it.
 export function OnboardingPanel({
   lang,
   settingsKeyLabel,
   visibilityKeyLabel,
-  onOpenSettings,
-  onDismiss,
 }: OnboardingPanelProps) {
   return (
-    <div style={{
+    <div data-testid="onboarding" style={{
       position: 'fixed',
       top: '28px',
       right: '28px',
@@ -116,42 +114,10 @@ export function OnboardingPanel({
       <div style={{ fontSize: '15px', lineHeight: 1.55, opacity: 0.96 }}>
         <div>{t(lang, 'onboardingLine1').replace('{key}', settingsKeyLabel)}</div>
         <div>{t(lang, 'onboardingLine2').replace('{key}', visibilityKeyLabel)}</div>
+        <div>{t(lang, 'onboardingLine5')}</div>
         <div>{t(lang, 'onboardingLine3')}</div>
         <div>{t(lang, 'onboardingLine4')}</div>
-      </div>
-      <div style={{ display: 'flex', gap: '10px', marginTop: '14px' }}>
-        <button
-          onClick={onOpenSettings}
-          style={{
-            flex: 1,
-            borderRadius: 'var(--tw-radius-md)',
-            border: '1px solid var(--tw-color-onboarding-primary-border)',
-            background: 'var(--tw-color-onboarding-primary-bg)',
-            color: 'var(--tw-color-onboarding-primary-text)',
-            fontSize: '14px',
-            fontWeight: 600,
-            padding: '10px 12px',
-            cursor: 'pointer',
-          }}
-        >
-          {t(lang, 'onboardingOpenSettings')}
-        </button>
-        <button
-          onClick={onDismiss}
-          style={{
-            flex: 1,
-            borderRadius: 'var(--tw-radius-md)',
-            border: '1px solid var(--tw-color-onboarding-secondary-border)',
-            background: 'var(--tw-color-onboarding-secondary-bg)',
-            color: 'var(--tw-color-onboarding-secondary-text)',
-            fontSize: '14px',
-            fontWeight: 600,
-            padding: '10px 12px',
-            cursor: 'pointer',
-          }}
-        >
-          {t(lang, 'onboardingDismiss')}
-        </button>
+        <div style={{ marginTop: '10px', opacity: 0.8 }}>{t(lang, 'onboardingOnce')}</div>
       </div>
     </div>
   );

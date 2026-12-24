@@ -106,6 +106,12 @@ export function poolDrawing(pool: Pool, value: number, plain: string, showResour
   ]) }];
 }
 
+/** Each strip whole and in its pool's colour, for a pool too low for what was tried. */
+export const SHORT_POOLS: Record<Pool, readonly Group[]> = {
+  magicka: poolDrawing('magicka', 1, POOL_COLORS.magicka.lost, true),
+  stamina: poolDrawing('stamina', 1, POOL_COLORS.stamina.lost, true),
+};
+
 function flakeMove({ piece, away }: Flake): Group['move'] {
   const { x, y, outX, outY } = healthPiece(piece);
   const side = piece % 2 ? 1 : -1;

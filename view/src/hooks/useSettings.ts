@@ -124,6 +124,7 @@ export function useSettings() {
   const [allowNoticeActions, noticeActionsRef, setAllowNoticeActions] = useCurrentFlag(true);
   const [onboardingBlocked, onboardingBlockedRef, setOnboardingBlocked] = useCurrentFlag(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [gameBarsOffered, setGameBarsOffered] = useState(false);
   const [noticeUndo, noticeUndoRef, setNoticeUndo] = useCurrentFlag(false);
   const [layoutSession, resetLayoutSession] = useReducer((version: number) => version + 1, 0);
   const unsavedChangeRef = useRef(false);
@@ -411,7 +412,10 @@ export function useSettings() {
     const persist = options?.persist !== false;
     if (path === 'general.onboardingSeen') {
       if (!automaticSaveAllowed()) return;
-      if (value === true && !current.general.onboardingSeen && persist) deferredOnboarding.current = true;
+      if (value === true && !current.general.onboardingSeen) {
+        setGameBarsOffered(true);
+        if (persist) deferredOnboarding.current = true;
+      }
     }
     if (path === 'general.compactLayout') {
       if (value !== 'free' && value !== 'cluster') return;
@@ -476,7 +480,6 @@ export function useSettings() {
     settingsReady,
     settingsReadRetrying,
     allowAutomaticSave: settingsReady && allowNoticeActions && !onboardingBlocked,
-    allowOnboardingSave: settingsReady && allowNoticeActions && !onboardingBlocked,
     onboardingVisible: settingsReady && !settings.general.onboardingSeen && !onboardingDismissed,
     dismissOnboarding: () => {
       if (baseGen.current === null) return;
@@ -490,6 +493,8 @@ export function useSettings() {
       settings.general.hudStyle === 'compact' && !usesCluster(settings) && settings.cluster.noticeState === 'pending'
     )),
     canUndoClusterSwitch: settingsOpen && noticeUndo,
+    gameBarsOfferVisible: allowNoticeActions && gameBarsOffered && !settings.general.hideGameBars,
+    dismissGameBarsOffer: () => setGameBarsOffered(false),
     freeLayoutThemeMismatch: hasFreeLayoutThemeMismatch(settings),
     resolveFreeLayoutTheme: (choice: 'match' | 'keep') => {
       const next = resolveFreeLayoutTheme(settingsRef.current, choice);

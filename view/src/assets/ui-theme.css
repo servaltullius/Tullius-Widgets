@@ -41,13 +41,16 @@
   --tw-color-onboarding-bg: rgba(16, 18, 26, 0.92);
   --tw-color-onboarding-border: rgba(120, 175, 255, 0.45);
   --tw-color-onboarding-text: #e7eefc;
-  --tw-color-onboarding-primary-bg: rgba(80, 140, 255, 0.2);
-  --tw-color-onboarding-primary-border: rgba(120, 175, 255, 0.6);
-  --tw-color-onboarding-primary-text: #d7e6ff;
-  --tw-color-onboarding-secondary-bg: rgba(255, 255, 255, 0.06);
-  --tw-color-onboarding-secondary-border: rgba(220, 220, 220, 0.35);
-  --tw-color-onboarding-secondary-text: #d3d9e6;
 
   --tw-color-success-text: #88ff88;
   --tw-color-hint-text: #666666;
+}
+
+/* A bar blinks when an action needed more than was left (utils/resourceFlash.ts). */
+.tw-resource-flash {
+  animation: tw-resource-flash 240ms linear 3;
+}
+
+@keyframes tw-resource-flash {
+  50% { opacity: 0.1; }
 }

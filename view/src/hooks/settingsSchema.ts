@@ -131,7 +131,7 @@ function readClusterPreferences(raw: unknown, layouts: unknown): ClusterPreferen
   return {
     shape: readEnum(source.shape, defaults.shape, ['standard', 'shield']),
     shieldResources: readBoolean(source.shieldResources, defaults.shieldResources),
-    shieldConditions: readBoolean(source.shieldConditions, defaults.shieldConditions),
+    conditions: readBoolean(source.conditions, defaults.conditions),
     anchor: readEnum(source.anchor, readEnum(main.corner, defaults.anchor, CORNERS), CORNERS),
     size: readEnum(source.size, defaults.size, WIDGET_SIZES),
     contextRow: readEnum(source.contextRow, defaults.contextRow, ['auto', 'both']),
@@ -246,6 +246,7 @@ function mergeGeneralSettings(
   target.visible = readBoolean(incoming.visible, target.visible);
   target.autoHide = mergeAutoHide(target.autoHide, incoming);
   target.freeCameraDisplay = readEnum(incoming.freeCameraDisplay, target.freeCameraDisplay, ['hide', 'vitals', 'all']);
+  target.hideGameBars = readBoolean(incoming.hideGameBars, target.hideGameBars);
   target.changeDisplaySeconds = readNumber(incoming.changeDisplaySeconds, target.changeDisplaySeconds, 1, 15);
   target.onboardingSeen = readBoolean(incoming.onboardingSeen, target.onboardingSeen);
   target.opacity = readNumber(incoming.opacity, target.opacity, 10, 100);
