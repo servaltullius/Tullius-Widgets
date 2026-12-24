@@ -1,7 +1,7 @@
 import { CLUSTER_PART_ITEMS } from '../data/clusterRegistry';
 import type { ClusterPart, ClusterSettings, WidgetSettings } from '../types/settings';
 import type { CombatStats } from '../types/stats';
-import { getEffectListTopLimit, getResistanceCap, isArmorOverCap, isResistanceOverCap, LASTING_CONDITIONS_ID } from './hudPresentation';
+import { getEffectListTopLimit, getResistanceCap, getVampireHunger, isArmorOverCap, isResistanceOverCap, LASTING_CONDITIONS_ID } from './hudPresentation';
 
 export const MIN_CLUSTER_EFFECT_HEIGHT = 13;
 
@@ -64,6 +64,17 @@ export function combatChips(stats: CombatStats, settings: WidgetSettings, editin
   return chips;
 }
 
+/** Trouble that stays until the player sees to it, with a number where there is more to say than that it is there. */
+export interface LastingCondition { kind: 'disease' | 'vampire'; count: number | null }
+
+function lastingConditions(stats: CombatStats): LastingCondition[] {
+  const { diseases } = stats.conditions, hunger = getVampireHunger(stats);
+  const found: LastingCondition[] = [];
+  if (diseases > 0) found.push({ kind: 'disease', count: diseases > 1 ? diseases : null });
+  if (hunger > 0) found.push({ kind: 'vampire', count: hunger });
+  return found;
+}
+
 export function clusterPresentation(stats: CombatStats, settings: WidgetSettings, rows: ReturnType<typeof contextRows>, editing: boolean) {
   const parts = settings.cluster.parts;
   const vitalsOnly = !editing && stats.freeCamera && settings.general.freeCameraDisplay === 'vitals';
@@ -78,12 +89,14 @@ export function clusterPresentation(stats: CombatStats, settings: WidgetSettings
   const combat = editing ? enabledCombat : enabledCombat.filter(chip => !chip.folded);
   const level = !vitalsOnly && parts.level;
   const effects = !vitalsOnly && parts.effects;
+  const showConditions = !vitalsOnly && settings.cluster.conditions;
+  const conditions = showConditions ? lastingConditions(stats) : [];
   const visibleParts: ClusterPart[] = [...resources, ...slots, ...life, ...enabledCombat.map(c => c.part)];
   if (level) visibleParts.push('level');
   if (effects) visibleParts.push('effects');
   const itemIds = new Set<string>(visibleParts.map(part => CLUSTER_PART_ITEMS[part]));
-  if (shield && settings.cluster.shieldConditions && !vitalsOnly) itemIds.add(LASTING_CONDITIONS_ID);
-  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, effects, itemIds };
+  if (showConditions) itemIds.add(LASTING_CONDITIONS_ID);
+  return { engaged, vitalsOnly, resources, slots, cross: slots.includes('voice') || slots.includes('potion'), level, lifeRow, life, combat, conditions, effects, itemIds };
 }
 export type ClusterPresentation = ReturnType<typeof clusterPresentation>;
 

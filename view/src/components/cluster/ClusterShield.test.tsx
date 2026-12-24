@@ -245,10 +245,17 @@ describe('shield cluster', () => {
     expect(await set(3, 4, 301)).toEqual([['disease', '3'], ['vampire', '4'], ['encumbered', '']]);
     // They are no reason for the shield to grow.
     expect(find('.cluster-shield')?.getAttribute('data-resting')).toBe('true');
-    settings.cluster.shieldConditions = false;
+    settings.cluster.conditions = false;
     stats.conditions.burning = true;
     expect(await set(3, 4, 301)).toEqual([['encumbered', '']]);
     expect(find('.cluster-shield-ailment')).toBeNull();
+  });
+  it('does not appear for a disease alone when all its parts are off', async () => {
+    for (const part of Object.keys(settings.cluster.parts) as (keyof typeof settings.cluster.parts)[]) settings.cluster.parts[part] = false;
+    settings.cluster.shieldResources = false;
+    stats.conditions = { ...stats.conditions, diseases: 1 };
+    await draw();
+    expect(find('.cluster-shield')).toBeNull();
   });
   it('shows only the vitals when the free camera asks for that', async () => {
     settings.general.freeCameraDisplay = 'vitals';

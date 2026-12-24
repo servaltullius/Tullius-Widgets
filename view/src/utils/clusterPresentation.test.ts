@@ -88,9 +88,9 @@ describe('cluster presentation', () => {
     stats.playerInfo.healthMax = 999;
     expect(signatures(true)).toEqual(vitals);
   });
-  it('counts a new disease or a hungrier vampire as a change, for the shield that shows them', () => {
+  it.each(['standard', 'shield'] as const)('counts a new disease or a hungrier vampire as a change on the %s shape', shape => {
     const settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
-    settings.cluster.shape = 'shield';
+    settings.cluster.shape = shape;
     const id = 'player.lastingConditions';
     const signature = (conditions = {}) => {
       const now = { ...stats, conditions: { ...stats.conditions, diseases: 0, vampireStage: 0, ...conditions } };
@@ -102,12 +102,9 @@ describe('cluster presentation', () => {
     expect(signature({ diseases: 1 })).not.toBe(well);
     expect(signature({ diseases: 2 })).not.toBe(signature({ diseases: 1 }));
     expect(signature({ vampireStage: 2 })).not.toBe(well);
-    // Nothing on the shield changes for a vampire who has just fed.
+    // Nothing on the HUD changes for a vampire who has just fed.
     expect(signature({ vampireStage: 1 })).toBe(well);
-    settings.cluster.shieldConditions = false;
-    expect(signature({ diseases: 1 })).toBeUndefined();
-    settings.cluster.shieldConditions = true;
-    settings.cluster.shape = 'standard';
+    settings.cluster.conditions = false;
     expect(signature({ diseases: 1 })).toBeUndefined();
   });
   it('keeps the cross with either vertical slot and distinguishes per-slot changes including unequipping', () => {

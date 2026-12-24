@@ -1,10 +1,11 @@
 import { t } from '../../i18n/translations';
 import type { Language, WidgetSettings } from '../../types/settings';
 import type { CombatStats } from '../../types/stats';
-import type { CombatChip, LifePart } from '../../utils/clusterPresentation';
+import type { CombatChip, LastingCondition, LifePart } from '../../utils/clusterPresentation';
 import { formatDeltaMagnitude, formatGold, getCarryTone } from '../../utils/hudPresentation';
 import { formatDaysPassed, formatGameCompact, formatPlaytime, formatRealCompact } from '../../utils/timeWidgetShared';
 import { ClusterIcon } from './ClusterIcon';
+import { ConditionIcon } from './ConditionIcon';
 import { useDelta } from './useDelta';
 
 function Gold({ value }: { value: number }) {
@@ -44,5 +45,18 @@ export function CombatChips({ chips, lang }: { chips: CombatChip[]; lang: Langua
       {chip.part === 'damageReduction' && <small>{t(lang, 'clusterReduction')}</small>}
       <span key={chip.value}>{chip.value}</span>
     </span>)}
+  </>;
+}
+
+export function ConditionChips({ conditions, lang }: { conditions: readonly LastingCondition[]; lang: Language }) {
+  return <>
+    {conditions.map(({ kind, count }) => {
+      const text = kind === 'vampire' ? t(lang, 'clusterVampireStage').replace('{n}', String(count))
+        : t(lang, 'disease') + (count === null ? '' : ' ×' + count);
+      return <span key={kind} className="cluster-chip" data-part={kind} data-tone="danger">
+        <ConditionIcon kind={kind} size={13} />
+        <span key={text}>{text}</span>
+      </span>;
+    })}
   </>;
 }
