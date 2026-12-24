@@ -49,6 +49,9 @@
 .cluster-shield-badge b { position: absolute; left: 15px; top: -7px; min-width: 16px; box-sizing: border-box; padding: 0 3px; border-radius: 8px; background: var(--badge); box-shadow: 0 0 0 2px #17140f; color: #17140f; text-shadow: none; font-size: 13px; font-weight: 700; line-height: 16px; text-align: center; }
 .cluster-shield-axis, .cluster-shield-event, .cluster-shield-more { position: absolute; top: 0; left: 0; pointer-events: none; }
 .cluster-shield-rim[data-sneaking=true] .cluster-shield-art { opacity: .62; }
+.cluster-shield-short { opacity: 0; }
+.cluster-shield-short.tw-resource-flash { animation-name: cluster-shield-short; }
+@keyframes cluster-shield-short { 50% { opacity: 1; } }
 .cluster-shield-tick { position: absolute; top: 0; left: 0; width: 0; height: 0; }
 .cluster-shield-tick i { position: absolute; transform: translate(-50%, -50%); padding: 0 3.5px; border-radius: 2.5px; background: #17140f; color: #d9d0be; font-size: 13.5px; font-style: normal; font-weight: 600; line-height: 15px; text-shadow: none; }
 .cluster-shield-coin { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; background: #17140f; }

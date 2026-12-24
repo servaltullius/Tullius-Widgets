@@ -18,6 +18,7 @@ export const defaultSettings: WidgetSettings = {
       hideDelaySeconds: 3,
     },
     freeCameraDisplay: 'hide',
+    hideGameBars: false,
     changeDisplaySeconds: 4,
     onboardingSeen: false,
     opacity: 70,

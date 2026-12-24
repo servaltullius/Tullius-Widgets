@@ -22,16 +22,15 @@ test('settings stay locked until the first state and onboarding dismissal saves 
   await page.evaluate(() => window.settingsState?.(JSON.stringify({ gen: 2, kind: 'missing', external: true })));
   const notice = page.getByText('설정 파일이 게임 밖에서 바뀌어 다시 불러왔습니다.');
   await expect(notice).toHaveCount(0);
-  const dismiss = page.getByRole('button', { name: '다시 보지 않기' });
-  await expect(dismiss).toBeVisible();
+  const guide = page.getByTestId('onboarding');
+  await expect(guide).toBeVisible();
   expect(await savedSettings(page)).toEqual([]);
-  await dismiss.click();
-  await expect(dismiss).toHaveCount(0);
+  await page.evaluate(() => window.toggleSettings?.());
+  await expect(guide).toHaveCount(0);
   await expect.poll(() => savedSettings(page)).toMatchObject([
     { baseGen: 2, loadedFile: false, general: { onboardingSeen: true } },
   ]);
 
-  await page.evaluate(() => window.toggleSettings?.());
   await expect(notice).toBeVisible();
   await page.evaluate(() => window.closeSettings?.());
   await expect(page.getByTestId('settings-backup-banner')).toHaveCount(0);

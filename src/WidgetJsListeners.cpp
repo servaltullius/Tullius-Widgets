@@ -1,5 +1,6 @@
 #include "WidgetJsListeners.h"
 
+#include "GameBars.h"
 #include "JsonUtils.h"
 #include "NativeStorage.h"
 #include "SelfTestRuntime.h"
@@ -238,6 +239,14 @@ void Register(PRISMA_UI_API::IVPrismaUI1* prismaUI, PrismaView view, const Callb
         const std::string_view state = data ? std::string_view(data) : std::string_view{};
         // "1" owned, "0" released, "0e" released by the page's own Esc keydown.
         TulliusWidgets::WidgetHotkeys::SetPageOwnsEscape(state == "1", state == "0e");
+    });
+
+    prismaUI->RegisterJSListener(view, TulliusWidgets::WidgetInteropContracts::kOnGameBarsReplaced, [](const char* data) -> void {
+        const auto bars = TulliusWidgets::GameBarRules::ParseBars(data ? std::string_view(data) : std::string_view{});
+        DispatchToGameThread([bars]() {
+            if (TulliusWidgets::SelfTestSession::IsActive()) return;
+            TulliusWidgets::GameBars::SetReplaced(bars);
+        });
     });
 
     // Self-test session: the page reports its run (started, after each scenario, finished).

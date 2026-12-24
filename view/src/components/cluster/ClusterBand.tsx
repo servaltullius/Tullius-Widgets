@@ -48,7 +48,7 @@ export function ClusterBand(props: Props) {
         const rawMax = stats.playerInfo[`${part}Max`];
         const max = rawMax === undefined ? undefined : Math.round(rawMax);
         const depleted = max !== undefined && value < max;
-        return <div key={part} data-part={part}>
+        return <div key={part} data-part={part} data-resource={part}>
           <span className="cluster-bar"><i style={{ width: pct + '%', background: `var(--c-${part})` }} /></span>
           <b key={depleted ? value + '/' + max : value}>{value}{depleted && max !== undefined && <small> / {max}</small>}</b>
         </div>;

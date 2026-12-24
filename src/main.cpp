@@ -1,3 +1,4 @@
+#include "GameBars.h"
 #include "IconPacks.h"
 #include "NativeStorage.h"
 #include "PrismaUI_API.h"
@@ -89,6 +90,7 @@ static bool TryShowView() {
         return false;
     }
     TulliusWidgets::WidgetRuntime::NoteViewShown();
+    TulliusWidgets::GameBars::NoteViewShown();
     if (g.panelFocusLostToHide.exchange(false, std::memory_order_acq_rel)) {
         RestorePanelFocusAfterShow();
     }
@@ -97,6 +99,7 @@ static bool TryShowView() {
 
 static void HideViewIfReady() {
     SyncViewBridgeApi();
+    TulliusWidgets::GameBars::NoteViewHidden();
     if (g_viewBridge.Hide()) {
         TulliusWidgets::WidgetRuntime::NoteViewHidden();
         if (g.settingsPanelOpen.load(std::memory_order_acquire)) {
@@ -344,11 +347,17 @@ static TulliusWidgets::WidgetRuntime::Callbacks BuildWidgetRuntimeCallbacks() {
     };
     callbacks.onVisibleHeartbeat = []() {
         TulliusWidgets::SelfTestRuntime::PollOnVisibleHeartbeat(&TryInvoke);
+        TulliusWidgets::GameBars::Refresh();
     };
     return callbacks;
 }
 
 static void StartWidgetRuntime() {
+    TulliusWidgets::GameBars::SetBlinkListener([](const char* bar) {
+        QueueGameTask([bar]() {
+            TryInteropCall(TulliusWidgets::WidgetInteropContracts::kFlashResource, bar);
+        });
+    });
     TulliusWidgets::WidgetRuntime::StartHeartbeat();
 }
 
