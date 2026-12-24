@@ -431,12 +431,25 @@ describe('SettingsPanel', () => {
     expect(steps[0].querySelector('svg')).not.toBeNull();
   });
 
-  it('starts layout mode from the position and size category too', async () => {
+  it('offers layout mode once in every category', async () => {
+    await renderPanel();
+    for (const tab of container.querySelectorAll('[role="tab"]')) {
+      await click(tab);
+      const starts = Array.from(panelShell().querySelectorAll('button')).filter(button => button.textContent === '배치 편집');
+      expect(starts, tab.textContent!).toHaveLength(1);
+    }
+  });
+
+  it('starts layout mode from the position and size category and returns the focus to its button', async () => {
     await renderPanel();
     await click(categoryButton('위치와 크기'));
-    await click(container.querySelector('[data-layout-mode-start-inline="true"]'));
-
+    const start = () => panelShell().querySelector('.tw-w-main [data-layout-mode-start="true"]');
+    await click(start());
     expect(panelMode()).toBe('layout');
+
+    await pressEscape();
+    expect(start()).not.toBeNull();
+    expect(document.activeElement).toBe(start());
   });
 
   it('leaves Esc to a widget selection and ignores a held key in layout mode', async () => {
