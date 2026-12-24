@@ -11,7 +11,8 @@ export type NativeCallName =
   | typeof BRIDGE_CALLBACKS.onExportSettings
   | typeof BRIDGE_CALLBACKS.onImportSettings
   | typeof BRIDGE_CALLBACKS.onHotkeyCapture
-  | typeof BRIDGE_CALLBACKS.onEscapeOwner;
+  | typeof BRIDGE_CALLBACKS.onEscapeOwner
+  | typeof BRIDGE_CALLBACKS.onGameBarsReplaced;
 
 type Interceptor = (name: NativeCallName, argument: string) => void;
 

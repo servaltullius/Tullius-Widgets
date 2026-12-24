@@ -173,7 +173,7 @@ describe('App quick-edit integration', () => {
     vi.useFakeTimers();
     const save = vi.fn();
     window.onSettingsChanged = save;
-    const dismiss = () => Array.from(container.querySelectorAll('button')).find(button => /다시 보지 않기|show again/i.test(button.textContent ?? ''));
+    const guide = () => container.querySelector('[data-testid="onboarding"]');
     try {
       await act(async () => {
         root = createRoot(container);
@@ -186,9 +186,11 @@ describe('App quick-edit integration', () => {
           schemaVersion: source === 'future' ? 9 : 8, general: { compactLayout: 'cluster', onboardingSeen: false },
         })));
       }
-      expect(dismiss()).toBeDefined();
-      await act(async () => dismiss()!.click());
-      expect(dismiss()).toBeUndefined();
+      expect(guide()).not.toBeNull();
+      await act(async () => window.toggleSettings?.());
+      expect(guide()).toBeNull();
+      await act(async () => window.closeSettings?.());
+      expect(guide()).toBeNull();
       await act(async () => vi.advanceTimersByTimeAsync(500));
       if (source === 'normal') {
         expect(save).toHaveBeenCalledTimes(1);
@@ -198,7 +200,7 @@ describe('App quick-edit integration', () => {
         await act(async () => {
           sendSettingsFile(JSON.stringify({ schemaVersion: 8, general: { compactLayout: 'cluster', onboardingSeen: false } }));
         });
-        expect(dismiss()).toBeUndefined();
+        expect(guide()).toBeNull();
       }
     } finally {
       delete window.onSettingsChanged;
@@ -333,6 +335,82 @@ describe('App quick-edit integration', () => {
     await act(async () => window.toggleSettings?.());
     expect(hud.style.opacity).toBe('1');
     expect(getWidget(container, 'player.gold')).toBe(gold);
+  });
+
+  it("tells the plugin which of the game's bars it stands in for, and takes that back while the widgets are off", async () => {
+    const report = vi.fn();
+    window.onGameBarsReplaced = report;
+    const replaced = () => report.mock.lastCall?.[0];
+    const file = (general: object, cluster: object) => sendSettingsFile(JSON.stringify({
+      schemaVersion: 8, general: { hudStyle: 'compact', compactLayout: 'cluster', onboardingSeen: true, ...general }, cluster,
+    }));
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => file({ hideGameBars: true }, { parts: { health: true } }));
+      expect(replaced()).toBe('health');
+      await act(async () => window.toggleWidgetsVisibility?.());
+      expect(replaced()).toBe('');
+      await act(async () => window.toggleWidgetsVisibility?.());
+      expect(replaced()).toBe('health');
+
+      const calls = report.mock.calls.length;
+      await act(async () => window.updateStats?.(JSON.stringify({ playerInfo: { health: 40, healthMax: 100 } })));
+      expect(report).toHaveBeenCalledTimes(calls);
+
+      await act(async () => file({ hideGameBars: false }, { parts: { health: true } }));
+      expect(replaced()).toBe('');
+    } finally {
+      delete window.onGameBarsReplaced;
+    }
+  });
+
+  it.each([
+    ['replace', true, 'health,magicka,stamina'],
+    ['keep', false, ''],
+  ])("asks a new player once whether to replace the game's bars (%s)", async (choice, hidden, replaced) => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const report = vi.fn();
+    window.onSettingsChanged = save;
+    window.onGameBarsReplaced = report;
+    const offer = (name = choice) => container.querySelector<HTMLButtonElement>(`[data-testid="game-bars-${name}"]`);
+    try {
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<App />);
+      });
+      await act(async () => sendMissingSettings());
+      await act(async () => window.updateStats?.(JSON.stringify({ playerInfo: { health: 50, healthMax: 100 } })));
+      expect(offer()).toBeNull();
+      await act(async () => window.toggleSettings?.());
+      await act(async () => offer()!.click());
+      expect(offer()).toBeNull();
+      expect(report.mock.lastCall).toEqual([replaced]);
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      expect(JSON.parse(save.mock.lastCall![0])).toMatchObject({
+        general: { hideGameBars: hidden, onboardingSeen: true },
+        cluster: { parts: { health: hidden, magicka: hidden, stamina: hidden } },
+      });
+      await act(async () => window.toggleSettings?.());
+      await act(async () => window.toggleSettings?.());
+      expect(offer()).toBeNull();
+    } finally {
+      delete window.onSettingsChanged;
+      delete window.onGameBarsReplaced;
+    }
+  });
+
+  it("does not ask a player who has seen the guide", async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<App />);
+    });
+    await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 8, general: { onboardingSeen: true } })));
+    await act(async () => window.toggleSettings?.());
+    expect(container.querySelector('[data-testid="game-bars-replace"]')).toBeNull();
   });
 
   it('does not wake the HUD when a widget is switched on, and only fades with auto-hide on', async () => {

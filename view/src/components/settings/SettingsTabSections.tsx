@@ -24,6 +24,7 @@ import { IconPacksContext } from '../../hooks/useIconPacks';
 import { findUserFont, type UserFont } from '../../data/userFonts';
 import { UserFontsContext } from '../../hooks/useUserFonts';
 import { MAX_HIDE_DELAY_SECONDS } from '../../data/defaultSettings';
+import { changeHideGameBars, ownBars } from '../../utils/gameBars';
 
 // How long a "click again" confirmation (slot load, position reset) waits for the second click.
 const CONFIRM_AGAIN_MS = 4000;
@@ -99,6 +100,21 @@ function ClusterPartToggles({ lang, settings, onUpdate, parts }: {
       onChange={value => onUpdate(`cluster.parts.${part}`, value)}
     />
   ));
+}
+
+function HideGameBarsToggle({ lang, settings, onUpdate }: {
+  lang: Language;
+  settings: WidgetSettings;
+  onUpdate: UpdateSettingFn;
+}) {
+  return (
+    <Toggle
+      label={t(lang, 'hideGameBars')}
+      help={t(lang, 'hideGameBarsHint')}
+      checked={settings.general.hideGameBars}
+      onChange={hide => changeHideGameBars(settings, hide, onUpdate)}
+    />
+  );
 }
 
 function buildCarryWeightDisplayOptions(lang: Language) {
@@ -200,11 +216,7 @@ export function GeneralTabSections({
   const { fonts: userFonts, status: userFontStatus } = useContext(UserFontsContext);
   const { autoHide, freeCameraDisplay, fontPreset, userFont } = settings.general;
   const clustered = usesCluster(settings);
-  const hasEnabledVital = clustered && settings.cluster.shape === 'shield' ? settings.cluster.shieldResources
-    : clustered ? settings.cluster.parts.health || settings.cluster.parts.magicka || settings.cluster.parts.stamina
-    : readItemVisibility(settings, 'player.health', settings.playerInfo.health)
-    || readItemVisibility(settings, 'player.magicka', settings.playerInfo.magicka)
-    || readItemVisibility(settings, 'player.stamina', settings.playerInfo.stamina);
+  const hasEnabledVital = ownBars(settings).length > 0;
   const activeUserFont = findUserFont(userFonts, userFont);
   const fontOptions = buildFontOptions(lang, userFonts);
   const compact = settings.general.hudStyle === 'compact';
@@ -540,6 +552,7 @@ export function CombatTabSections({
           {settings.cluster.shape === 'shield'
             ? <Toggle label={t(lang, 'clusterShieldResources')} help={t(lang, 'clusterShieldResourcesHint')} checked={settings.cluster.shieldResources} onChange={value => onUpdate('cluster.shieldResources', value)} />
             : <ClusterPartToggles {...partControls} parts={['health', 'magicka', 'stamina']} />}
+          <HideGameBarsToggle {...partControls} />
         </SettingsSection>
         <SettingsSection id="clusterConditions" title={t(lang, 'clusterConditions')} shown={isShown(sections, 'playerInfo')}>
           <Toggle
@@ -727,6 +740,7 @@ export function CombatTabSections({
             config={config}
           />
         ))}
+        <HideGameBarsToggle lang={lang} settings={settings} onUpdate={onUpdate} />
       </SettingsSection>
 
       <SettingsSection id="resistances" title={t(lang, 'resistances')} shown={isShown(sections, 'resistances')}>

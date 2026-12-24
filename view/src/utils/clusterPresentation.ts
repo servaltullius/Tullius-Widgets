@@ -8,11 +8,17 @@ export const MIN_CLUSTER_EFFECT_HEIGHT = 13;
 export const RESOURCE_PARTS = ['health', 'magicka', 'stamina'] as const;
 export const SLOT_PARTS = ['leftHand', 'rightHand', 'voice', 'potion'] as const;
 export const LIFE_PARTS = ['gold', 'carryWeight', 'gameTime', 'realTime', 'weather', 'playtime', 'daysPassed'] as const;
+export type ResourcePart = typeof RESOURCE_PARTS[number];
 export type SlotPart = typeof SLOT_PARTS[number];
 export type LifePart = typeof LIFE_PARTS[number];
 
 export function isClusterEngaged(stats: CombatStats, cluster: ClusterSettings) {
   return stats.isInCombat || (cluster.switchOnWeaponDrawn && stats.weaponDrawn);
+}
+
+/** The shield has one switch for its rim; the bars keep their own. */
+export function clusterResources(cluster: ClusterSettings) {
+  return RESOURCE_PARTS.filter(part => cluster.shape === 'shield' ? cluster.shieldResources : cluster.parts[part]);
 }
 
 export function contextRows(cluster: ClusterSettings, active: boolean, releasedAt: number | null, now: number, editing: boolean) {
@@ -78,8 +84,7 @@ function lastingConditions(stats: CombatStats): LastingCondition[] {
 export function clusterPresentation(stats: CombatStats, settings: WidgetSettings, rows: ReturnType<typeof contextRows>, editing: boolean) {
   const parts = settings.cluster.parts;
   const vitalsOnly = !editing && stats.freeCamera && settings.general.freeCameraDisplay === 'vitals';
-  const shield = settings.cluster.shape === 'shield';
-  const resources = RESOURCE_PARTS.filter(p => shield ? settings.cluster.shieldResources : parts[p]);
+  const resources = clusterResources(settings.cluster);
   // With both rows always shown, the rows no longer tell whether the player is fighting.
   const engaged = editing || (settings.cluster.contextRow === 'auto' ? rows.combat : isClusterEngaged(stats, settings.cluster));
   const slots = SLOT_PARTS.filter(p => !vitalsOnly && parts[p]);

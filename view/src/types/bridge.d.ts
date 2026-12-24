@@ -16,6 +16,7 @@ declare global {
     setHUDColor?: (hex: string) => void;
     updateIconPacks?: (jsonString: string) => void;
     updateUserFonts?: (jsonString: string) => void;
+    flashResource?: (bar: string) => void;
     showSettingsBackupNotice?: (fileName: string) => void;
     showSettingsLoadFailure?: () => void;
     enterSelfTestSession?: () => void;
@@ -42,6 +43,7 @@ declare global {
     setHUDColor?: (hex: string) => void;
     updateIconPacks?: (jsonString: string) => void;
     updateUserFonts?: (jsonString: string) => void;
+    flashResource?: (bar: string) => void;
     showSettingsBackupNotice?: (fileName: string) => void;
     showSettingsLoadFailure?: () => void;
     enterSelfTestSession?: () => void;
@@ -57,6 +59,7 @@ declare global {
     onSettingsVisibilityChanged?: (argument: string) => void;
     onHotkeyCapture?: (argument: string) => void;
     onEscapeOwner?: (argument: string) => void;
+    onGameBarsReplaced?: (bars: string) => void;
     onSettingsLoadFailed?: (reason: string) => void;
 
     onExportResult?: (success: boolean) => void;

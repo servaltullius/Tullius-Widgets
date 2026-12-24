@@ -246,6 +246,7 @@ function mergeGeneralSettings(
   target.visible = readBoolean(incoming.visible, target.visible);
   target.autoHide = mergeAutoHide(target.autoHide, incoming);
   target.freeCameraDisplay = readEnum(incoming.freeCameraDisplay, target.freeCameraDisplay, ['hide', 'vitals', 'all']);
+  target.hideGameBars = readBoolean(incoming.hideGameBars, target.hideGameBars);
   target.changeDisplaySeconds = readNumber(incoming.changeDisplaySeconds, target.changeDisplaySeconds, 1, 15);
   target.onboardingSeen = readBoolean(incoming.onboardingSeen, target.onboardingSeen);
   target.opacity = readNumber(incoming.opacity, target.opacity, 10, 100);

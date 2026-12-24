@@ -52,6 +52,15 @@ describe('shield cluster', () => {
     expect(find('.cluster-shield')).toBeNull();
     expect(find('.cluster-band')).toBeTruthy();
   });
+  it('has a strip to blink for a pool that ran out, also at rest', async () => {
+    stats.alertData.staminaPct = 0;
+    await draw();
+    expect(find('.cluster-shield-pool')).toBeNull();
+    expect(find('[data-resource="stamina"] canvas')).toBeTruthy();
+    expect(find('[data-resource="magicka"] canvas')).toBeTruthy();
+    settings.cluster.shieldResources = false; await draw();
+    expect(find('[data-resource]')).toBeNull();
+  });
   /** Pictures in `ms`, with a packet about every 100 ms as in a fight. Each one costs the game the same. */
   async function countPictures(ms: number, change: (packet: number) => void) {
     const picture = () => host.innerHTML + paintings;

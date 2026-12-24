@@ -2,9 +2,15 @@ import { expect, test } from '@playwright/test';
 import { defaultSettings } from '../src/data/defaultSettings';
 import { resolveWidgetItemLayouts } from '../src/data/widgetItemRegistry';
 import { t } from '../src/i18n/translations';
-import { boxOf, savedSettings, sendSettings, widget } from './hud';
-import { clusterFile, newInstall } from './newInstall';
+import { boxOf, openHud, openSettings, savedSettings, sendSettings, sendStats, widget } from './hud';
+import { clusterFile, newInstall, peaceful } from './newInstall';
 import { category, openClusterSettings, pickSelect, reloadHud, waitForSave } from './clusterSettings';
+
+declare global {
+  interface Window {
+    __gameBars?: string[];
+  }
+}
 
 const viewport = { viewportWidth: 1920, viewportHeight: 1080 };
 const freeGeneral = { hudStyle: 'compact', compactLayout: 'free', language: 'ko', onboardingSeen: true } as const;
@@ -281,4 +287,40 @@ test('cluster to classic to compact rebuilds the free table with compact default
   await page.getByTestId('compact-layout-select-option-free').click();
   const saved = await waitForSave(page, before, { general: { hudStyle: 'compact', compactLayout: 'free' } });
   expect(saved.itemLayouts).toMatchObject({ 'player.gold': { visible: true, x: 34 }, 'experience.progress': { x: 34, y: 898 } });
+});
+
+test("the game's bar stays until this mod can draw its own", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Without this the page takes itself for a preview and makes values up.
+    Object.defineProperty(window, 'sendDataToSKSE', { value: () => undefined });
+    window.__gameBars = [];
+    window.onGameBarsReplaced = bars => window.__gameBars?.push(bars);
+  });
+  const calls = () => page.evaluate(() => window.__gameBars);
+  await openHud(page, clusterFile({ parts: { health: true } }, { general: { ...clusterFile().general, hideGameBars: true } }));
+  expect(await calls()).toContain('');
+  expect(await calls()).not.toContain('health');
+  await sendStats(page, peaceful);
+  await expect.poll(calls).toContain('health');
+});
+
+test("the game's bars go once ours are up, from the first settings visit or the switch", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__gameBars = [];
+    window.onGameBarsReplaced = bars => window.__gameBars?.push(bars);
+  });
+  const replaced = () => page.evaluate(() => window.__gameBars?.at(-1));
+
+  await newInstall(page);
+  expect(await replaced()).toBe('');
+  await expect(page.locator('.cluster-bar')).toHaveCount(0);
+  await openSettings(page, /성장|Progression/);
+  await page.getByTestId('game-bars-replace').click();
+  await expect(page.getByTestId('game-bars-replace')).toHaveCount(0);
+  await expect(page.locator('.cluster-bar')).toHaveCount(3);
+  expect(await replaced()).toBe('health,magicka,stamina');
+
+  await page.locator('.tw-p-toggle-row', { hasText: /게임 기본 바 숨기기|Hide the game's bars/ }).click();
+  expect(await replaced()).toBe('');
+  await expect(page.locator('.cluster-bar')).toHaveCount(3);
 });

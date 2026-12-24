@@ -120,6 +120,8 @@ export interface WidgetSettings {
     showOnChangeOnly: boolean;
     autoHide: AutoHideSettings;
     freeCameraDisplay: FreeCameraDisplay;
+    /** Hide the game's health, magicka and stamina bars where this mod shows its own. */
+    hideGameBars: boolean;
     changeDisplaySeconds: number;
     onboardingSeen: boolean;
     opacity: number;

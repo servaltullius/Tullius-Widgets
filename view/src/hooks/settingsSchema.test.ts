@@ -116,6 +116,14 @@ describe('settingsSchema', () => {
     expect(fresh.offense.rightHandDamage).toBe(true);
   });
 
+  it("leaves the game's bars alone unless a save says otherwise", () => {
+    const hides = (general: object) => mergeWithDefaults({ schemaVersion: 8, general }).general.hideGameBars;
+    expect(defaultSettings.general.hideGameBars).toBe(false);
+    expect(hides({})).toBe(false);
+    expect(hides({ hideGameBars: 'yes' })).toBe(false);
+    expect(hides({ hideGameBars: true })).toBe(true);
+  });
+
   it('keeps the standard cluster shape for saves without one and round-trips the shield through a layout slot', () => {
     const general = { hudStyle: 'compact', compactLayout: 'cluster' };
     const saved = (cluster: object) => mergeWithDefaults({ schemaVersion: 8, general, cluster }, { preset: true });

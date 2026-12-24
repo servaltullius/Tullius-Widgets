@@ -214,7 +214,10 @@ test.describe('visual verification', () => {
   const openScene = async (page: Page, info: TestInfo) => {
     const bg = readFileSync('../docs/design/qa-scene-1080p.jpg').toString('base64');
     await newInstall(page);
-    await page.getByRole('button', { name: /다시 보지 않기|dismiss/i }).click();
+    // Opening the settings once ends the first-run guide.
+    await page.evaluate(() => window.toggleSettings?.());
+    await expect(page.getByTestId('onboarding')).toHaveCount(0);
+    await page.evaluate(() => window.closeSettings?.());
     await page.addStyleTag({ content: `body {background: url(data:image/jpeg;base64,${bg}) center / cover no-repeat !important; min-height: 100vh;}` });
     return async (state: string) => {
       await page.evaluate(() => document.fonts.ready);

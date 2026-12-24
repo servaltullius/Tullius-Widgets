@@ -91,6 +91,39 @@ describe('resolveHudVisibility', () => {
     expect(resolveHudVisibility(inputs).opacity).toBe(1);
   });
 
+  it("shows a bar that is not full whatever the display settings say once the game's own is hidden", () => {
+    const inputs = createInputs();
+    inputs.stats.alertData = { ...inputs.stats.alertData, healthPct: 30, magickaPct: 100, staminaPct: 60 };
+    inputs.itemLayouts['player.health'] = { ...inputs.itemLayouts['player.health'], visible: true, showWhen: 'combat' };
+    inputs.itemLayouts['player.magicka'] = { ...inputs.itemLayouts['player.magicka'], visible: true, showWhen: 'change' };
+    inputs.itemLayouts['player.stamina'] = { ...inputs.itemLayouts['player.stamina'], visible: false };
+    const presence = { hudStyle: inputs.general.hudStyle, nowMs: inputs.nowMs, lastChangeAtByItem: {}, changeWindowMs: 4000 };
+    const seen = () => {
+      const visibility = resolveHudVisibility(inputs);
+      const bars = getVisibleHudItemIds(inputs.itemLayouts, inputs.stats, false, presence, visibility)
+        .filter(itemId => /^player\.(health|magicka|stamina)$/.test(itemId));
+      return visibility.opacity === 1 ? bars : [];
+    };
+
+    expect(seen()).toEqual([]);
+    inputs.general.hideGameBars = true;
+    expect(seen()).toEqual(['player.health']);
+    inputs.general.autoHide.enabled = false;
+    expect(seen()).toEqual(['player.health']);
+    inputs.stats.freeCamera = true;
+    inputs.general.freeCameraDisplay = 'all';
+    expect(seen()).toEqual(['player.health']);
+    inputs.general.freeCameraDisplay = 'hide';
+    expect(seen()).toEqual([]);
+
+    // Stamina is switched off here, so the game still shows its own and nothing has to come back for it.
+    inputs.stats.freeCamera = false;
+    inputs.general.autoHide.enabled = true;
+    inputs.stats.alertData.healthPct = 100;
+    expect(resolveHudVisibility(inputs).opacity).toBe(0);
+    expect(resolveHudVisibility({ ...inputs, clusterItemIds: new Set(['player.stamina']) }).opacity).toBe(1);
+  });
+
   it('uses the newest enabled widget change, then measures the hide delay from its expiry', () => {
     const inputs = createInputs();
     inputs.general.autoHide.showOnChange = true;

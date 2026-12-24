@@ -11,6 +11,7 @@ export const BRIDGE_HANDLERS = {
   setHUDColor: 'setHUDColor',
   updateIconPacks: 'updateIconPacks',
   updateUserFonts: 'updateUserFonts',
+  flashResource: 'flashResource',
   showSettingsBackupNotice: 'showSettingsBackupNotice',
   showSettingsLoadFailure: 'showSettingsLoadFailure',
   // Self-test session only (docs/plans/2026-11-26-in-game-self-test.md).
@@ -29,6 +30,7 @@ export const BRIDGE_CALLBACKS = {
   onSettingsVisibilityChanged: 'onSettingsVisibilityChanged',
   onHotkeyCapture: 'onHotkeyCapture',
   onEscapeOwner: 'onEscapeOwner',
+  onGameBarsReplaced: 'onGameBarsReplaced',
   onSettingsLoadFailed: 'onSettingsLoadFailed',
   onExportResult: 'onExportResult',
   onImportResult: 'onImportResult',

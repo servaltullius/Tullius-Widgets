@@ -24,6 +24,7 @@ import { resolveAutoDockSide, resolveDockSide, resolveSettingsWindowRect, type P
 import { keepCardClearOfBar, placeQuickEditCard, placeUnanchoredQuickEditCard, resolveEditBarEdge, type EditBarEdge } from './settings/floatingPlacement';
 import type { WidgetBounds } from '../utils/widgetBounds';
 import { claimEscape } from '../utils/escapeOwners';
+import { changeHideGameBars } from '../utils/gameBars';
 import {
   CombatTabSections,
   EffectsTabSections,
@@ -75,6 +76,9 @@ interface SettingsPanelProps {
   clusterNoticeVisible?: boolean;
   canUndoClusterSwitch?: boolean;
   onClusterNotice?: (action: 'switch' | 'dismiss' | 'undo') => void;
+  /** Set the first time the window is opened, until the player answers. */
+  gameBarsOfferVisible?: boolean;
+  onDismissGameBarsOffer?: () => void;
   freeLayoutThemeMismatch?: boolean;
   onResolveFreeLayoutTheme?: (choice: 'match' | 'keep') => void;
 }
@@ -145,6 +149,8 @@ export function SettingsPanel({
   clusterNoticeVisible,
   canUndoClusterSwitch,
   onClusterNotice,
+  gameBarsOfferVisible,
+  onDismissGameBarsOffer,
   freeLayoutThemeMismatch,
   onResolveFreeLayoutTheme,
 }: SettingsPanelProps) {
@@ -478,6 +484,24 @@ export function SettingsPanel({
                       {t(lang, 'clusterNoticeDismiss')}
                     </button>
                   </>}
+                </LayoutNotice>
+              )}
+              {gameBarsOfferVisible && onDismissGameBarsOffer && (
+                <LayoutNotice id="game-bars-offer" title={t(lang, 'gameBarsOfferTitle')} text={t(lang, 'gameBarsOfferText')}>
+                  <button
+                    type="button"
+                    className="tw-p-btn is-primary is-small"
+                    data-testid="game-bars-replace"
+                    onClick={() => {
+                      changeHideGameBars(settings, true, onUpdate);
+                      onDismissGameBarsOffer();
+                    }}
+                  >
+                    {t(lang, 'gameBarsOfferReplace')}
+                  </button>
+                  <button type="button" className="tw-p-btn is-small" data-testid="game-bars-keep" onClick={onDismissGameBarsOffer}>
+                    {t(lang, 'gameBarsOfferKeep')}
+                  </button>
                 </LayoutNotice>
               )}
               {freeLayoutThemeMismatch && onResolveFreeLayoutTheme && (
