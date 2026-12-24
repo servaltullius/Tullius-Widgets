@@ -17,8 +17,23 @@ declare global {
   }
 }
 
+/**
+ * Takes Enter the way the game does: the key press arrives, but Prisma UI drops the character that
+ * follows it, and that character is what makes a browser press the focused button.
+ */
+export async function dropEnterCharacter(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.addEventListener('keypress', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  });
+}
+
 /** Loads the HUD and gives it saved settings, as the plugin does when the view is ready. */
 export async function openHud(page: Page, settings: unknown): Promise<void> {
+  await dropEnterCharacter(page);
   await page.addInitScript(() => { window.requestSettings = () => undefined; });
   await page.goto('/');
   await page.waitForFunction(() => typeof window.updateSettings === 'function' && typeof window.updateStats === 'function');
