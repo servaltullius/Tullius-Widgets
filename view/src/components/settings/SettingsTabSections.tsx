@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type Ref } from 'react';
 import type { ClusterPart, CompactLayout, Language, UpdateSettingFn, WidgetSettings } from '../../types/settings';
 import { t, type LocalizationLanguageEntry } from '../../i18n/translations';
 import { CLUSTER_PART_ITEMS, usesCluster } from '../../data/clusterRegistry';
@@ -1029,6 +1029,8 @@ interface PresetsTabSectionsProps extends SectionControlProps {
   onUpdate: UpdateSettingFn;
   /** Folds the settings window into the layout bar; the button is shown only with a handler. */
   onStartLayoutEdit?: () => void;
+  /** Takes the focus back when layout mode ends. */
+  layoutStartRef?: Ref<HTMLButtonElement>;
 }
 
 export function PresetsTabSections({
@@ -1038,6 +1040,7 @@ export function PresetsTabSections({
   sections,
   panelScale = 1,
   onStartLayoutEdit,
+  layoutStartRef,
   layoutSession,
 }: PresetsTabSectionsProps) {
   const [pendingSlotLoad, setPendingSlotLoad] = useState<number | null>(null);
@@ -1073,9 +1076,10 @@ export function PresetsTabSections({
         {onStartLayoutEdit && (
           <>
             <button
+              ref={layoutStartRef}
               type="button"
               className="tw-p-btn is-primary"
-              data-layout-mode-start-inline="true"
+              data-layout-mode-start="true"
               onClick={onStartLayoutEdit}
               style={{ width: '100%', marginTop: 'calc(16px * var(--ps))' }}
             >

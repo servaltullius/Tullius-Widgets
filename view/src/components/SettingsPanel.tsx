@@ -448,12 +448,15 @@ export function SettingsPanel({
                   </div>
                 ))}
               </div>
-              <div className="tw-w-nav-foot">
-                <button ref={layoutStartRef} type="button" className="tw-p-btn is-primary" data-layout-mode-start="true" onClick={startLayoutMode}>
-                  {t(lang, 'layoutModeStart')}
-                </button>
-                <p className="tw-p-help">{t(lang, 'layoutModeStartHint')}</p>
-              </div>
+              {/* The category with the layout tools has this button at its top. */}
+              {!currentCategory.sections.includes('layoutTools') && (
+                <div className="tw-w-nav-foot">
+                  <button ref={layoutStartRef} type="button" className="tw-p-btn is-primary" data-layout-mode-start="true" onClick={startLayoutMode}>
+                    {t(lang, 'layoutModeStart')}
+                  </button>
+                  <p className="tw-p-help">{t(lang, 'layoutModeStartHint')}</p>
+                </div>
+              )}
             </nav>
 
             <div className="tw-w-main">
@@ -583,6 +586,7 @@ export function SettingsPanel({
                     sections={sections}
                     panelScale={panelScale}
                     onStartLayoutEdit={startLayoutMode}
+                    layoutStartRef={layoutStartRef}
                   />
                 )}
               </div>
