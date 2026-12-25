@@ -2,7 +2,7 @@ import type { WidgetSettings } from '../types/settings';
 import type { CombatStats, TimedEffect } from '../types/stats';
 import type { ClusterPresentation, LastingCondition } from './clusterPresentation';
 import { resolveExperienceProgress } from './hudPresentation';
-import { AILMENTS, type Ailment } from './shieldAilment';
+import { AILMENTS, type Ailment, type Ailments } from './shieldAilment';
 import { healthStep, poolStep, type Pool } from './shieldGeometry';
 import type { ShieldFrame, ShieldSample, TimedAxisEvent } from './shieldMotion';
 import { effectIconName } from './timedEffectText';
@@ -22,9 +22,9 @@ function shieldBadges({ playerInfo }: CombatStats, model: ClusterPresentation, s
   return encumbered ? [...model.conditions, { kind: 'encumbered', count: null }] : model.conditions;
 }
 
-function currentAilment({ burning, chilled, poisoned }: CombatStats['conditions']): Ailment | null {
+function currentAilments({ burning, chilled, poisoned }: CombatStats['conditions']): Ailments {
   const suffered: Record<Ailment, boolean> = { fire: burning, frost: chilled, poison: poisoned };
-  return AILMENTS.find(ailment => suffered[ailment]) ?? null;
+  return AILMENTS.filter(ailment => suffered[ailment]);
 }
 
 export interface ShieldModel {
@@ -40,8 +40,8 @@ export interface ShieldModel {
   sneaking: boolean;
   /** Lasting trouble, with a number where there is more to say than that it is there. */
   badges: readonly ShieldBadge[];
-  /** What the player suffers from at this moment, the first of AILMENTS. */
-  ailment: Ailment | null;
+  /** Fire, frost and poison that work on the player at this moment. */
+  ailments: Ailments;
   levelUp: boolean;
 }
 
@@ -60,7 +60,7 @@ export function shieldModel(stats: CombatStats, model: ClusterPresentation, sett
     engaged: model.engaged,
     sneaking: stats.sneaking,
     badges: shieldBadges(stats, model, settings),
-    ailment: settings.cluster.conditions && !model.vitalsOnly ? currentAilment(stats.conditions) : null,
+    ailments: settings.cluster.conditions && !model.vitalsOnly ? currentAilments(stats.conditions) : [],
     levelUp: model.level && resolveExperienceProgress(stats.playerInfo).levelUpPending,
   };
 }
@@ -93,7 +93,7 @@ export function shieldSample(stats: CombatStats, shield: ShieldModel, model: Clu
     magicka: poolStep(shield.magicka),
     stamina: poolStep(shield.stamina),
     healthText: shield.healthText,
-    ailment: shield.ailment,
+    ailments: shield.ailments,
     magickaText: poolText(shield, 'magicka', stats),
     staminaText: poolText(shield, 'stamina', stats),
     events: showAxis ? stats.timedEffects.map(axisEvent) : [],
@@ -109,5 +109,5 @@ export const isVoiceCooling = (voice: ShieldFrame['voice']): boolean => voice.re
 
 /** Out of a fight, unhurt, free of fire, frost and poison and with nothing coming, the shield draws small. */
 export function isShieldResting(shield: ShieldModel, frame: ShieldFrame): boolean {
-  return !shield.engaged && shield.health === 1 && !frame.ailment && !frame.axis.length && !frame.arrivals.length && !frame.flakes.length;
+  return !shield.engaged && shield.health === 1 && !frame.ailments.length && !frame.axis.length && !frame.arrivals.length && !frame.flakes.length;
 }

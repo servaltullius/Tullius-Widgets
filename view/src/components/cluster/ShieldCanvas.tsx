@@ -102,11 +102,11 @@ const LOOSE_BOX: Box = { left: -40, top: -40, width: 130, height: SHIELD_SIZE + 
 /** Flames reach the highest, frost the farthest to the sides. */
 const AILMENT_BOX: Box = { left: -14, top: -30, width: SHIELD_SIZE + 28, height: AILMENT_BOTTOM + 30 };
 
-/** Fire, frost or poison around the rim. It stands still while it lasts, so it is painted once. */
+/** Fire, frost and poison around the rim. They stand still while they last, so they are painted once. */
 export const ShieldAilment = memo(function ShieldAilment({ clock, right, fit }: { clock: ShieldClock; right: boolean; fit: string }) {
-  const ailment = useShieldPart(clock, frame => frame.ailment), strength = useShieldPart(clock, frame => frame.ailmentStrength);
-  const drawing = useMemo(() => ailmentDrawing(ailment, strength), [ailment, strength]);
-  return ailment && <span className="cluster-shield-ailment" data-ailment={ailment}>
+  const ailments = useShieldPart(clock, frame => frame.ailments), strength = useShieldPart(clock, frame => frame.ailmentStrength);
+  const drawing = useMemo(() => ailmentDrawing(ailments, strength), [ailments, strength]);
+  return ailments.length > 0 && <span className="cluster-shield-ailment" data-ailment={ailments.join(' ')}>
     <ShieldCanvas drawing={drawing} box={AILMENT_BOX} mirrored={right} fit={fit} />
   </span>;
 });

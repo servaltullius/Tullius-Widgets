@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AILMENTS } from './shieldAilment';
 import { AXIS_END, AXIS_LIFT, AXIS_SPACING, axisX, healthStep } from './shieldGeometry';
 import { advanceShield, initialShieldState, isSameScene, keepDrawn, layoutAxis, nextShieldFrame, settleShield, shieldFrame, vitalsDue, type AxisItem, type ShieldFrame, type ShieldSample, type ShieldState, type TimedAxisEvent } from './shieldMotion';
 
@@ -16,7 +17,7 @@ const event = (id: string, now: number, remainingSec: number, harmful = false): 
   const whole = Math.ceil(remainingSec);
   return { id, icon: 'armor', packIcon: 'armor', harmful, color: '#fff', earliest: now + (whole - 1) * 1000, latest: now + whole * 1000 };
 };
-const sample = (extra: Partial<ShieldSample> = {}): ShieldSample => ({ health: 1, healthExact: extra.health === undefined ? 1 : extra.health, magicka: 1, stamina: 1, healthText: null, ailment: null, magickaText: null, staminaText: null, events: [], voiceSec: null, showAxis: true, filter: 'all', maxVisible: 6, ...extra });
+const sample = (extra: Partial<ShieldSample> = {}): ShieldSample => ({ health: 1, healthExact: extra.health === undefined ? 1 : extra.health, magicka: 1, stamina: 1, healthText: null, ailments: [], magickaText: null, staminaText: null, events: [], voiceSec: null, showAxis: true, filter: 'all', maxVisible: 6, ...extra });
 const quiet = (state: ShieldState, now: number) => nextShieldFrame(state, now) === null;
 
 describe('shield news', () => {
@@ -42,52 +43,67 @@ describe('shield news', () => {
 });
 describe('shield ailments', () => {
   /** What shows at each moment while packets come every 100 ms, `present` saying what each of them reports. */
-  function watch(present: (now: number) => ShieldSample['ailment'], until: number) {
-    let state = initialShieldState(sample({ ailment: present(0) }), 0);
-    const seen: Array<{ now: number; ailment: ShieldFrame['ailment']; strength: number }> = [];
+  function watch(present: (now: number) => ShieldSample['ailments'], until: number) {
+    let state = initialShieldState(sample({ ailments: present(0) }), 0);
+    const seen: Array<{ now: number; ailments: ShieldFrame['ailments']; strength: number }> = [];
     for (let now = 0; now <= until; now += 100) {
-      state = advanceShield(state, sample({ ailment: present(now) }), now);
-      const { ailment, ailmentStrength: strength } = shieldFrame(state, now);
-      seen.push({ now, ailment, strength });
+      state = advanceShield(state, sample({ ailments: present(now) }), now);
+      const { ailments, ailmentStrength: strength } = shieldFrame(state, now);
+      seen.push({ now, ailments, strength });
     }
-    return { seen, state };
+    return seen;
   }
   it('shows with the packet that brings it, and is news as it comes and goes', () => {
     const before = initialShieldState(sample(), 0), drawn = shieldFrame(before, 0);
-    expect(drawn.ailment).toBeNull();
-    const hit = advanceShield(before, sample({ ailment: 'frost' }), 100), picture = shieldFrame(hit, 100);
-    expect(picture).toMatchObject({ ailment: 'frost', ailmentStrength: 1 });
+    expect(drawn.ailments).toEqual([]);
+    const hit = advanceShield(before, sample({ ailments: ['frost'] }), 100), picture = shieldFrame(hit, 100);
+    expect(picture).toMatchObject({ ailments: ['frost'], ailmentStrength: 1 });
     expect([isSameScene(drawn, picture), isSameScene(picture, drawn)]).toEqual([false, false]);
-    // It stands still while it lasts: nothing to draw until the packets change.
+    const both = shieldFrame(advanceShield(hit, sample({ ailments: ['fire', 'frost'] }), 200), 200);
+    expect(both).toMatchObject({ ailments: ['fire', 'frost'], ailmentStrength: 1 });
+    expect([isSameScene(both, picture), isSameScene(picture, both)]).toEqual([false, false]);
+    // They stand still while they last: nothing to draw until the packets change.
     expect(quiet(hit, 100)).toBe(true);
     expect(quiet(hit, 60000)).toBe(true);
+    const later = shieldFrame(advanceShield(hit, sample({ ailments: ['frost'] }), 200), 200);
+    expect(keepDrawn(picture, later).ailments).toBe(picture.ailments);
   });
   it('does not flicker between two hits, and fades out in a few pictures at the end', () => {
-    const { seen } = watch(now => now < 3000 && now % 600 < 200 ? 'fire' : null, 4000);
-    for (const { now, ailment, strength } of seen) {
+    for (const { now, ailments, strength } of watch(now => now < 3000 && now % 600 < 200 ? ['fire'] : [], 4000)) {
       // The last packet with fire is at 2500, so the first without it is at 2600.
-      if (now <= 3200) expect({ now, ailment, strength }).toEqual({ now, ailment: 'fire', strength: 1 });
+      if (now <= 3200) expect({ now, ailments, strength }).toEqual({ now, ailments: ['fire'], strength: 1 });
       else if (now < 3500) expect(strength).toBeCloseTo(1 - (now - 3200) / 300);
-      else expect(ailment).toBeNull();
+      else expect(ailments).toEqual([]);
     }
-    const gone = advanceShield(initialShieldState(sample({ ailment: 'fire' }), 0), sample(), 1000);
+    const gone = advanceShield(initialShieldState(sample({ ailments: ['fire'] }), 0), sample(), 1000);
     expect([1000, 1590, 1600, 1890, 1900].map(now => nextShieldFrame(gone, now))).toEqual([600, 10, 100, 100, null]);
   });
-  it('shows the worst one, and a lesser one only once that is over', () => {
-    const { seen } = watch(now => now < 1000 && now % 400 < 200 ? 'fire' : 'poison', 3000);
-    const until = seen.findIndex(({ ailment }) => ailment === 'poison');
-    expect(seen[until].now).toBe(1600);
-    expect(seen.slice(0, until).every(({ ailment, strength }) => ailment === 'fire' && strength === 1)).toBe(true);
-    expect(seen.slice(until).every(({ ailment, strength }) => ailment === 'poison' && strength === 1)).toBe(true);
-    // Packets come slower out of a fight. The lesser one does not wait for the next of them.
-    let state = advanceShield(initialShieldState(sample({ ailment: 'fire' }), 0), sample({ ailment: 'poison' }), 100);
+  it('shows all there are, and lets each one go in its own time', () => {
+    // Hits of fire over a poison that lasts. The first packet after the last hit is at 1000.
+    const seen = watch(now => now < 1000 && now % 400 < 200 ? ['fire', 'poison'] : ['poison'], 3000);
+    for (const { now, ailments, strength } of seen) {
+      expect({ now, ailments, strength }).toEqual({ now, ailments: now < 1600 ? ['fire', 'poison'] : ['poison'], strength: 1 });
+    }
+    // Packets come slower out of a fight. The place is free again without waiting for the next of them.
+    let state = advanceShield(initialShieldState(sample({ ailments: AILMENTS }), 0), sample({ ailments: ['frost'] }), 100);
     for (let now = 110; now < 1200; now += 10) {
-      state = now === 690 ? advanceShield(state, sample({ ailment: 'poison' }), now) : settleShield(state, now);
-      expect({ now, ...shieldFrame(state, now) }).toMatchObject({ now, ailment: now < 700 ? 'fire' : 'poison', ailmentStrength: 1 });
+      if (now < 700) expect(nextShieldFrame(state, now)).toBe(700 - now);
+      state = now === 690 ? advanceShield(state, sample({ ailments: ['frost'] }), now) : settleShield(state, now);
+      expect({ now, ...shieldFrame(state, now) }).toMatchObject({ now, ailments: now < 700 ? AILMENTS : ['frost'], ailmentStrength: 1 });
     }
     expect(settleShield(state, 5000)).toBe(state);
-    // The other way round there is no wait.
-    expect(shieldFrame(advanceShield(initialShieldState(sample({ ailment: 'poison' }), 0), sample({ ailment: 'fire' }), 100), 100).ailment).toBe('fire');
+    expect(quiet(state, 5000)).toBe(true);
+  });
+  it('fades only what is there at the end', () => {
+    const together = watch(now => now < 500 ? ['fire', 'frost'] : [], 2000);
+    expect(together.filter(({ strength }) => strength > 0 && strength < 1).map(({ now, ailments }) => [now, ailments])).toEqual([1200, 1300].map(now => [now, ['fire', 'frost']]));
+    const apart = watch(now => now < 500 ? ['fire', 'frost'] : now < 800 ? ['frost'] : [], 2000);
+    expect(apart.map(({ ailments }) => ailments.join(' '))).toEqual(
+      Array.from({ length: 21 }, (_, i) => i < 11 ? 'fire frost' : i < 17 ? 'frost' : ''));
+    expect(apart.filter(({ strength }) => strength === 1).pop()!.now).toBe(1400);
+    // Another one that comes while the rim fades has it for itself, in full and at once.
+    const back = watch(now => now < 500 ? ['fire'] : now < 1200 ? [] : ['frost'], 2000);
+    expect(back.slice(11, 13)).toEqual([{ now: 1100, ailments: ['fire'], strength: 1 }, { now: 1200, ailments: ['frost'], strength: 1 }]);
   });
 });
 describe('shield health pieces', () => {
