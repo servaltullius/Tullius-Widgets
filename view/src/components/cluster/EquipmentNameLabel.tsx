@@ -3,8 +3,8 @@ import { placeEquipmentLabel, placeShieldLabel, type SlotPart } from '../../util
 import { FONTS_READY_EVENT } from '../../utils/fontsReady';
 
 const GAP = 6;
-/** The number of the stamina left hangs below the shield. */
-const GAP_BELOW_SHIELD = GAP + 4;
+/** The numbers of magicka and stamina stand out that far above and below the shield. */
+const GAP_TO_SHIELD = GAP + 4;
 
 interface Props {
   slots: SlotPart[];
@@ -35,7 +35,7 @@ export function EquipmentNameLabel({ slots, names, host, placement, outside }: P
       .filter(element => element !== slot)
       .map(element => element.getBoundingClientRect());
     const { x, y } = outside
-      ? placeShieldLabel(frame, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, (outside.up ? GAP : GAP_BELOW_SHIELD) * scale, outside.up, outside.right)
+      ? placeShieldLabel(frame, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, GAP_TO_SHIELD * scale, outside.up, outside.right)
       : placeEquipmentLabel(target, rect.width, rect.height, obstacles, window.innerWidth, window.innerHeight, GAP * scale);
     tag.style.left = (x - frame.left) / scale + 'px';
     tag.style.top = (y - frame.top) / scale + 'px';
