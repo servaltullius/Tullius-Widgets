@@ -16,13 +16,18 @@ export function listedCategory({ category, element }: TimedEffect): EffectCatego
   return category === 'health' && element !== 'none' ? element : category;
 }
 
+type HarmfulIcon = 'effect-wound' | 'effect-tired';
+
 /** Harmful effects whose category's picture would say the opposite: healing, or full of stamina. */
-const HARMFUL_ICONS: Partial<Record<EffectCategory, string>> = { health: 'effect-wound', stamina: 'effect-tired' };
+const HARMFUL_ICONS: Partial<Record<EffectCategory, HarmfulIcon>> = { health: 'effect-wound', stamina: 'effect-tired' };
+
+/** The name of an effect's picture in an icon pack. */
+export type EffectPackName = EffectCategory | HarmfulIcon;
 
 type Drawn = Pick<TimedEffect, 'category' | 'isDebuff' | 'element'>;
 
-/** The name of its picture in an icon pack, by `category` as listed. */
-export function effectPackName({ category, isDebuff }: Drawn): string {
+/** Takes the `category` as listed. */
+export function effectPackName({ category, isDebuff }: Drawn): EffectPackName {
   return isDebuff && HARMFUL_ICONS[category] || category;
 }
 
