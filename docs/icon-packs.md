@@ -61,19 +61,19 @@ In Cluster, changing the base keeps the group's position and scale. Missing stat
 - 정사각형, 투명 배경 PNG. 96–256px 권장(작게 줄여 그려지므로 큰 그림이 깔끔합니다).
 - 실제 화면에서는 아주 작게 보입니다(위 표). 실제 크기로 줄여 보고 알아볼 수 있는지 확인하세요.
 - 슬롯 그림은 아래쪽 모서리에 공격력·개수 숫자가 겹치므로, 중요한 부분을 위쪽·가운데에 두세요.
-- 참고용 원본: 도로롱 아이콘 73종이 같은 이름 규칙으로 저장소에 있습니다.
+- 참고용 원본: 도로롱 아이콘 76종이 같은 이름 규칙으로 저장소에 있습니다.
   - 256px 원본: `docs/design/dororong-mini/source/` (이 폴더만 수치 아이콘 이름 앞에 `small-`이 붙어 있습니다. 팩에서는 `small-`을 떼세요.)
   - 실제 사용 크기 96px: `view/src/assets/dororong-mini/`
 
-Square, transparent PNGs of 96–256px work best. They are drawn small (see the table), so check them at that size. Damage and count figures sit in a slot's bottom corner; keep the subject high and centred. The 73 Dororong icons in the repository follow the same names and make a good template (drop the `small-` prefix used in `docs/design/dororong-mini/source/`).
+Square, transparent PNGs of 96–256px work best. They are drawn small (see the table), so check them at that size. Damage and count figures sit in a slot's bottom corner; keep the subject high and centred. The 76 Dororong icons in the repository follow the same names and make a good template (drop the `small-` prefix used in `docs/design/dororong-mini/source/`).
 
 ## 아이콘 이름 / Icon names
 
 ### 수치·시계·날씨 / Stats, clocks, weather
 
-묶음의 자원 바와 레벨 원에는 아이콘 자리가 없습니다. 손별 공격력도 장비 칸의 숫자로 표시합니다. `health.png`, `magicka.png`, `stamina.png`는 해당 분류의 지속 효과에 계속 쓰입니다. 체력을 깎는 독·불·냉기·전격은 `health.png` 대신 `poison.png`, `fire.png`, `frost.png`, `shock.png`를 씁니다. 묶음에서 그 밖의 체력 피해와 스태미나 피해는 `effect-wound.png`, `effect-tired.png`를 쓰고, 이 파일이 없으면 묶음의 기본 아이콘을 씁니다. `disease.png`는 묶음의 질병 표시에도 쓰입니다. `level.png`, `rightHandDamage.png`, `leftHandDamage.png`는 자유 배치용입니다.
+묶음의 자원 바와 레벨 원에는 아이콘 자리가 없습니다. 손별 공격력도 장비 칸의 숫자로 표시합니다. `health.png`, `magicka.png`, `stamina.png`는 해당 분류의 지속 효과에 계속 쓰입니다. 체력을 깎는 독·불·냉기·전격은 `health.png` 대신 `poison.png`, `fire.png`, `frost.png`, `shock.png`를 씁니다. 그 밖의 체력 피해와 스태미나 피해는 `effect-wound.png`, `effect-tired.png`를 쓰고, 팩에 이 파일이 없으면 기본 아이콘을 씁니다. `disease.png`는 묶음의 질병 표시에도 쓰입니다. `level.png`, `rightHandDamage.png`, `leftHandDamage.png`는 자유 배치용입니다.
 
-Cluster resource bars and the level ring have no icon slot. Hand damage appears as numbers in the equipment slots. `health.png`, `magicka.png` and `stamina.png` still apply to timed effects in those categories. Health lost to poison, fire, frost or shock uses `poison.png`, `fire.png`, `frost.png` or `shock.png` instead. On the cluster, other lost health and lost stamina use `effect-wound.png` and `effect-tired.png`, or the cluster's own icons without these files. `disease.png` also marks diseases on the cluster. `level.png`, `rightHandDamage.png` and `leftHandDamage.png` are for Free placement.
+Cluster resource bars and the level ring have no icon slot. Hand damage appears as numbers in the equipment slots. `health.png`, `magicka.png` and `stamina.png` still apply to timed effects in those categories. Health lost to poison, fire, frost or shock uses `poison.png`, `fire.png`, `frost.png` or `shock.png` instead. Other lost health and lost stamina use `effect-wound.png` and `effect-tired.png`, or the built-in icons when the pack lacks these files. `disease.png` also marks diseases on the cluster. `level.png`, `rightHandDamage.png` and `leftHandDamage.png` are for Free placement.
 
 | 파일 / file | 쓰이는 곳 / used for |
 |---|---|
@@ -88,7 +88,7 @@ Cluster resource bars and the level ring have no icon slot. Hand damage appears 
 
 ### 지속 효과 분류 / Timed effect categories
 
-`health` `magicka` `stamina` `fire` `frost` `shock` `magic` `poison` `disease` `armor` `speed` `weight` `water` `invisibility` `paralysis` `vision` `cloak` `time` `ethereal` `skill` `other`
+`health` `magicka` `stamina` `fire` `frost` `shock` `magic` `poison` `disease` `armor` `speed` `weight` `water` `invisibility` `paralysis` `vision` `cloak` `time` `ethereal` `skill` `other` `effect-wound` `effect-tired`
 
 수치 아이콘과 이름이 같은 분류(`health`, `fire` 등)는 같은 그림을 씁니다. / Categories that share a stat's name use the same file.
 
