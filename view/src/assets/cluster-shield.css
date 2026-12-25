@@ -80,12 +80,12 @@
 .cluster-shield[data-resting=true] .cluster-context { max-width: 260px; }
 .cluster-shield[data-right=true] .cluster-context { justify-content: flex-end; }
 .cluster-shield .cluster-chip { height: 21px; padding: 0 6px 0 4px; border-radius: 3px; background: rgba(12,11,10,.62); font-size: 14px; }
-.cluster-shield .cluster-context[data-row=news] { position: absolute; top: 0; left: 0; flex-wrap: nowrap; }
+/* As wide as fits at the largest size. A name gives up only the room that the others need. */
+.cluster-shield .cluster-context[data-row=news] { position: absolute; top: 0; left: 0; flex-wrap: nowrap; width: 564px; max-width: none; }
 .cluster-shield[data-right=true] .cluster-context[data-row=news] { left: auto; right: 0; }
 .cluster-shield-side[data-full=true] [data-row=news] { top: 100%; margin-top: 6px; }
 .cluster-shield[data-up=true] .cluster-shield-side[data-full=true] [data-row=news] { top: auto; bottom: 100%; margin: 0 0 6px; }
-.cluster-shield .cluster-chip[data-part=affliction] { flex: none; border-left: 2px solid currentColor; color: #d9bcff; }
-.cluster-shield .cluster-chip[data-part=affliction] span { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cluster-shield .cluster-chip[data-part=affliction]:only-child span { max-width: 340px; }
+.cluster-shield .cluster-chip[data-part=affliction] { flex: 1 1 0; min-width: 0; max-width: max-content; border-left: 2px solid currentColor; color: #d9bcff; }
+.cluster-shield .cluster-chip[data-part=affliction] span { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cluster-shield .cluster-context[data-row=life] { color: var(--c-text); }
 .cluster-shield .cluster-chip meter[data-combined=true] { bottom: 0; left: 20px; width: calc(100% - 26px); }
