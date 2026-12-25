@@ -252,9 +252,12 @@ test.describe('visual verification', () => {
   });
 
   test('the shield on the QA scene, in a fight and at rest', async ({ page }, info) => {
+    test.setTimeout(60_000);
     const capture = await openScene(page, info);
     await sendSettings(page, clusterFile({ shape: 'shield' }));
+    const afflictions = [{ formId: 1, name: '약화된 영혼' }];
     const effects = [
+      { isDebuff: true, category: 'health', element: 'none', remainingSec: 4 },
       { isDebuff: true, category: 'fire', element: 'fire', remainingSec: 9 },
       { isDebuff: true, category: 'frost', element: 'frost', remainingSec: 24 },
       { isDebuff: false, category: 'armor', element: 'none', remainingSec: 24 },
@@ -263,12 +266,18 @@ test.describe('visual verification', () => {
     ];
     await sendStats(page, { ...peaceful, isInCombat: true, weaponDrawn: true, alertData: { healthPct: 60, magickaPct: 70, staminaPct: 50 },
       playerInfo: { ...peaceful.playerInfo, magicka: 80, stamina: 116 }, equipped: { ...peaceful.equipped, voiceCooldownSec: 21 },
-      conditions: { burning: true, chilled: true, poisoned: true, diseases: 0, vampireStage: 0 },
-      timedEffects: makeEffects(5).map((effect, i) => ({ ...effect, ...effects[i] })) });
+      conditions: { burning: true, chilled: true, poisoned: true, diseases: 0, vampireStage: 0, afflictions },
+      timedEffects: makeEffects(6).map((effect, i) => ({ ...effect, ...effects[i] })) });
     await expect(page.locator('.cluster-shield-ailment canvas')).toBeVisible();
-    await expect(page.locator('.cluster-shield-coin')).toHaveCount(5);
+    await expect(page.locator('.cluster-shield-coin')).toHaveCount(6);
+    await expect(page.locator('[data-row=news]')).toBeVisible();
     await capture('shield');
-    await sendStats(page, { ...peaceful, conditions: {}, alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } });
+    // The name leaves after five seconds of packets, and the badge stays.
+    for (let sent = 0; sent < 7; sent++) {
+      await sendStats(page, { ...peaceful, conditions: { afflictions }, alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } });
+      await page.waitForTimeout(900);
+    }
+    await expect(page.locator('[data-row=news]')).toHaveCount(0);
     await expect(page.locator('.cluster-shield')).toHaveAttribute('data-resting', 'true');
     await capture('shield-rest');
   });
