@@ -204,6 +204,28 @@ describe('shield cluster', () => {
     expect(find('.cluster-shield-axis')).toBeTruthy();
     expect(read('[data-part=effects]')).toMatch(/^1:/);
   });
+  it('has no number on the bar where an icon that reads another one can stand', async () => {
+    fight();
+    const at = (element: Element) => Number(/translate\((.+?)px/.exec((element as HTMLElement).style.transform)?.[1]);
+    const misread = new Set<string>();
+    let index = 0, icons = 0;
+    // An icon is wider than a few seconds of the bar, so those that end close together push each other off their time.
+    for (const gaps of [[0, 0], [1, 1], [2, 5], [5, 12]]) {
+      for (let first = 1; first <= 45; first++) {
+        stats.timedEffects = [first, first + gaps[0], first + gaps[0] + gaps[1]].map(seconds => effect(index++, seconds, true));
+        await draw();
+        for (const icon of host.querySelectorAll('.cluster-shield-event')) {
+          icons++;
+          for (const mark of host.querySelectorAll('.cluster-shield-tick')) {
+            const [reads, says] = [icon, mark].map(element => element.textContent?.trim().replace('s', ''));
+            if (reads !== says && Math.abs(at(icon) - at(mark)) < 13) misread.add(`${reads} at ${says}`);
+          }
+        }
+      }
+    }
+    expect(icons).toBeGreaterThan(400);
+    expect([...misread]).toEqual([]);
+  });
   it('leaves the axis alone when only the rim changes', async () => {
     fight();
     stats.alertData = { ...stats.alertData, healthPct: 100, magickaPct: 100, staminaPct: 100 };
