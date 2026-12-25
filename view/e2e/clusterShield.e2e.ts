@@ -138,7 +138,8 @@ test('the names of new afflictions move nothing, cover nothing and leave after a
       await sendSettings(page, clusterFile({ shape: 'shield', anchor, contextRow, holdSeconds: 0 }, { equipped: { nameDisplay: 'always' } }));
       for (const engaged of [true, false]) {
         const label = `${anchor} ${contextRow} ${engaged ? 'fight' : 'rest'}`;
-        const stats = { ...troubled, isInCombat: engaged, weaponDrawn: engaged, ...!engaged && { timedEffects: [], alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } } };
+        // A clock that stands still, as its digits differ in width.
+        const stats = { ...troubled, time: { timeScale: 0 }, isInCombat: engaged, weaponDrawn: engaged, ...!engaged && { timedEffects: [], alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } } };
         const conditions = engaged ? { burning: true } : {};
         await sendStats(page, { ...stats, conditions });
         await page.clock.runFor(61_000);
@@ -166,6 +167,23 @@ test('the names of new afflictions move nothing, cover nothing and leave after a
       }
     }
   }
+});
+
+test('a name is cut only when the row is full', async ({ page }) => {
+  await newInstall(page);
+  await sendSettings(page, clusterFile({ shape: 'shield', holdSeconds: 0 }));
+  let formId = 0;
+  const cut = async (...names: string[]) => {
+    await sendStats(page, { ...fight, conditions: { afflictions: [] } });
+    await expect(page.locator('[data-row=news]')).toHaveCount(0);
+    await sendStats(page, { ...fight, conditions: { afflictions: names.map(name => ({ formId: ++formId, name })) } });
+    await expect(page.locator('[data-row=news] .cluster-chip')).toHaveCount(names.length);
+    return page.locator('[data-row=news] .cluster-chip > span').evaluateAll(all => all.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent));
+  };
+  const long = 'Desperation of the Forgotten Vale and All of Its Dragon Priests';
+  expect(await cut('Weakness to Sunlight', 'Weakened')).toEqual([]);
+  expect(await cut('Weakness to Sunlight', 'Weakened', 'Starving')).toEqual([]);
+  expect(await cut('Starving', long, long)).toEqual([long, long]);
 });
 
 test('a list detached from the shield starts clear of it, and stays clear when it is full', async ({ page }) => {
