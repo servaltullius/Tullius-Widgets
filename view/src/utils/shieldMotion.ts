@@ -1,4 +1,4 @@
-import { AILMENTS, type Ailment } from './shieldAilment';
+import { AILMENTS, type Ailment, type Ailments } from './shieldAilment';
 import { AXIS_CLASP, AXIS_END, AXIS_LIMIT_SEC, AXIS_SPACING, axisSpeed, axisX, HEALTH_PIECES } from './shieldGeometry';
 
 // What moves on the shield, as plain data: health pieces coming off and flying back, and timed
@@ -29,7 +29,7 @@ export interface ShieldSample {
   stamina: number;
   /** The number in the middle, which is drawn at once whenever it changes. */
   healthText: number | null;
-  ailment: Ailment | null;
+  ailments: Ailments;
   /** What is left of a pool in points, or null while it is whole or no matter. */
   magickaText: number | null;
   staminaText: number | null;
@@ -45,6 +45,8 @@ export interface ShieldSample {
 interface Arrival { id: string; harmful: boolean; color: string; startedAt: number }
 /** Health gained at once, as shares of the rim. */
 interface Healing { from: number; to: number; startedAt: number }
+/** `goneAt` is when it was first missing from the packets, or null while it lasts. */
+interface Ailing { kind: Ailment; goneAt: number | null }
 interface VoiceState extends Run { reportedSec: number; endsAt: number; totalSec: number; over: boolean }
 
 export interface ShieldState {
@@ -58,8 +60,8 @@ export interface ShieldState {
   voice: VoiceState | null;
   /** When the shout came back, or null while it is cooling or was never used. */
   voiceBackAt: number | null;
-  /** The ailment shown. `goneAt` is when it was first missing from the packets. */
-  ailing: { kind: Ailment; goneAt: number | null } | null;
+  /** The ailments shown, in the order of AILMENTS. */
+  ailing: readonly Ailing[];
 }
 
 /** A piece of iron that broke off: `away` 0 is in place, 1 far from the rim. */
@@ -93,8 +95,8 @@ export interface ShieldFrame {
   arrivals: ReadonlyArray<{ id: string; harmful: boolean; color: string; progress: number }>;
   voice: Run & { remaining: number; recovered: number };
   voiceGlow: number;
-  ailment: Ailment | null;
-  /** 1 while it lasts, then falling to 0. */
+  ailments: Ailments;
+  /** 1 while any of them lasts, then falling to 0. */
   ailmentStrength: number;
 }
 
@@ -142,7 +144,7 @@ const voiceRanOut = (voice: VoiceState, now: number) => !voice.over && Math.abs(
 const arrivalOf = ({ id, harmful, color }: AxisEvent, now: number): Arrival => ({ id, harmful, color, startedAt: now });
 
 export function initialShieldState(sample: ShieldSample, now: number): ShieldState {
-  const empty: ShieldState = { sample: { ...sample, health: null }, falling: [], healing: null, events: new Map(), arrived: new Map(), arrivals: [], voice: null, voiceBackAt: null, ailing: null };
+  const empty: ShieldState = { sample: { ...sample, health: null }, falling: [], healing: null, events: new Map(), arrived: new Map(), arrivals: [], voice: null, voiceBackAt: null, ailing: [] };
   return advanceShield(empty, sample, now);
 }
 
@@ -178,12 +180,20 @@ function advanceHealth(state: ShieldState, { health, healthExact }: ShieldSample
   return { falling, healing: healthExact - exactBefore > RISE_STEP ? { from: before, to: health, startedAt: now } : state.healing };
 }
 
-/** A lesser ailment takes over only once the one before it is really over. */
-function advanceAilment(ailing: ShieldState['ailing'], kind: Ailment | null, now: number): ShieldState['ailing'] {
-  if (ailing && kind === ailing.kind && ailing.goneAt === null) return ailing;
-  if (!ailing || (kind && AILMENTS.indexOf(kind) <= AILMENTS.indexOf(ailing.kind))) return kind && { kind, goneAt: null };
-  if (ailing.goneAt === null) return { kind: ailing.kind, goneAt: now };
-  return now < ailing.goneAt + AILMENT_HOLD_MS + (kind ? 0 : AILMENT_FADE_MS) ? ailing : kind && { kind, goneAt: null };
+const heldUntil = ({ goneAt }: Ailing) => goneAt === null ? Infinity : goneAt + AILMENT_HOLD_MS;
+/** When the last ailment is over and the rim starts to fade: never while one lasts, long ago without any. */
+const rimHeldUntil = (ailing: readonly Ailing[]) => Math.max(...ailing.map(heldUntil));
+
+/** One that is over leaves its place to the others at once. The last one fades. */
+function advanceAilments(ailing: readonly Ailing[], suffered: Ailments, now: number): readonly Ailing[] {
+  const known = AILMENTS.flatMap((kind): Ailing[] => {
+    const last = ailing.find(one => one.kind === kind);
+    if (suffered.includes(kind)) return [last?.goneAt === null ? last : { kind, goneAt: null }];
+    return last ? [last.goneAt === null ? { kind, goneAt: now } : last] : [];
+  });
+  const end = rimHeldUntil(known);
+  const next = now < end + AILMENT_FADE_MS ? known.filter(one => heldUntil(one) > now || heldUntil(one) === end) : [];
+  return next.length === ailing.length && next.every((one, i) => one === ailing[i]) ? ailing : next;
 }
 
 export function advanceShield(state: ShieldState, sample: ShieldSample, now: number): ShieldState {
@@ -215,7 +225,7 @@ export function advanceShield(state: ShieldState, sample: ShieldSample, now: num
 export function settleShield(state: ShieldState, now: number): ShieldState {
   const over = [...state.events.values()].filter(event => now >= event.latest + LATE_PACKET_MS);
   const voiceOver = state.voice !== null && !state.voice.over && now >= state.voice.endsAt + LATE_PACKET_MS;
-  const ailing = advanceAilment(state.ailing, state.sample.ailment, now);
+  const ailing = advanceAilments(state.ailing, state.sample.ailments, now);
   if (!over.length && !voiceOver && ailing === state.ailing) return state;
   const events = new Map(state.events), arrived = new Map(state.arrived), arrivals = [...state.arrivals];
   for (const event of over) {
@@ -297,9 +307,6 @@ export function layoutAxis(events: readonly UpcomingEvent[], maxVisible: number,
   return { items, waiting, hiddenHarmful: count(true), hiddenHelpful: count(false) };
 }
 
-/** When the ailment shown starts to fade, or never while it lasts. */
-const ailmentHeldUntil = ({ ailing }: ShieldState) => ailing && ailing.goneAt !== null ? ailing.goneAt + AILMENT_HOLD_MS : Infinity;
-
 function flakesAt(state: ShieldState, now: number): Flake[] {
   return state.falling.flatMap(({ piece, startsAt }) => {
     const progress = (now - startsAt) / FALL_MS;
@@ -322,7 +329,7 @@ export function shieldFrame(state: ShieldState, now: number, drawn?: readonly Ax
     const progress = (now - startedAt) / ARRIVAL_MS;
     return progress < 1 ? [{ ...arrival, progress: clamp(progress) }] : [];
   }) : [];
-  const fading = Math.max(0, now - ailmentHeldUntil(state)) / AILMENT_FADE_MS;
+  const fading = clamp((now - rimHeldUntil(state.ailing)) / AILMENT_FADE_MS);
   const glow = state.voiceBackAt === null ? 1 : (now - state.voiceBackAt) / GLOW_MS;
   return {
     solid: sample.health ?? 1,
@@ -336,8 +343,8 @@ export function shieldFrame(state: ShieldState, now: number, drawn?: readonly Ax
     arrivals: arrivals.length ? arrivals : NO_ARRIVALS,
     voice: voice ? { run: voice.run, remaining: voiceLeft, recovered: 1 - clamp(voiceLeft / voice.totalSec) } : READY,
     voiceGlow: Math.max(0, 1 - glow),
-    ailment: state.ailing && fading < 1 ? state.ailing.kind : null,
-    ailmentStrength: 1 - clamp(fading),
+    ailments: fading < 1 ? state.ailing.map(({ kind }) => kind) : [],
+    ailmentStrength: 1 - fading,
   };
 }
 
@@ -345,6 +352,8 @@ export function shieldFrame(state: ShieldState, now: number, drawn?: readonly Ax
 const isSameLabel = (a: UpcomingEvent, b: UpcomingEvent) => a.id === b.id && a.run === b.run && Math.ceil(a.remaining) === Math.ceil(b.remaining)
   && a.color === b.color && a.icon === b.icon && a.packIcon === b.packIcon && a.harmful === b.harmful;
 const isSameItem = (a: AxisItem, b: AxisItem) => isSameLabel(a, b) && a.x === b.x && a.foot === b.foot && a.lift === b.lift;
+
+const isSameAilments = (a: Ailments, b: Ailments) => a.length === b.length && a.every((kind, i) => kind === b[i]);
 
 /** The next picture with every part that looks the same taken over from the last one, so that only what changed is drawn again. */
 export function keepDrawn(last: ShieldFrame, next: ShieldFrame): ShieldFrame {
@@ -357,7 +366,8 @@ export function keepDrawn(last: ShieldFrame, next: ShieldFrame): ShieldFrame {
   const later = last.later && next.later && last.later.event.id === next.later.event.id && last.later.others === next.later.others
     && Math.ceil(last.later.remaining) === Math.ceil(next.later.remaining) ? last.later : next.later;
   const waiting = next.waiting.length === last.waiting.length && next.waiting.every((event, i) => isSameLabel(event, last.waiting[i])) ? last.waiting : next.waiting;
-  return { ...next, axis, waiting, later };
+  const ailments = isSameAilments(last.ailments, next.ailments) ? last.ailments : next.ailments;
+  return { ...next, axis, waiting, later, ailments };
 }
 
 const isCreeping = (before: number, after: number) =>
@@ -365,7 +375,7 @@ const isCreeping = (before: number, after: number) =>
 
 /** Whether two pictures differ only by motion, which may wait, and not by news. */
 export function isSameScene(a: ShieldFrame, b: ShieldFrame): boolean {
-  return a.healthText === b.healthText && a.ailment === b.ailment && isCreeping(a.magicka, b.magicka) && isCreeping(a.stamina, b.stamina)
+  return a.healthText === b.healthText && isSameAilments(a.ailments, b.ailments) && isCreeping(a.magicka, b.magicka) && isCreeping(a.stamina, b.stamina)
     && a.flakes.length > 0 === b.flakes.length > 0
     && a.hiddenHelpful === b.hiddenHelpful && a.hiddenHarmful === b.hiddenHarmful && a.later?.event.id === b.later?.event.id
     && a.arrivals.length === b.arrivals.length && a.voice.run === b.voice.run && a.axis.length === b.axis.length
@@ -382,16 +392,17 @@ export function vitalsDue({ sample }: ShieldState, drawn: ShieldFrame): number |
 
 /** Milliseconds until something on the shield has moved enough for a new picture, or null when nothing is moving. */
 export function nextShieldFrame(state: ShieldState, now: number): number | null {
+  const fadesAt = rimHeldUntil(state.ailing);
   const animating = (state.healing && now < state.healing.startedAt + HEAL_MS)
     || state.falling.some(({ startsAt }) => now < startsAt + FALL_MS)
     || state.arrivals.some(({ startedAt }) => now < startedAt + ARRIVAL_MS)
     || (state.voiceBackAt !== null && now < state.voiceBackAt + GLOW_MS)
-    || (now >= ailmentHeldUntil(state) && now < ailmentHeldUntil(state) + AILMENT_FADE_MS);
+    || (now >= fadesAt && now < fadesAt + AILMENT_FADE_MS);
   if (animating) return FRAME_MS;
-  const fades = now < ailmentHeldUntil(state) ? ailmentHeldUntil(state) - now : Infinity;
+  const ends = Math.min(...state.ailing.map(heldUntil).filter(end => end > now)) - now;
   // The shout's cell counts whole seconds: the next picture is due as one is over.
   const counting = state.voice && !state.voice.over ? Math.min(SLOWEST_MS, Math.max(FRAME_MS, (state.voice.endsAt - now) % 1000 + 1)) : Infinity;
-  const due = Math.min(fades, counting, state.events.size ? eventsDue(state, now) : Infinity);
+  const due = Math.min(ends, counting, state.events.size ? eventsDue(state, now) : Infinity);
   return due < Infinity ? due : null;
 }
 
