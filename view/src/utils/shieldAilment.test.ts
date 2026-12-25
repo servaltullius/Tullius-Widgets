@@ -87,6 +87,15 @@ describe('ailments around the shield', () => {
       }
     }
   });
+  it('hangs drops from under the rim, with no foot sticking out inside it', () => {
+    for (const d of marksOf(['poison'], 'poison')) {
+      for (const [x, y] of feetOf(d)) {
+        // Where poison lies thick on the rim, from 82 to 87.
+        expect(Math.hypot(x - 88, y - 88), d).toBeGreaterThanOrEqual(82);
+        expect(Math.hypot(x - 88, y - 88), d).toBeLessThan(87);
+      }
+    }
+  });
   it('leans to neither side', () => {
     for (const ailments of TOGETHER) {
       for (const ailment of ailments) {

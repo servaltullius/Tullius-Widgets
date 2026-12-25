@@ -62,15 +62,17 @@ const SPIKES: readonly Mark[] = (() => {
   });
 })();
 
-/** Where a drop hangs, how far and how wide. The ones at the sides have room to run down. */
-const DROPS: readonly Mark[] = ([[101, 9, 5], [111, 23, 6.4], [122, 13, 5.2], [133, 25, 7.4], [145, 18, 6.2], [156, 12, 7], [169, 6, 5.6], [182, 5, 7.6],
-  [195, 6, 5.4], [207, 11, 7], [218, 17, 6], [229, 24, 7.4], [240, 12, 5.4], [250, 20, 6.4], [260, 8, 5]] as const).map(([angle, length, width]) => {
+/** Where a drop hangs, how far and how wide. The ones at the sides have room to run down, past the number of stamina. */
+const DROPS: readonly Mark[] = ([[101, 9, 5], [111, 23, 6.4], [122, 13, 5.2], [136, 25, 7.4], [145, 18, 6.2], [156, 12, 7], [169, 6, 5.6], [182, 5, 7.6],
+  [195, 6, 5.4], [207, 11, 7], [218, 17, 6], [227, 24, 7.4], [240, 12, 5.4], [250, 20, 6.4], [260, 8, 5]] as const).map(([angle, length, width]) => {
   const [x, y] = polar(ROOT + 1, angle), half = width / 2;
   const end = Math.min(y + length, AILMENT_BOTTOM - half - 1), bend = y + (end - y) * 0.3;
+  // Its foot follows the rim, and hides under what lies thick there. A flat one would stick out inside the rim at the sides.
+  const spread = width * 0.8 / ROOT * 180 / Math.PI, [left, right] = [angle + spread, angle - spread].map(at => polar(ROOT + 1, at).join(' '));
   return {
     angle,
-    body: `M${point(x - width * 0.8, y - 1)}Q${point(x - half, bend)} ${point(x - half, end)}A${half} ${half} 0 0 0 ${point(x + half, end)}`
-      + `Q${point(x + half, bend)} ${point(x + width * 0.8, y - 1)}Z`,
+    body: `M${left}Q${point(x - half, bend)} ${point(x - half, end)}A${half} ${half} 0 0 0 ${point(x + half, end)}`
+      + `Q${point(x + half, bend)} ${right}Z`,
     detail: dots([[x - width * 0.12, end, width * 0.17]]),
   };
 });

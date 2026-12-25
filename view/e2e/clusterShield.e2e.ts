@@ -65,6 +65,33 @@ test('the shield clears the vanilla bars and stays on screen in every corner', a
   }
 });
 
+test('the numbers of magicka and stamina cover no flame, spike or drop', async ({ page }) => {
+  test.setTimeout(60_000);
+  await newInstall(page);
+  const kinds = [['burning', 'fire'], ['chilled', 'frost'], ['poisoned', 'poison']] as const;
+  // As wide as three digits get, and as five do.
+  for (const [anchor, points] of [['bottomLeft', 288], ['topRight', 288], ['bottomLeft', 28888], ['topRight', 28888]] as const) {
+    const playerInfo = { ...fight.playerInfo, magicka: points, magickaMax: points * 2, stamina: points, staminaMax: points * 2 };
+    await sendSettings(page, clusterFile({ shape: 'shield', anchor, holdSeconds: 0 }));
+    for (let mix = 1; mix < 8; mix++) {
+      const suffered = kinds.filter((_, bit) => mix & 1 << bit), label = `${anchor} ${points} ${suffered.map(([, name]) => name).join(' ')}`;
+      await sendStats(page, { ...fight, playerInfo, alertData: { healthPct: 60, magickaPct: 50, staminaPct: 50 }, conditions: Object.fromEntries(suffered.map(([condition]) => [condition, true])) });
+      await expect(page.locator('.cluster-shield-ailment'), label).toHaveAttribute('data-ailment', suffered.map(([, name]) => name).join(' '));
+      await expect(page.locator('.cluster-shield-pool'), label).toHaveText([`${points}`, `${points}`]);
+      // Painted and bright, so not the dark backing: a part of the effect that the number would hide.
+      await expect.poll(() => page.evaluate(() => {
+        const canvas = document.querySelector<HTMLCanvasElement>('.cluster-shield-ailment canvas')!, paint = canvas.getContext('2d')!;
+        const at = canvas.getBoundingClientRect(), ratio = canvas.width / at.width;
+        return Array.from(document.querySelectorAll<HTMLElement>('.cluster-shield-pool')).flatMap(number => {
+          const box = number.getBoundingClientRect(), { data } = paint.getImageData((box.left - at.left) * ratio, (box.top - at.top) * ratio, box.width * ratio, box.height * ratio);
+          const hidden = data.filter((_, i) => i % 4 === 3 && data[i] > 128 && Math.max(data[i - 3], data[i - 2], data[i - 1]) > 90).length;
+          return hidden ? [`${number.dataset.pool} hides ${hidden} pixels`] : [];
+        });
+      }), label).toEqual([]);
+    }
+  }
+});
+
 test('badges keep clear of each other, the numbers, the axis and the equipment, in a fight and at rest', async ({ page }) => {
   await newInstall(page);
   const rest = { ...troubled, isInCombat: false, weaponDrawn: false, timedEffects: [], alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 },
