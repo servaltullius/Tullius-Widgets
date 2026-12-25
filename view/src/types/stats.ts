@@ -130,6 +130,12 @@ export interface TimedEffect {
   element: HarmElement;
 }
 
+/** A harmful effect without a time at which it ends: a curse, an addiction or hunger. */
+export interface Affliction {
+  formId: number;
+  name: string;
+}
+
 /** What the player suffers from right now. All quiet with a plugin that does not report it. */
 export interface PlayerConditions {
   burning: boolean;
@@ -139,6 +145,7 @@ export interface PlayerConditions {
   diseases: number;
   /** 0 for no vampire, 1 just after feeding, up to 4 when starved. */
   vampireStage: number;
+  afflictions: readonly Affliction[];
 }
 
 export interface CalculationCaps {

@@ -11,6 +11,7 @@ import { CompactIconThemeContext } from '../compact/compactIconTheme';
 import { ClusterBand } from './ClusterBand';
 import { ClusterEffects } from './ClusterEffects';
 import { ClusterShield } from './ClusterShield';
+import { useAfflictionNews } from './useAfflictionNews';
 import { useClusterPresentation } from './useClusterPresentation';
 
 const noop = () => {};
@@ -28,10 +29,13 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
   const packs = useContext(IconPacksContext);
   const icons = useMemo(() => ({ theme: settings.general.iconTheme, pack: findIconPack(packs, settings.general.iconPack) }),
     [packs, settings.general.iconTheme, settings.general.iconPack]);
-  const ticking = props.shouldShow && props.visibility?.opacity !== 0 && (model.life.includes('gameTime') || model.life.includes('realTime'));
+  const onScreen = props.shouldShow && props.visibility?.opacity !== 0;
+  const ticking = onScreen && (model.life.includes('gameTime') || model.life.includes('realTime'));
   const nowMs = useSharedTimeWidgetClock(stats.time.snapshotAtMs, ticking, true);
   const attached = settings.cluster.effectsPlacement === 'attached';
   const shield = settings.cluster.shape === 'shield';
+  // Here, as the shield itself may come and go while an affliction lasts.
+  const news = useAfflictionNews(stats, onScreen && model.conditions.some(({ kind }) => kind === 'affliction'));
   // The shield shows attached effects on its own time axis, which has its own clock.
   const lastExpiry = model.effects && props.shouldShow && !(shield && attached)
     ? stats.timedEffects.reduce((at, e) => Math.max(at, e.snapshotAtMs + (e.remainingSec - 0.05) * 1000), 0) : 0;
@@ -74,7 +78,7 @@ function ClusterItems(props: HudWidgetItemsProps & { model: ClusterPresentation 
         data-empty={!stack && !attachedList}>
         {attachedList && list}
         {stack && (shield
-          ? <ClusterShield {...content} right={right} up={up} running={props.visibility?.opacity !== 0} editing={settingsOpen} />
+          ? <ClusterShield {...content} right={right} up={up} news={news} running={props.visibility?.opacity !== 0} editing={settingsOpen} />
           : <ClusterBand {...content} />)}
       </div>}
     </EditableWidgetItem>;

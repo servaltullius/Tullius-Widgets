@@ -67,13 +67,16 @@ describe('useGameStats', () => {
       root.render(<Harness onStats={stats => { latest = stats; }} />);
     });
     const send = async (payload: object) => { await act(async () => window.updateStats?.(JSON.stringify(payload))); return latest?.conditions; };
-    const quiet = { burning: false, chilled: false, poisoned: false, diseases: 0, vampireStage: 0 };
-    const all = { burning: true, chilled: true, poisoned: true, diseases: 2, vampireStage: 4 };
+    const quiet = { burning: false, chilled: false, poisoned: false, diseases: 0, vampireStage: 0, afflictions: [] };
+    const all = { burning: true, chilled: true, poisoned: true, diseases: 2, vampireStage: 4, afflictions: [{ formId: 0x5CEE, name: 'Curse of Stendarr' }] };
     expect(await send({ conditions: all })).toEqual(all);
     // A plugin from before this display, or one that broke: nothing may stay on the shield for good.
     expect(await send({ isInCombat: true })).toEqual(quiet);
     expect(await send({ conditions: { burning: 1, chilled: 'yes', diseases: -3, vampireStage: 2.7 } })).toEqual({ ...quiet, vampireStage: 2 });
     expect(await send({ conditions: 'fire' })).toEqual(quiet);
+    const hunger = { formId: 7, name: 'Hunger' };
+    expect(await send({ conditions: { afflictions: [hunger, null, 'curse', { formId: 8 }, { name: 'Nameless' }, { formId: 9, name: ' ' }, hunger] } })).toEqual({ ...quiet, afflictions: [hunger] });
+    expect(await send({ conditions: { afflictions: 'curse' } })).toEqual(quiet);
   });
 
   it('reads what a harmful effect is made of', async () => {

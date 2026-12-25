@@ -152,7 +152,7 @@ export function getVampireHunger(stats: CombatStats): number {
   return vampireStage >= HUNGRY_STAGE ? vampireStage : 0;
 }
 
-/** Stands for the cluster's disease and vampire marks among the ids below; no widget has it. */
+/** Stands for the cluster's marks of disease, vampirism and afflictions among the ids below; no widget has it. */
 export const LASTING_CONDITIONS_ID = 'player.lastingConditions';
 
 // Per-item change signature. Clocks and effect countdowns tick on their own, so they are
@@ -183,7 +183,7 @@ function collectItemSignature(itemId: string, stats: CombatStats): string | null
     case 'player.level': return `pi.level:${stats.playerInfo.level}`;
     case 'player.gold': return `pi.gold:${stats.playerInfo.gold}`;
     case 'player.carryWeight': return `pi.carry:${stats.playerInfo.carryWeight}|pi.maxCarry:${stats.playerInfo.maxCarryWeight}`;
-    case LASTING_CONDITIONS_ID: return `cond:${stats.conditions.diseases}|${getVampireHunger(stats)}`;
+    case LASTING_CONDITIONS_ID: return `cond:${stats.conditions.diseases}|${getVampireHunger(stats)}|${stats.conditions.afflictions.map(({ formId }) => formId).sort().join(',')}`;
     case 'player.health': return `pi.health:${stats.playerInfo.health}`;
     case 'player.magicka': return `pi.magicka:${stats.playerInfo.magicka}`;
     case 'player.stamina': return `pi.stamina:${stats.playerInfo.stamina}`;

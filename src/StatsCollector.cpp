@@ -1,4 +1,5 @@
 #include "StatsCollector.h"
+#include "SkillValues.h"
 #include "StatsJsonWriter.h"
 #include "StatsPayload.h"
 #include "WidgetVisibilityState.h"
@@ -102,7 +103,7 @@ static bool ShouldDisplayActiveEffect(const RE::ActiveEffect* effect)
     if (!IsEffectWorking(effect)) return false;
 
     const auto* baseEffect = effect->GetBaseObject();
-    if (baseEffect->data.flags.all(RE::EffectSetting::EffectSettingData::Flag::kHideInUI)) return false;
+    if (baseEffect->data.flags.all(RE::EffectSetting::EffectSettingData::Flag::kHideInUI) && !IsHiddenBleeding(effect)) return false;
     if (baseEffect->data.flags.all(RE::EffectSetting::EffectSettingData::Flag::kNoDuration)) return false;
 
     if (!std::isfinite(effect->duration) || effect->duration <= 0.0f) return false;
@@ -227,19 +228,13 @@ static const char* GetEffectCategory(const RE::EffectSetting* baseEffect)
     case RE::ActorValue::kDamageResist: return "armor";
     case RE::ActorValue::kSpeedMult: return "speed";
     case RE::ActorValue::kCarryWeight: return "weight";
-    case RE::ActorValue::kWaterBreathing: return "water";
+    case RE::ActorValue::kWaterBreathing:
+    case RE::ActorValue::kWaterWalking: return "water";
     case RE::ActorValue::kInvisibility: return "invisibility";
     case RE::ActorValue::kNightEye: return "vision";
     default: break;
     }
-    const auto av = static_cast<std::uint32_t>(baseEffect->data.primaryAV);
-    if (av >= static_cast<std::uint32_t>(RE::ActorValue::kOneHanded) && av <= static_cast<std::uint32_t>(RE::ActorValue::kEnchanting)) {
-        return "skill";
-    }
-    if (av >= static_cast<std::uint32_t>(RE::ActorValue::kOneHandedModifier) && av <= static_cast<std::uint32_t>(RE::ActorValue::kEnchantingModifier)) {
-        return "skill";
-    }
-    return "other";
+    return IsSkillValue(baseEffect->data.primaryAV) ? "skill" : "other";
 }
 
 static std::vector<TimedEffectEntry> CollectTimedEffects(RE::PlayerCharacter* player)

@@ -50,12 +50,14 @@ export function CombatChips({ chips, lang }: { chips: CombatChip[]; lang: Langua
 
 export function ConditionChips({ conditions, lang }: { conditions: readonly LastingCondition[]; lang: Language }) {
   return <>
-    {conditions.map(({ kind, count }) => {
+    {conditions.map(({ kind, count, name }) => {
       const text = kind === 'vampire' ? t(lang, 'clusterVampireStage').replace('{n}', String(count))
+        : kind === 'affliction' ? name
         : t(lang, 'disease') + (count === null ? '' : ' ×' + count);
       return <span key={kind} className="cluster-chip" data-part={kind} data-tone="danger">
         <ConditionIcon kind={kind} size={13} />
         <span key={text}>{text}</span>
+        {kind === 'affliction' && count !== null && <small key={count}>+{count - 1}</small>}
       </span>;
     })}
   </>;
