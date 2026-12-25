@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Battery,
+  BatteryLow,
   BookOpen,
   Bug,
   CircleDot,
@@ -10,6 +11,7 @@ import {
   Flame,
   Ghost,
   Heart,
+  HeartCrack,
   Hourglass,
   Orbit,
   Shield,
@@ -27,10 +29,10 @@ import type { EffectCategory, TimedEffect } from '../types/stats';
 import { CompactIconThemeContext, getCompactStatArt } from './compact/compactIconTheme';
 import { ClusterIcon } from './cluster/ClusterIcon';
 import { fitEffectRows, MIN_CLUSTER_EFFECT_HEIGHT } from '../utils/clusterPresentation';
-import { effectIconName, effectPackName, formatCompactRemaining, listedCategory } from '../utils/timedEffectText';
+import { effectIconName, effectPackName, formatCompactRemaining, listedCategory, type EffectPackName } from '../utils/timedEffectText';
 import { useEffectListFit } from '../hooks/useEffectListFit';
 
-const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
+const EFFECT_LINE_ICONS: Record<EffectPackName, LucideIcon> = {
   health: Heart,
   magicka: Droplets,
   stamina: Battery,
@@ -52,6 +54,8 @@ const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
   ethereal: Ghost,
   skill: BookOpen,
   other: CircleDot,
+  'effect-wound': HeartCrack,
+  'effect-tired': BatteryLow,
 };
 
 const EFFECT_CATEGORY_COLORS: Partial<Record<EffectCategory, string>> = {
@@ -208,16 +212,17 @@ export function TimedEffectList({
             <span className="tw-ceffect-name">
               {(() => {
                 const category = listedCategory(effect);
+                const packName = effectPackName({ ...effect, category });
                 if (cluster) return <ClusterIcon name={effectIconName({ ...effect, category })}
-                  packName={effectPackName({ ...effect, category })} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[category]} />;
-                const art = getCompactStatArt(iconSource, category);
+                  packName={packName} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[category]} />;
+                const art = getCompactStatArt(iconSource, packName);
                 if (art) {
                   // Drawn at 20 px over the line icon's 12 px footprint so rows keep their pitch.
                   return <img src={art} alt="" aria-hidden="true" width={20} height={20} style={{ flex: 'none', display: 'block', margin: -4 }} />;
                 }
-                const CategoryIcon = EFFECT_CATEGORY_ICONS[category] ?? CircleDot;
+                const LineIcon = EFFECT_LINE_ICONS[packName] ?? CircleDot;
                 return (
-                  <CategoryIcon
+                  <LineIcon
                     size={12}
                     strokeWidth={2.2}
                     color={effect.isDebuff ? '#e8786d' : EFFECT_CATEGORY_COLORS[category] ?? '#c3bdb0'}

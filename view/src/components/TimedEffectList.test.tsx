@@ -4,6 +4,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { TimedEffect } from '../types/stats';
 import { TimedEffectList } from './TimedEffectList';
+import { CompactIconThemeContext, STANDARD_ICON_SOURCE, type CompactIconSource } from './compact/compactIconTheme';
+import { normalizeIconPacks } from '../data/iconPacks';
 
 function buildEffects(): TimedEffect[] {
   return [
@@ -136,6 +138,37 @@ describe('TimedEffectList', () => {
     expect(icons).toHaveLength(2);
     expect(icons[0]).toBeTruthy();
     expect(icons[0]).not.toBe(icons[1]);
+  });
+
+  const [hearts, wounds] = normalizeIconPacks(JSON.stringify({ packs: [
+    { id: 'hearts', icons: ['health', 'stamina'] },
+    { id: 'wounds', icons: ['health', 'stamina', 'effect-wound', 'effect-tired'] },
+  ] }));
+  it.each<[string, CompactIconSource, { gain?: string; harm?: string }]>([
+    ['the standard icons', STANDARD_ICON_SOURCE, {}],
+    ['Dororong', { theme: 'dororong', pack: null }, { gain: 'dororong-mini', harm: 'dororong-mini' }],
+    ['a pack without pictures of harm', { theme: 'standard', pack: hearts }, { gain: 'hearts' }],
+    ['a pack with pictures of harm', { theme: 'dororong', pack: wounds }, { gain: 'wounds', harm: 'wounds' }],
+  ])('does not list lost health or stamina as a gain in Free placement, with %s', async (_, source, from) => {
+    const [base] = buildEffects();
+    const effects = (['health', 'stamina'] as const).flatMap(category => [true, false].map((isDebuff): TimedEffect => (
+      { ...base, stableKey: `${category} ${isDebuff}`, sourceName: `${category} ${isDebuff}`, isDebuff, category })));
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<CompactIconThemeContext value={source}>
+        <TimedEffectList effects={effects} maxVisible={9} emptyLabel="없음" variant="compact" />
+      </CompactIconThemeContext>);
+    });
+    const icon = (name: string) => {
+      const row = [...container.querySelectorAll('.tw-ceffect-row')].find(row => row.textContent?.includes(name));
+      return row?.querySelector('img')?.getAttribute('src') ?? row?.querySelector('svg')?.innerHTML;
+    };
+    for (const [category, harm] of [['health', 'effect-wound'], ['stamina', 'effect-tired']]) {
+      const [gained, lost] = [icon(`${category} false`), icon(`${category} true`)];
+      expect(lost).not.toBe(gained);
+      expect(gained).toContain(from.gain ? `${from.gain}/${category}.png` : '<path');
+      expect(lost).toContain(from.harm ? `${from.harm}/${harm}.png` : '<path');
+    }
   });
 
   it('switches to horizontal wrapping layout and keeps hidden count as the last flow item', async () => {
