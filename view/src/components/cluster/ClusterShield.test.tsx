@@ -286,6 +286,66 @@ describe('shield cluster', () => {
     expect(await set(3, 4, 301)).toEqual([['encumbered', '']]);
     expect(find('.cluster-shield-ailment')).toBeNull();
   });
+  describe('with afflictions', () => {
+    const curse = { formId: 1, name: '스텐다르의 저주' }, hunger = { formId: 2, name: '굶주림' };
+    const names = () => [...host.querySelectorAll('[data-row=news] .cluster-chip')].map(e => e.textContent.trim());
+    const badge = () => read('[data-badge=affliction]');
+    const suffer = async (...afflictions: typeof curse[]) => { stats.conditions = { ...stats.conditions, afflictions }; await draw(); };
+    /** With a packet twice a second, as the plugin sends while the HUD is not behind a menu. */
+    const watch = async (ms: number) => { for (let at = 0; at < ms; at += 500) { await advance(500); await draw(); } };
+    it('names a new one for five seconds, and marks it until it is gone', async () => {
+      await suffer();
+      expect([names(), badge()]).toEqual([[], undefined]);
+      await suffer(curse);
+      expect([names(), badge()]).toEqual([['스텐다르의 저주'], '']);
+      await watch(4500); expect(names()).toEqual(['스텐다르의 저주']);
+      await watch(500); expect([names(), badge()]).toEqual([[], '']);
+      // Only the new one is news.
+      await suffer(curse, hunger);
+      expect([names(), badge()]).toEqual([['굶주림'], '2']);
+      await suffer();
+      expect([names(), badge()]).toEqual([[], undefined]);
+    });
+    it('names those that a save brings along', async () => {
+      await suffer(curse, hunger);
+      expect(names()).toEqual(['스텐다르의 저주', '굶주림']);
+    });
+    it('does not repeat itself for one that comes and goes, but does after a minute', async () => {
+      await suffer(curse); await watch(5000);
+      await suffer(); await advance(5000); await suffer(curse);
+      expect([names(), badge()]).toEqual([[], '']);
+      await watch(65_000); expect(names()).toEqual([]);
+      await suffer(); await advance(60_000); await suffer(curse);
+      expect(names()).toEqual(['스텐다르의 저주']);
+    });
+    it('keeps the name for when the player can see it', async () => {
+      stats.conditions = { ...stats.conditions, afflictions: [curse] };
+      for (let i = 0; i < 20; i++) { await draw({ opacity: 0 }); await advance(500); }
+      await draw(); expect(names()).toEqual(['스텐다르의 저주']);
+      await watch(5000); expect(names()).toEqual([]);
+    });
+    it('keeps the name through a menu, which stops the packets', async () => {
+      await suffer(curse); await advance(120_000);
+      await draw(); expect(names()).toEqual(['스텐다르의 저주']);
+      await watch(5000); expect(names()).toEqual([]);
+    });
+    it('does not repeat itself after the marks were off for a while', async () => {
+      await suffer(curse); await watch(5000);
+      settings.cluster.conditions = false; await watch(500); await advance(90_000); await draw();
+      settings.cluster.conditions = true; await draw();
+      expect([names(), badge()]).toEqual([[], '']);
+    });
+    it('names three at once and counts the others', async () => {
+      await suffer(...[1, 2, 3, 4, 5].map(formId => ({ formId, name: '저주 ' + formId })));
+      expect(names()).toEqual(['저주 1', '저주 2', '저주 3', '+2']);
+      expect(badge()).toBe('5');
+    });
+    it('says nothing with the marks turned off', async () => {
+      settings.cluster.conditions = false;
+      await suffer(curse);
+      expect([names(), badge()]).toEqual([[], undefined]);
+    });
+  });
   it('does not appear for a disease alone when all its parts are off', async () => {
     for (const part of Object.keys(settings.cluster.parts) as (keyof typeof settings.cluster.parts)[]) settings.cluster.parts[part] = false;
     settings.cluster.shieldResources = false;
@@ -295,10 +355,10 @@ describe('shield cluster', () => {
   });
   it('shows only the vitals when the free camera asks for that', async () => {
     settings.general.freeCameraDisplay = 'vitals';
-    stats.freeCamera = true; stats.conditions = { burning: true, chilled: true, poisoned: true, diseases: 2, vampireStage: 4 };
+    stats.freeCamera = true; stats.conditions = { burning: true, chilled: true, poisoned: true, diseases: 2, vampireStage: 4, afflictions: [{ formId: 1, name: '저주' }] };
     await draw();
     expect(find('.cluster-shield-rim')).toBeTruthy();
-    expect(find('.cluster-shield-ailment, .cluster-shield-badge')).toBeNull();
+    expect(find('.cluster-shield-ailment, .cluster-shield-badge, [data-row=news]')).toBeNull();
   });
   it('does not show lost health as healing', async () => {
     fight();

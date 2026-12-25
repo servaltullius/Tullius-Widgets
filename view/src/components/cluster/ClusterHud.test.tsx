@@ -271,6 +271,11 @@ describe('cluster HUD through the item renderer', () => {
     expect(await set(0, 1)).toEqual([]);
     expect(await set(1, 0)).toEqual(['질병']);
     expect(await set(3, 4)).toEqual(['질병 ×3', '흡혈귀 4단계']);
+    stats.conditions.afflictions = [{ formId: 1, name: '스텐다르의 저주' }];
+    expect(await set(0, 0)).toEqual(['스텐다르의 저주']);
+    stats.conditions.afflictions = [...stats.conditions.afflictions, { formId: 2, name: '굶주림' }, { formId: 3, name: '중독' }];
+    expect(await set(1, 0)).toEqual(['질병', '스텐다르의 저주+2']);
+    stats.conditions.afflictions = [];
     expect(read('[data-row=life]')).toBe(before);
     stats.isInCombat = true;
     expect(await set(1, 2)).toEqual(['질병', '흡혈귀 2단계']);

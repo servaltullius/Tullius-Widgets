@@ -13,7 +13,8 @@ const fight = { ...peaceful, isInCombat: true, weaponDrawn: true, alertData: { h
   timedEffects: makeEffects(9).map((effect, i) => ({ ...effect, remainingSec: 3 + i * 6 })),
   equipped: { ...peaceful.equipped, voiceCooldownSec: 21 } };
 /** Everything that can be wrong with the player at once. */
-const troubled = { ...fight, conditions: { burning: true, chilled: true, poisoned: true, diseases: 9, vampireStage: 4 },
+const troubled = { ...fight, conditions: { burning: true, chilled: true, poisoned: true, diseases: 9, vampireStage: 4,
+  afflictions: Array.from({ length: 12 }, (_, i) => ({ formId: i + 1, name: `아주 긴 이름을 가진 오래된 저주 ${i + 1}` })) },
   playerInfo: { ...peaceful.playerInfo, carryWeight: 400, magicka: 1234, magickaMax: 1500 } };
 const BADGES = '.cluster-shield-badge, .cluster-shield-badge b';
 
@@ -103,15 +104,66 @@ test('badges keep clear of each other, the numbers, the axis and the equipment, 
       await sendStats(page, stats);
       await expect(page.locator('.cluster-shield'), label).toHaveAttribute('data-resting', String(name !== 'fight'));
       await expect(page.locator('.cluster-shield-ailment'), label).toHaveCount(name === 'fight' ? 1 : 0);
-      await expect(page.locator('.cluster-shield-badge'), label).toHaveCount(name === 'one' ? 1 : 3);
+      await expect(page.locator('.cluster-shield-badge'), label).toHaveCount(name === 'one' ? 1 : 4);
       await expect(page.locator('.cluster-shield-companion'), label).toHaveCount(name === 'one' ? 1 : 0);
       await expect.poll(async () => {
-        const badges = await boxesOf(page, BADGES);
+        const badges = await boxesOf(page, '.cluster-shield-badge'), numbers = await boxesOf(page, '.cluster-shield-badge b');
         const others = await boxesOf(page, '.cluster-shield-coin, .cluster-shield-event b, .cluster-shield-pool, .cluster-chip, .cluster-name, .cluster-shield-cell .cluster-shield-mark, .cluster-shield-cell > b, .cluster-shield-health, .cluster-shield-companion');
-        // A number belongs to its own badge, right before it in the list.
-        return badges.flatMap((badge, i) => [...others, ...badges.slice(i + 1).filter(next => !next.text.startsWith(' '))]
-          .filter(other => overlaps(badge, other)).map(other => `${badge.text} covers ${other.text}`));
+        // Badges are round, so the corners of their boxes may meet. A number may only cover its own.
+        const nearest = (at: number, from: number, to: number) => Math.min(Math.max(at, from), to);
+        const reach = ({ left, right, top, bottom }: typeof badges[number], box: typeof badges[number]) => {
+          const x = (left + right) / 2, y = (top + bottom) / 2;
+          return Math.hypot(nearest(x, box.left, box.right) - x, nearest(y, box.top, box.bottom) - y) - (right - left) / 2;
+        };
+        const covers = (a: { text: string }, b: { text: string }) => `${a.text} covers ${b.text}`;
+        return [
+          ...badges.flatMap((badge, i) => badges.slice(i + 1).filter(other => Math.hypot(badge.left - other.left, badge.top - other.top) < badge.right - badge.left).map(other => covers(badge, other))),
+          ...numbers.map(number => ({ number, under: badges.filter(badge => reach(badge, number) < 0) })).filter(({ under }) => under.length > 1)
+            .map(({ number, under }) => `${number.text} covers ${under.map(({ text }) => text).join(' and ')}`),
+          ...[...badges, ...numbers].flatMap(mark => others.filter(other => overlaps(mark, other)).map(other => covers(mark, other))),
+        ];
       }, label).toEqual([]);
+    }
+  }
+});
+
+test('the names of new afflictions move nothing, cover nothing and leave after a while', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.clock.install();
+  await newInstall(page);
+  const news = page.locator('[data-row=news]');
+  const others = '.cluster-shield-body, .cluster-chip:not([data-part=affliction])';
+  for (const anchor of ['bottomLeft', 'bottomRight', 'topLeft', 'topRight'] as const) {
+    for (const contextRow of ['auto', 'both'] as const) {
+      await sendSettings(page, clusterFile({ shape: 'shield', anchor, contextRow, holdSeconds: 0 }, { equipped: { nameDisplay: 'always' } }));
+      for (const engaged of [true, false]) {
+        const label = `${anchor} ${contextRow} ${engaged ? 'fight' : 'rest'}`;
+        const stats = { ...troubled, isInCombat: engaged, weaponDrawn: engaged, ...!engaged && { timedEffects: [], alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } } };
+        const conditions = engaged ? { burning: true } : {};
+        await sendStats(page, { ...stats, conditions });
+        await page.clock.runFor(61_000);
+        await sendStats(page, { ...stats, conditions });
+        await expect(page.locator('.cluster-shield'), label).toHaveAttribute('data-resting', String(!engaged));
+        await expect(news, label).toHaveCount(0);
+        const places = async () => (await boxesOf(page, others)).map(({ left, top, right, bottom }) => [left, top, right, bottom].map(Math.round));
+        const before = await places();
+        await sendStats(page, { ...stats, conditions: { ...conditions, afflictions: troubled.conditions.afflictions } });
+        await expect(news.locator('.cluster-chip'), label).toHaveCount(4);
+        expect(await places(), label).toEqual(before);
+        const names = await boxesOf(page, '[data-row=news] .cluster-chip');
+        const covered = await boxesOf(page, `${BADGES}, .cluster-shield-pool, .cluster-shield-coin, .cluster-shield-event b, .cluster-name, .cluster-chip:not([data-part=affliction])`);
+        for (const name of names) {
+          expect(Math.min(name.left, name.top, 1920 - name.right, 1080 - name.bottom), label).toBeGreaterThanOrEqual(0);
+          expect(covered.filter(other => overlaps(name, other)).map(other => `${name.text} covers ${other.text}`), label).toEqual([]);
+        }
+        // The time counts while the plugin sends stats.
+        for (let sent = 0; sent < 11; sent++) {
+          await page.clock.runFor(500);
+          await sendStats(page, { ...stats, conditions: { ...conditions, afflictions: troubled.conditions.afflictions } });
+        }
+        await expect(news, label).toHaveCount(0);
+        await expect(page.locator('[data-badge=affliction]'), label).toHaveText('12');
+      }
     }
   }
 });
