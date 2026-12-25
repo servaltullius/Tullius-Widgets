@@ -73,7 +73,7 @@ export const mockStats: CombatStats = {
     staminaPct: 100,
     carryPct: 61.8,
   },
-  conditions: { burning: false, chilled: false, poisoned: false, diseases: 0, vampireStage: 0 },
+  conditions: { burning: false, chilled: false, poisoned: false, diseases: 0, vampireStage: 0, afflictions: [] },
   timedEffects: [
     { instanceId: 101, stableKey: 'id:101', snapshotAtMs: 0, sourceName: 'Oakflesh', effectName: 'Armor Bonus', remainingSec: 82, totalSec: 120, isDebuff: false, sourceFormId: 0x0001A2B3, effectFormId: 0x0004C5D6, spellFormId: 0x0007E8F9, category: 'armor', magnitude: 40, element: 'none' },
     { instanceId: 102, stableKey: 'id:102', snapshotAtMs: 0, sourceName: 'Fortify Marksman Potion', effectName: 'Fortify Marksman', remainingSec: 34, totalSec: 45, isDebuff: false, sourceFormId: 0x0001A2B4, effectFormId: 0x0004C5D7, spellFormId: 0x0007E8FA, category: 'skill', magnitude: 25, element: 'none' },

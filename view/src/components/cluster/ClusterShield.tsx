@@ -1,5 +1,6 @@
 import { useContext, useMemo, useRef } from 'react';
 import { Droplet } from 'lucide-react';
+import type { Affliction } from '../../types/stats';
 import type { ClusterPresentation, SlotPart } from '../../utils/clusterPresentation';
 import { formatSlotCount, readEquipmentSlot, type EquipmentSlotReading } from '../../utils/equipmentSlots';
 import { INK } from '../../utils/shieldColors';
@@ -84,12 +85,13 @@ interface Props extends ChipProps {
   model: ClusterPresentation;
   right: boolean;
   up: boolean;
+  news: readonly Affliction[];
   /** False while the HUD is faded out, so nothing is animated unseen. */
   running: boolean;
   editing: boolean;
 }
 
-export function ClusterShield({ model, stats, settings, lang, nowMs, placement, right, up, running, editing }: Props) {
+export function ClusterShield({ model, stats, settings, lang, nowMs, placement, right, up, news, running, editing }: Props) {
   const source = useContext(CompactIconThemeContext);
   const themed = source.theme === 'dororong';
   const shield = useMemo(() => shieldModel(stats, model, settings), [stats, model, settings]);
@@ -148,8 +150,8 @@ export function ClusterShield({ model, stats, settings, lang, nowMs, placement, 
         {shield.badges.map((badge, place) => <Badge key={badge.kind} {...badge} place={place} right={right} />)}
         {axis && <ShieldAxis clock={clock} right={right} fit={fit} />}
       </div>
-      {labelled.length > 0 && <EquipmentNameLabel slots={labelled} names={names} host={body} placement={fit + shield.badges.map(({ kind, count }) => kind + count).join()} outside={{ up, right }} />}
+      {labelled.length > 0 && <EquipmentNameLabel slots={labelled} names={names} host={body} placement={fit + shield.badges.map(({ kind, count }) => kind + count).join() + news.length} outside={{ up, right }} />}
     </div>
-    <ShieldSide model={model} stats={stats} settings={settings} lang={lang} nowMs={nowMs} later={later} axis={axis || (engaged && sample.showAxis)} />
+    <ShieldSide model={model} news={news} stats={stats} settings={settings} lang={lang} nowMs={nowMs} later={later} axis={axis || (engaged && sample.showAxis)} />
   </div>;
 }

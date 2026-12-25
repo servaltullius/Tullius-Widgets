@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRIDGE_HANDLERS } from '../constants/bridge';
-import { EFFECT_CATEGORIES, EQUIPPED_ITEM_KINDS, HARM_ELEMENTS, type CombatStats, type EffectCategory, type EquippedItemKind, type EquippedVoiceType, type GameTimeInfo, type PlayerConditions, type TimedEffect, type WeatherKind } from '../types/stats';
+import { EFFECT_CATEGORIES, EQUIPPED_ITEM_KINDS, HARM_ELEMENTS, type Affliction, type CombatStats, type EffectCategory, type EquippedItemKind, type EquippedVoiceType, type GameTimeInfo, type PlayerConditions, type TimedEffect, type WeatherKind } from '../types/stats';
 import { mockStats } from '../data/mockStats';
 import { isPlainObject, readBoolean, readNumber, readText } from '../utils/normalize';
 import { registerDualBridgeHandler } from '../utils/bridge';
@@ -317,6 +317,17 @@ function normalizeTimedEffects(value: unknown): TimedEffect[] {
   return out;
 }
 
+function readAfflictions(value: unknown): Affliction[] {
+  if (!Array.isArray(value)) return [];
+  const byForm = new Map<number, Affliction>();
+  for (const item of value) {
+    if (!isPlainObject(item) || typeof item.name !== 'string') continue;
+    const formId = readFormId(item.formId), name = sanitizeEffectText(item.name);
+    if (formId && name) byForm.set(formId, { formId, name });
+  }
+  return [...byForm.values()];
+}
+
 // Every packet that knows of conditions carries them all: a missing one is over, not unchanged.
 function normalizeConditions(value: unknown): PlayerConditions {
   const raw = isPlainObject(value) ? value : {};
@@ -326,6 +337,7 @@ function normalizeConditions(value: unknown): PlayerConditions {
     poisoned: raw.poisoned === true,
     diseases: Math.trunc(readNumber(raw.diseases, 0, 0, 99)),
     vampireStage: Math.trunc(readNumber(raw.vampireStage, 0, 0, 9)),
+    afflictions: readAfflictions(raw.afflictions),
   };
 }
 

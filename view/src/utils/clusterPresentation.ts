@@ -71,13 +71,19 @@ export function combatChips(stats: CombatStats, settings: WidgetSettings, editin
 }
 
 /** Trouble that stays until the player sees to it, with a number where there is more to say than that it is there. */
-export interface LastingCondition { kind: 'disease' | 'vampire'; count: number | null }
+export interface LastingCondition {
+  kind: 'disease' | 'vampire' | 'affliction';
+  count: number | null;
+  /** What the first affliction is called. */
+  name?: string;
+}
 
 function lastingConditions(stats: CombatStats): LastingCondition[] {
-  const { diseases } = stats.conditions, hunger = getVampireHunger(stats);
+  const { diseases, afflictions } = stats.conditions, hunger = getVampireHunger(stats);
   const found: LastingCondition[] = [];
   if (diseases > 0) found.push({ kind: 'disease', count: diseases > 1 ? diseases : null });
   if (hunger > 0) found.push({ kind: 'vampire', count: hunger });
+  if (afflictions.length > 0) found.push({ kind: 'affliction', count: afflictions.length > 1 ? afflictions.length : null, name: afflictions[0].name });
   return found;
 }
 

@@ -45,9 +45,10 @@
 .cluster-shield-badge { --badge: #f0c35a; position: absolute; width: 27px; height: 27px; box-sizing: border-box; margin: -13.5px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--badge); border-radius: 50%; background: #17140f; box-shadow: 0 0 0 4px #17140f; color: var(--badge); }
 .cluster-shield-badge[data-badge=disease] { --badge: #e8ab62; }
 .cluster-shield-badge[data-badge=vampire] { --badge: #ff8276; }
+.cluster-shield-badge[data-badge=affliction] { --badge: #c9a2ff; }
 /* Almost as large on the small shield: these are read out of a fight. */
 .cluster-shield[data-resting=true] .cluster-shield-badge { transform: scale(1.2); }
-.cluster-shield-badge b { position: absolute; left: 15px; top: -7px; min-width: 16px; box-sizing: border-box; padding: 0 3px; border-radius: 8px; background: var(--badge); box-shadow: 0 0 0 2px #17140f; color: #17140f; text-shadow: none; font-size: 13px; font-weight: 700; line-height: 16px; text-align: center; }
+.cluster-shield-badge b { position: absolute; right: -8px; top: -7px; min-width: 16px; box-sizing: border-box; padding: 0 3px; border-radius: 8px; background: var(--badge); box-shadow: 0 0 0 2px #17140f; color: #17140f; text-shadow: none; font-size: 13px; font-weight: 700; line-height: 16px; text-align: center; }
 .cluster-shield-axis, .cluster-shield-event, .cluster-shield-more { position: absolute; top: 0; left: 0; pointer-events: none; }
 .cluster-shield-rim[data-sneaking=true] .cluster-shield-art { opacity: .62; }
 .cluster-shield-short { opacity: 0; }
@@ -64,7 +65,7 @@
 .cluster-shield-event[data-harmful=true] b { bottom: auto; top: 11.75px; }
 .cluster-shield-more { width: 40px; margin: -6px -20px; text-align: center; }
 .cluster-shield-more[data-harmful=true] { color: #ff8a70; }
-.cluster-shield-side { align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; margin-left: 9px; }
+.cluster-shield-side { position: relative; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; margin-left: 9px; }
 /* Wide enough that the numbers in the corners do not read as the first chip of a row. */
 .cluster-shield[data-resting=false] .cluster-shield-side { justify-content: space-between; margin-left: 24px; }
 .cluster-shield-side[data-axis=true] { min-width: 336px; }
@@ -79,5 +80,12 @@
 .cluster-shield[data-resting=true] .cluster-context { max-width: 260px; }
 .cluster-shield[data-right=true] .cluster-context { justify-content: flex-end; }
 .cluster-shield .cluster-chip { height: 21px; padding: 0 6px 0 4px; border-radius: 3px; background: rgba(12,11,10,.62); font-size: 14px; }
+.cluster-shield .cluster-context[data-row=news] { position: absolute; top: 0; left: 0; flex-wrap: nowrap; }
+.cluster-shield[data-right=true] .cluster-context[data-row=news] { left: auto; right: 0; }
+.cluster-shield-side[data-full=true] [data-row=news] { top: 100%; margin-top: 6px; }
+.cluster-shield[data-up=true] .cluster-shield-side[data-full=true] [data-row=news] { top: auto; bottom: 100%; margin: 0 0 6px; }
+.cluster-shield .cluster-chip[data-part=affliction] { flex: none; border-left: 2px solid currentColor; color: #d9bcff; }
+.cluster-shield .cluster-chip[data-part=affliction] span { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cluster-shield .cluster-chip[data-part=affliction]:only-child span { max-width: 340px; }
 .cluster-shield .cluster-context[data-row=life] { color: var(--c-text); }
 .cluster-shield .cluster-chip meter[data-combined=true] { bottom: 0; left: 20px; width: calc(100% - 26px); }

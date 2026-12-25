@@ -88,12 +88,12 @@ describe('cluster presentation', () => {
     stats.playerInfo.healthMax = 999;
     expect(signatures(true)).toEqual(vitals);
   });
-  it.each(['standard', 'shield'] as const)('counts a new disease or a hungrier vampire as a change on the %s shape', shape => {
+  it.each(['standard', 'shield'] as const)('counts a new disease, a new curse or a hungrier vampire as a change on the %s shape', shape => {
     const settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
     settings.cluster.shape = shape;
     const id = 'player.lastingConditions';
     const signature = (conditions = {}) => {
-      const now = { ...stats, conditions: { ...stats.conditions, diseases: 0, vampireStage: 0, ...conditions } };
+      const now = { ...stats, conditions: { ...stats.conditions, diseases: 0, vampireStage: 0, afflictions: [], ...conditions } };
       const { itemIds } = clusterPresentation(now, settings, { combat: false, life: true, expiresAt: null }, false);
       return buildItemChangeSignatures(now, {}, itemIds)[id];
     };
@@ -102,6 +102,11 @@ describe('cluster presentation', () => {
     expect(signature({ diseases: 1 })).not.toBe(well);
     expect(signature({ diseases: 2 })).not.toBe(signature({ diseases: 1 }));
     expect(signature({ vampireStage: 2 })).not.toBe(well);
+    const curse = { formId: 1, name: 'Curse' }, hunger = { formId: 2, name: 'Hunger' };
+    expect(signature({ afflictions: [curse] })).not.toBe(well);
+    expect(signature({ afflictions: [hunger] })).not.toBe(signature({ afflictions: [curse] }));
+    // The engine lists them in any order.
+    expect(signature({ afflictions: [hunger, curse] })).toBe(signature({ afflictions: [curse, hunger] }));
     // Nothing on the HUD changes for a vampire who has just fed.
     expect(signature({ vampireStage: 1 })).toBe(well);
     settings.cluster.conditions = false;
