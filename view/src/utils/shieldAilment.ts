@@ -4,10 +4,13 @@ import type { Group, Shape } from './shieldDrawing';
 
 // What eats at the player, drawn around the rim. Each kind has an outline of its own, so that it is
 // told apart without its colour: fire rises, frost points outward, poison drips down.
+// Alone, a kind goes all the way round. Several share the rim where they belong by nature: fire on
+// top, frost at the sides, poison at the bottom.
 
-/** In the order in which they matter: what is over soonest and hurts most comes first. */
 export const AILMENTS = ['fire', 'frost', 'poison'] as const;
 export type Ailment = typeof AILMENTS[number];
+/** All that the player suffers from at one moment, in the order of AILMENTS. */
+export type Ailments = readonly Ailment[];
 
 const c = SHIELD_CENTER;
 /** Nothing hangs lower than this: the game's own bars are right below a bottom corner. */
@@ -22,62 +25,106 @@ function randomizer(seed: number) {
   let state = seed;
   return () => (state = state * 16807 % 2147483647) / 2147483647;
 }
-const outlined = (d: string, fill: string): Shape => ({ d, fill, stroke: fade(SOOT, 0.88), width: 1.3, round: true });
-const circle = (radius: number) => dots([[c, c, radius]]);
-/** Dark behind the marks, so that they stand out against snow and sky alike. */
-const BACKING: Shape[] = [{ d: circle(78), stroke: fade(SOOT, 0.8), width: 13 }, { d: circle(84.5), stroke: fade(SOOT, 0.8), width: 5 }];
-const glow = (color: string): Shape => ({ d: circle(83.4), stroke: color, width: 2.6 });
 
-function fire(): Shape[] {
+/** One flame, spike or drop. None of them ever moves: sharing the rim only leaves some out. */
+interface Mark { angle: number; body: string; detail: string }
+
+const FLAMES: readonly Mark[] = (() => {
   const random = randomizer(31);
-  const roots = Array.from({ length: 23 }, (_, i) => {
-    const angle = -106 + i * 9.5;
-    const [x, y] = polar(ROOT, angle + random() * 4);
+  return Array.from({ length: 23 }, (_, i) => {
+    const place = -106 + i * 9.5, angle = place + random() * 4;
     // Highest on top, and low at the sides, where the time axis begins.
-    return { x, y, height: (0.42 + 0.58 * Math.cos(angle * Math.PI / 212)) * (0.62 + random() * 0.55), sway: (random() - 0.5) * 5 };
+    const height = (0.42 + 0.58 * Math.cos(place * Math.PI / 212)) * (0.62 + random() * 0.55), sway = (random() - 0.5) * 5;
+    // Upright on top. The ones at the sides lean out, or they would lie flat against the rim.
+    const lean = angle * 0.45 * Math.PI / 180, up = [Math.sin(lean), -Math.cos(lean)], across = [Math.cos(lean), Math.sin(lean)];
+    const from = ([x, y]: readonly number[], rise: number, aside: number) => point(x + up[0] * rise + across[0] * aside, y + up[1] * rise + across[1] * aside);
+    const root = polar(ROOT, angle);
+    // Its foot follows the rim, `half` degrees to either side, and hides under the glow.
+    const tongue = (tall: number, half: number) => {
+      const rise = tall * height, left = polar(ROOT, angle - half), right = polar(ROOT, angle + half);
+      return `M${left.join(' ')}C${from(left, rise * 0.42, -half * 0.55)} ${from(root, rise * 0.56, sway * 0.4 - half * 0.5)} ${from(root, rise, sway)}`
+        + `C${from(root, rise * 0.66, sway * 0.4 + half * 0.5)} ${from(right, rise * 0.46, half * 0.65)} ${right.join(' ')}Z`;
+    };
+    return { angle, body: tongue(27, 5), detail: tongue(16, 3) };
   });
-  const tongues = (tall: number, half: number) => roots.map(({ x, y, height, sway }) => {
-    const rise = tall * height, tip = x + (x - c) * 0.05 + sway;
-    return `M${point(x - half, y + 4)}C${point(x - half * 1.2, y - rise * 0.3)} ${point(tip - half * 0.3, y - rise * 0.5)} ${point(tip, y - rise)}`
-      + `C${point(tip + half * 0.3, y - rise * 0.6)} ${point(x + half * 1.4, y - rise * 0.35)} ${point(x + half, y + 4)}Z`;
-  }).join('');
-  return [outlined(tongues(27, 7), '#e5602a'), { d: tongues(15, 4), fill: '#ffc25e' }, glow('#ffb060')];
-}
+})();
 
-function frost(): Shape[] {
+const SPIKES: readonly Mark[] = (() => {
   const random = randomizer(7);
-  let spikes = '', shade = '';
-  for (let i = 0; i < 42; i++) {
-    const long = random() > 0.62, middle = i * 360 / 42 + random() * 4, half = long ? 3.4 : 2.4;
-    const lean = middle + (random() - 0.5) * 6, down = -Math.cos(lean * Math.PI / 180);
-    const reach = Math.min(84 + (long ? 9 + random() * 5 : 3.5 + random() * 4), down > 0 ? (AILMENT_BOTTOM - c - 1) / down : Infinity);
-    const tip = polar(reach, lean).join(' '), right = polar(ROOT, middle + half).join(' ');
-    spikes += `M${polar(ROOT, middle - half).join(' ')}L${tip}L${right}Z`;
-    shade += `M${polar(ROOT, middle).join(' ')}L${tip}L${right}Z`;
-  }
-  return [outlined(spikes, '#eaf7ff'), { d: shade, fill: '#6fb0dc' }, glow('#bfe3f5')];
-}
+  return Array.from({ length: 42 }, (_, i) => {
+    const chance = random(), angle = (i + 0.5) * 360 / 42 + (random() - 0.5) * 4;
+    // Longest at the sides, the only place that is left to frost between fire and poison.
+    const long = chance > 0.55 || Math.abs(angle % 180 - 90) <= 38, half = long ? 4.4 : 2.9;
+    const lean = angle + (random() - 0.5) * 6, down = -Math.cos(lean * Math.PI / 180);
+    const reach = Math.min(84 + (long ? 12 + random() * 5.5 : 5 + random() * 4.5), down > 0 ? (AILMENT_BOTTOM - c - 1) / down : Infinity);
+    const tip = polar(reach, lean).join(' '), right = polar(ROOT, angle + half).join(' ');
+    return { angle, body: `M${polar(ROOT, angle - half).join(' ')}L${tip}L${right}Z`, detail: `M${polar(ROOT, angle).join(' ')}L${tip}L${right}Z` };
+  });
+})();
 
 /** Where a drop hangs, how far and how wide. The ones at the sides have room to run down. */
-const DROPS = [[101, 9, 5], [111, 23, 6.4], [122, 13, 5.2], [133, 25, 7.4], [145, 10, 5.4], [156, 12, 7], [169, 6, 5.6], [182, 5, 7.6],
-  [195, 6, 5.4], [207, 11, 7], [218, 9, 5.2], [229, 24, 7.4], [240, 12, 5.4], [250, 20, 6.4], [260, 8, 5]] as const;
+const DROPS: readonly Mark[] = ([[101, 9, 5], [111, 23, 6.4], [122, 13, 5.2], [133, 25, 7.4], [145, 18, 6.2], [156, 12, 7], [169, 6, 5.6], [182, 5, 7.6],
+  [195, 6, 5.4], [207, 11, 7], [218, 17, 6], [229, 24, 7.4], [240, 12, 5.4], [250, 20, 6.4], [260, 8, 5]] as const).map(([angle, length, width]) => {
+  const [x, y] = polar(ROOT + 1, angle), half = width / 2;
+  const end = Math.min(y + length, AILMENT_BOTTOM - half - 1), bend = y + (end - y) * 0.3;
+  return {
+    angle,
+    body: `M${point(x - width * 0.8, y - 1)}Q${point(x - half, bend)} ${point(x - half, end)}A${half} ${half} 0 0 0 ${point(x + half, end)}`
+      + `Q${point(x + half, bend)} ${point(x + width * 0.8, y - 1)}Z`,
+    detail: dots([[x - width * 0.12, end, width * 0.17]]),
+  };
+});
 
-function poison(): Shape[] {
-  let drops = '';
-  const shines: Array<[number, number, number]> = [];
-  for (const [angle, length, width] of DROPS) {
-    const [x, y] = polar(ROOT + 1, angle), half = width / 2;
-    const end = Math.min(y + length, AILMENT_BOTTOM - half - 1), bend = y + (end - y) * 0.3;
-    drops += `M${point(x - width * 0.8, y - 1)}Q${point(x - half, bend)} ${point(x - half, end)}A${half} ${half} 0 0 0 ${point(x + half, end)}`
-      + `Q${point(x + half, bend)} ${point(x + width * 0.8, y - 1)}Z`;
-    shines.push([x - width * 0.12, end, width * 0.17]);
-  }
-  return [outlined(drops, '#a9c638'), { d: dots(shines), fill: '#f1ffc0' }, { d: arc(84.5, 98, 262), stroke: '#a9c638', width: 5 }, glow('#a9c638')];
+/** Part of the rim; `from` is the smaller angle. */
+type Range = readonly [from: number, to: number];
+interface Look { marks: readonly Mark[]; body: string; detail: string; glow: string; /** Where it also lies thick on the rim. */ thick?: Range }
+const LOOKS: Record<Ailment, Look> = {
+  fire: { marks: FLAMES, body: '#e5602a', detail: '#ffc25e', glow: '#ffb060' },
+  frost: { marks: SPIKES, body: '#eaf7ff', detail: '#6fb0dc', glow: '#bfe3f5' },
+  poison: { marks: DROPS, body: '#a9c638', detail: '#f1ffc0', glow: '#a9c638', thick: [98, 262] },
+};
+
+const WHOLE: readonly Range[] = [[0, 360]];
+type Places = Partial<Record<Ailment, readonly Range[]>>;
+/**
+ * Who has which part of the rim, by all that share it. The borders of frost are the same whoever is next to it, so one
+ * that comes or goes changes nothing but its own place. Every border leaves as many marks on the left as on the right.
+ */
+const PLACES: Record<string, Places> = {
+  fire: { fire: WHOLE },
+  frost: { frost: WHOLE },
+  poison: { poison: WHOLE },
+  'fire frost': { frost: [[52, 308]], fire: [[-52, 52]] },
+  'fire poison': { poison: [[92, 268]], fire: [[-92, 92]] },
+  'frost poison': { frost: [[-128, 128]], poison: [[128, 232]] },
+  'fire frost poison': { frost: [[52, 128], [232, 308]], poison: [[128, 232]], fire: [[-52, 52]] },
+};
+
+const lies = (angle: number, [from, to]: Range) => ((angle - from) % 360 + 360) % 360 <= to - from;
+const circle = (radius: number) => dots([[c, c, radius]]);
+const band = (radius: number, [from, to]: Range) => to - from >= 360 ? circle(radius) : arc(radius, from, to);
+/** Dark behind the marks, so that they stand out against snow and sky alike. */
+const BACKING: Shape[] = [{ d: circle(78), stroke: fade(SOOT, 0.8), width: 13 }, { d: circle(84.5), stroke: fade(SOOT, 0.8), width: 5 }];
+
+function drawPart(ailment: Ailment, ranges: readonly Range[] | undefined): Shape[] {
+  if (!ranges) return [];
+  const { marks, body, detail, glow, thick } = LOOKS[ailment];
+  const here = marks.filter(({ angle }) => ranges.some(range => lies(angle, range)));
+  return [
+    { d: here.map(mark => mark.body).join(''), fill: body, stroke: fade(SOOT, 0.88), width: 1.3, round: true },
+    { d: here.map(mark => mark.detail).join(''), fill: detail },
+    ...(thick ? ranges.map(([from, to]): Shape => ({ d: band(84.5, [Math.max(from, thick[0]), Math.min(to, thick[1])]), stroke: body, width: 5 })) : []),
+    ...ranges.map((range): Shape => ({ d: band(83.4, range), stroke: glow, width: 2.6 })),
+  ];
 }
 
-const DRAWINGS: Record<Ailment, Shape[]> = { fire: [...BACKING, ...fire()], frost: [...BACKING, ...frost()], poison: [...BACKING, ...poison()] };
+/** Fire lies over what it borders on, so that no flame is cut off. */
+const LAYERS: Ailments = ['frost', 'poison', 'fire'];
+const DRAWINGS = new Map(Object.entries(PLACES).map(([key, places]) =>
+  [key, [...BACKING, ...LAYERS.flatMap(ailment => drawPart(ailment, places[ailment]))]]));
 
-/** `strength` falls from 1 to 0 as it dies away. */
-export function ailmentDrawing(ailment: Ailment | null, strength: number): Group[] {
-  return ailment && strength > 0 ? [{ shapes: DRAWINGS[ailment], alpha: strength }] : [];
+/** `strength` falls from 1 to 0 as the last of them dies away. */
+export function ailmentDrawing(ailments: Ailments, strength: number): Group[] {
+  const shapes = DRAWINGS.get(ailments.join(' '));
+  return shapes && strength > 0 ? [{ shapes, alpha: strength }] : [];
 }

@@ -222,9 +222,14 @@ describe('shield cluster', () => {
     };
     expect(await suffer({ poisoned: true })).toEqual(['poison', 1]);
     expect(await suffer({ poisoned: true })).toEqual(['poison', 0]);
-    expect(await suffer({ poisoned: true, chilled: true, burning: true })).toEqual(['fire', 1]);
+    expect(await suffer({ poisoned: true, chilled: true, burning: true })).toEqual(['fire frost poison', 1]);
     await advance(5000);
-    expect([shown(), paintings]).toEqual(['fire', 1]);
+    expect([shown(), paintings]).toEqual(['fire frost poison', 1]);
+    // Its neighbours fill the place of the one that is over, in one more painting.
+    expect(await suffer({ chilled: true, burning: true })).toEqual(['fire frost poison', 0]);
+    await advance(650); expect([shown(), paintings]).toEqual(['fire frost', 1]);
+    expect(await suffer({ burning: true })).toEqual(['fire frost', 0]);
+    await advance(650); expect([shown(), paintings]).toEqual(['fire', 1]);
     expect(await suffer({})).toEqual(['fire', 0]);
     await advance(550); expect([shown(), paintings]).toEqual(['fire', 0]);
     await advance(450); expect(shown()).toBeNull();
