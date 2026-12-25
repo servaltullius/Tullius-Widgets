@@ -44,6 +44,8 @@ describe('cluster icons', () => {
       ...getPotionIconNames(),
       ...EFFECT_CATEGORIES,
       'effect-fire',
+      'effect-wound',
+      'effect-tired',
     ]);
     const creditedNames = CLUSTER_ICON_CREDITS.map(credit => credit.name);
 
@@ -57,6 +59,8 @@ describe('cluster icons', () => {
   it('uses different silhouettes for related indicators', () => {
     const distinctGroups = [
       ['fire', 'effect-fire'],
+      ['health', 'effect-wound'],
+      ['stamina', 'effect-tired'],
       ['armor', 'damageReduce', 'shield'],
       ['rightHand', 'leftHand', 'rightHandEquipped', 'leftHandEquipped', 'unarmed', 'empty'],
       getPotionIconNames(),
@@ -82,7 +86,7 @@ describe('cluster icons', () => {
     for (const { name, file, sourceName, author, sourceUrl, license, modified } of CLUSTER_ICON_CREDITS) {
       expect(getClusterIcon(name)).toBe(svgFiles[`../assets/cluster-icons/${file}`]);
       expect(['CC BY 3.0', 'CC0']).toContain(license);
-      const details = `| \`${file}\` | [${sourceName}](${sourceUrl}) | ${author} | ${license} | ${modified ? 'Yes (styling)' : 'No'} |`;
+      const details = `| \`${file}\` | [${sourceName}](${sourceUrl}) | ${author} | ${license} | Yes (${modified}) |`;
       const row = rows.find(line => line.includes(details));
       expect(row?.split(' | ')[0], file).toContain(`\`${name}\``);
     }

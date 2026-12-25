@@ -121,6 +121,23 @@ describe('TimedEffectList', () => {
     expect(container.querySelector('.tw-ceffect-magnitude')?.textContent).toBe('−4');
   });
 
+  it.each([
+    ['lost health', 'healing', { category: 'health' }, { category: 'health', isDebuff: false }],
+    ['lost stamina', 'full stamina', { category: 'stamina' }, { category: 'stamina', isDebuff: false }],
+    ['a curse on the resistance to fire', 'burning', { category: 'fire' }, { category: 'health', element: 'fire' }],
+  ] as const)('does not list %s as %s beside the cluster', async (_, __, harm, other) => {
+    const [base] = buildEffects();
+    const effects: TimedEffect[] = [harm, other].map((effect, i) => ({ ...base, stableKey: String(i), isDebuff: true, element: 'none', ...effect }));
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<TimedEffectList effects={effects} maxVisible={9} emptyLabel="없음" variant="compact" cluster />);
+    });
+    const icons = [...container.querySelectorAll('.tw-ceffect-row svg')].map(icon => icon.innerHTML);
+    expect(icons).toHaveLength(2);
+    expect(icons[0]).toBeTruthy();
+    expect(icons[0]).not.toBe(icons[1]);
+  });
+
   it('switches to horizontal wrapping layout and keeps hidden count as the last flow item', async () => {
     await act(async () => {
       root = createRoot(container);

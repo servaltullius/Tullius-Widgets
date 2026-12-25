@@ -7,7 +7,8 @@ interface ClusterIconCredit {
   author: string;
   sourceUrl: string;
   license: ClusterIconLicense;
-  modified: boolean;
+  /** Styling is a transparent background and a currentColor fill. */
+  modified: 'styling' | 'styling and shape';
 }
 
 const CONTRIBUTORS = {
@@ -81,8 +82,10 @@ const ICON_SOURCES = {
   'potion-magicka': ['caro-asercion', 'round-potion'],
   'potion-stamina': ['lorc', 'bottled-bolt'],
 
-  // Timed effects use their category keys. Fire debuffs have a separate silhouette.
+  // Timed effects use their category keys. Fire damage, lost health and lost stamina have separate silhouettes.
   'effect-fire': ['lorc', 'burning-embers'],
+  'effect-wound': ['zeromancer', 'heart-plus'],
+  'effect-tired': ['priorblue', 'battery-100'],
   water: ['lorc', 'water-splash'],
   invisibility: ['delapouite', 'invisible-face'],
   paralysis: ['delapouite', 'plain-padlock'],
@@ -94,6 +97,9 @@ const ICON_SOURCES = {
 } as const satisfies Record<string, readonly [keyof typeof CONTRIBUTORS, string]>;
 
 type IconFileName = keyof typeof ICON_SOURCES;
+
+/** The heart without its plus and broken in two, and the battery with one bar left. */
+const RESHAPED: ReadonlySet<IconFileName> = new Set(['effect-wound', 'effect-tired']);
 
 const ICON_ALIASES = {
   rightHandDamage: 'rightHand',
@@ -110,7 +116,7 @@ function iconCredit(name: string, fileName: IconFileName): ClusterIconCredit {
     sourceName,
     ...CONTRIBUTORS[contributor],
     sourceUrl: `https://game-icons.net/1x1/${contributor}/${sourceName}.html`,
-    modified: true, // Transparent background and currentColor fill; original geometry retained.
+    modified: RESHAPED.has(fileName) ? 'styling and shape' : 'styling',
   };
 }
 

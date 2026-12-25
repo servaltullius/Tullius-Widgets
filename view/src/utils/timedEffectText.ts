@@ -16,7 +16,17 @@ export function listedCategory({ category, element }: TimedEffect): EffectCatego
   return category === 'health' && element !== 'none' ? element : category;
 }
 
-/** Harmful fire has a silhouette of its own. */
-export function effectIconName({ category, isDebuff }: Pick<TimedEffect, 'category' | 'isDebuff'>): string {
-  return category === 'fire' && isDebuff ? 'effect-fire' : category;
+/** Harmful effects whose category's picture would say the opposite: healing, or full of stamina. */
+const HARMFUL_ICONS: Partial<Record<EffectCategory, string>> = { health: 'effect-wound', stamina: 'effect-tired' };
+
+type Drawn = Pick<TimedEffect, 'category' | 'isDebuff' | 'element'>;
+
+/** The name of its picture in an icon pack, by `category` as listed. */
+export function effectPackName({ category, isDebuff }: Drawn): string {
+  return isDebuff && HARMFUL_ICONS[category] || category;
+}
+
+/** The cluster's own picture. Fire that burns has a special one; a curse on the resistance to fire keeps the plain flame. */
+export function effectIconName(effect: Drawn): string {
+  return effect.isDebuff && effect.category === 'fire' && effect.element === 'fire' ? 'effect-fire' : effectPackName(effect);
 }
