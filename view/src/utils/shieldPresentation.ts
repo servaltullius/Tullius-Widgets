@@ -5,7 +5,7 @@ import { resolveExperienceProgress } from './hudPresentation';
 import { AILMENTS, type Ailment, type Ailments } from './shieldAilment';
 import { healthStep, poolStep, type Pool } from './shieldGeometry';
 import type { ShieldFrame, ShieldSample, TimedAxisEvent } from './shieldMotion';
-import { effectIconName } from './timedEffectText';
+import { effectIconName, effectPackName } from './timedEffectText';
 
 const HARMFUL_COLORS: Partial<Record<TimedEffect['category'], string>> = {
   fire: '#ff9a4d', frost: '#bfe3f5', poison: '#b9d84a', shock: '#e6d768', disease: '#e8ab62',
@@ -72,7 +72,7 @@ function axisEvent(effect: TimedEffect): TimedAxisEvent {
   return {
     id: effect.stableKey,
     icon: effectIconName({ ...effect, category }),
-    packIcon: category,
+    packIcon: effectPackName({ ...effect, category }),
     harmful: effect.isDebuff,
     color: effect.isDebuff ? HARMFUL_COLORS[category] ?? '#ff8a70' : '#ece4d0',
     // The plugin rounds up to whole seconds.

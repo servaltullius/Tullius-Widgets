@@ -115,7 +115,7 @@
   "clusterVampireStage": "Vampire stage {n}",
   "clusterShieldConditions": "Show fire, frost, poison and diseases on the shield",
   "clusterShieldConditionsHint": "Flames rise from the rim while you burn, ice grows out of it when frost hits you, and poison drips from it while you are poisoned. Diseases and a vampire's need for blood get a small mark at the top of the shield.",
-  "clusterShieldAxisHint": "Attached effects ending within 60 seconds move along the time axis beside the shield. Your effects are above it, harmful effects below. A harmful effect longer than that waits at the end with its time.",
+  "clusterShieldAxisHint": "Attached effects ending within 60 seconds move along the time axis beside the shield. Your effects are above it, harmful effects below. A harmful effect longer than that waits at the end with its time. Each notch on the axis is 5 seconds, each long one 15.",
   "clusterAnchorLabel": "Cluster corner",
   "clusterSizeLabel": "Cluster size",
   "clusterAnchorHint": "Choosing a corner or size applies the cluster’s preset position and scale.",

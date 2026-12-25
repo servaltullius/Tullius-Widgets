@@ -13,7 +13,7 @@ import { HudWidgetItems } from '../HudWidgetItems';
 describe('cluster HUD through the item renderer', () => {
   let host: HTMLDivElement, root: Root;
   let settings = structuredClone(defaultSettings), stats = structuredClone(mockStats);
-  const packs = normalizeIconPacks(JSON.stringify({ packs: [{ id: 'fox', icons: ['gold','fire','slot-sword','slot-sword-left'] }] }));
+  const packs = normalizeIconPacks(JSON.stringify({ packs: [{ id: 'fox', icons: ['gold','fire','slot-sword','slot-sword-left'] }, { id: 'hearts', icons: ['health','stamina','effect-tired'] }] }));
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -84,9 +84,24 @@ describe('cluster HUD through the item renderer', () => {
     await draw(true);
     expect(host.querySelector('.cluster-main[data-empty=true]')).toBeTruthy();
   });
+  it('does not take the healing picture of a pack for lost health', async () => {
+    settings.general.iconPack = 'hearts';
+    stats.isInCombat = true;
+    for (const shape of ['standard', 'shield'] as const) {
+      settings.cluster.shape = shape;
+      stats.timedEffects = (['health', 'stamina'] as const).flatMap((category, i) => [true, false].map(isDebuff => ({
+        ...mockStats.timedEffects[0], stableKey: category + isDebuff, instanceId: 2 * i + Number(isDebuff), category, element: 'none' as const, isDebuff, remainingSec: 20, snapshotAtMs: Date.now(),
+      })));
+      await draw();
+      const art = (name: string) => host.querySelector(`[data-icon=${name}]`)?.getAttribute('src') ?? null;
+      expect(art('health'), shape).toMatch(/health\.png$/);
+      expect(host.querySelector('[data-icon=effect-wound] svg'), shape).toBeTruthy();
+      expect(art('effect-tired'), shape).toMatch(/effect-tired\.png$/);
+    }
+  });
   it('packs override stats, effects and left-specific slot art in either theme', async () => {
     stats.equipped.leftHandKind = 'sword';
-    stats.timedEffects = [{ ...mockStats.timedEffects[0], category: 'fire', isDebuff: true, snapshotAtMs: Date.now() }];
+    stats.timedEffects = [{ ...mockStats.timedEffects[0], category: 'health', element: 'fire', isDebuff: true, snapshotAtMs: Date.now() }];
     await draw();
     expect(host.querySelector('[data-slot=rightHand] svg')).toBeTruthy();
     expect(host.querySelector('[data-icon=effect-fire] svg')).toBeTruthy();

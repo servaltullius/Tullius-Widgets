@@ -27,7 +27,7 @@ import type { EffectCategory, TimedEffect } from '../types/stats';
 import { CompactIconThemeContext, getCompactStatArt } from './compact/compactIconTheme';
 import { ClusterIcon } from './cluster/ClusterIcon';
 import { fitEffectRows, MIN_CLUSTER_EFFECT_HEIGHT } from '../utils/clusterPresentation';
-import { effectIconName, formatCompactRemaining, listedCategory } from '../utils/timedEffectText';
+import { effectIconName, effectPackName, formatCompactRemaining, listedCategory } from '../utils/timedEffectText';
 import { useEffectListFit } from '../hooks/useEffectListFit';
 
 const EFFECT_CATEGORY_ICONS: Record<EffectCategory, LucideIcon> = {
@@ -209,7 +209,7 @@ export function TimedEffectList({
               {(() => {
                 const category = listedCategory(effect);
                 if (cluster) return <ClusterIcon name={effectIconName({ ...effect, category })}
-                  packName={category} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[category]} />;
+                  packName={effectPackName({ ...effect, category })} size={13} color={effect.isDebuff ? 'var(--c-danger)' : EFFECT_CATEGORY_COLORS[category]} />;
                 const art = getCompactStatArt(iconSource, category);
                 if (art) {
                   // Drawn at 20 px over the line icon's 12 px footprint so rows keep their pitch.
