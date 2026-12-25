@@ -25,14 +25,14 @@
 .cluster-shield-health { display: flex; align-items: center; justify-content: center; font-size: 25px; font-weight: 700; line-height: 1; }
 .cluster-shield-health[data-low=true] { color: #fff; }
 .cluster-shield-health small { font-size: 13px; font-weight: 700; margin-top: 7px; }
-.cluster-shield-pool { position: absolute; margin-top: -8px; padding: 0 3.5px; border-radius: 2.5px; background: #17140f; text-shadow: none; font-size: 15px; font-weight: 700; line-height: 16px; white-space: nowrap; }
-/* Magicka grows toward the shield with more digits, not into the chips beside it. Stamina ends
-   4px below the shield: the game's own bars start 11px below a bottom corner, however large the
-   player makes the cluster. */
-.cluster-shield-pool[data-pool=magicka] { right: -13px; top: 13px; }
-.cluster-shield-pool[data-pool=magicka][data-right=true] { right: auto; left: -13px; }
-.cluster-shield-pool[data-pool=stamina] { left: 124px; top: 172px; }
-.cluster-shield-pool[data-pool=stamina][data-right=true] { left: auto; right: 124px; }
+.cluster-shield-pool { position: absolute; left: 150px; margin-top: -8px; padding: 0 3.5px; border-radius: 2.5px; background: #17140f; text-shadow: none; font-size: 15px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+/* In the corners of the square around the shield, past the flames, spikes and drops on its rim.
+   The end that is next to them stays in place: more digits or a wider font grow away from the shield.
+   They end 4px above and below it: the game's own bars start 11px below a bottom corner, however
+   large the player makes the cluster. */
+.cluster-shield-pool[data-right=true] { left: auto; right: 150px; }
+.cluster-shield-pool[data-pool=magicka] { top: 4px; }
+.cluster-shield-pool[data-pool=stamina] { top: 172px; }
 .cluster-shield-face { border-radius: 50%; overflow: hidden; }
 .cluster-shield-face img { display: block; margin: -4px 0 0 -11px; }
 .cluster-shield-face[data-gold=true] { transform: scale(.8); }
@@ -62,10 +62,11 @@
 .cluster-shield-more { width: 40px; margin: -8px -20px; text-align: center; }
 .cluster-shield-more[data-harmful=true] { color: #ff8a70; }
 .cluster-shield-side { align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; margin-left: 9px; }
-.cluster-shield[data-resting=false] .cluster-shield-side { justify-content: space-between; margin-left: 14px; }
+/* Wide enough that the numbers in the corners do not read as the first chip of a row. */
+.cluster-shield[data-resting=false] .cluster-shield-side { justify-content: space-between; margin-left: 24px; }
 .cluster-shield-side[data-axis=true] { min-width: 336px; }
 .cluster-shield[data-right=true] .cluster-shield-side { align-items: flex-end; margin: 0 9px 0 0; }
-.cluster-shield[data-right=true][data-resting=false] .cluster-shield-side { margin-right: 14px; }
+.cluster-shield[data-right=true][data-resting=false] .cluster-shield-side { margin-right: 24px; }
 .cluster-shield[data-resting=false] [data-row=combat] { margin-top: auto; }
 /* Wrapped chips stack on the side of the axis that is free: the one the cluster grows toward. */
 .cluster-shield .cluster-shield-side[data-stacked=true] { justify-content: flex-start; padding-top: 151px; }

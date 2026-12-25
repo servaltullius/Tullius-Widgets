@@ -33,7 +33,7 @@ function CellIcon({ x, y, size, themed, ...icon }: { x: number; y: number; size:
   return <span className="cluster-shield-mark" style={{ left: x, top: y }}><ClusterIcon {...icon} size={drawn} /></span>;
 }
 
-/** What is left of a pool, past the rim where its strip begins: that end keeps its colour the longest. */
+/** What is left of a pool, past the rim beside its strip. */
 function PoolNumber({ clock, pool, right }: { clock: ShieldClock; pool: Pool; right: boolean }) {
   const points = useShieldPart(clock, frame => pool === 'magicka' ? frame.magickaText : frame.staminaText);
   // The number is a new element at each value; the one around it stays, so a blink is not cut short.
