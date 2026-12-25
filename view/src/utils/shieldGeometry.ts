@@ -208,16 +208,29 @@ export const AXIS_CLASP = SHIELD_CENTER + 79;
 export const AXIS_START = SHIELD_CENTER + 98;
 export const AXIS_LENGTH = 250;
 export const AXIS_END = AXIS_START + AXIS_LENGTH;
-export const AXIS_LIFT = 26;
-/** Icons closer than this would touch. */
-export const AXIS_SPACING = 30;
-/** Beyond the end of the bar: an effect that has no place on it. */
-export const AXIS_WAITING = AXIS_END + 36;
+/** How far from the bar the icons hang: in the row next to it, and in the one that takes those without room there. */
+export const AXIS_ROWS = [19, 55] as const;
+/** Icons of one row closer than this would touch. */
+export const AXIS_SPACING = 28;
+export const COIN_RADIUS = 12;
+/** An icon at most this far off its time still hangs on an upright stem. */
+export const AXIS_HANG = COIN_RADIUS - 1;
+/** Past the end of the bar: a harmful effect longer than it. */
+export const AXIS_WAITING = AXIS_END + 40;
+/** The middle of the number that tells how long the bar is: past its end, where no icon on it can come. */
+export const AXIS_LABEL = AXIS_END + 18;
 
 export function axisX(remainingSec: number): number {
   const capped = Math.max(0, Math.min(AXIS_LIMIT_SEC, remainingSec));
   return AXIS_START + AXIS_LENGTH * Math.log(1 + capped / AXIS_EVENNESS) / Math.log(1 + AXIS_LIMIT_SEC / AXIS_EVENNESS);
 }
+
+/**
+ * Where the bar is grooved: every 5 seconds, closer and closer toward its end, and longer at each
+ * quarter of a minute. The grooves carry no numbers: an icon is wider than a few seconds of the bar,
+ * so one that reads 4 stands right under a 5.
+ */
+export const AXIS_GROOVES = Array.from({ length: AXIS_LIMIT_SEC / 5 - 1 }, (_, i) => ({ x: axisX(5 * (i + 1)), quarter: i % 3 === 2 }));
 
 /** Pixels per second at the given distance: how soon an icon has moved by one pixel. */
 export function axisSpeed(remainingSec: number): number {
