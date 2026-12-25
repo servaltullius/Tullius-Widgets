@@ -391,7 +391,17 @@ void StatsJsonWriter::AppendConditions(const PlayerConditions& conditions)
     json_ += ',';
     json_ += "\"vampireStage\":";
     AppendUInt(conditions.vampireStage);
-    json_ += '}';
+    json_ += ',';
+    json_ += "\"afflictions\":[";
+    for (std::size_t i = 0; i < conditions.afflictions.size(); ++i) {
+        if (i > 0) json_ += ',';
+        json_ += "{\"formId\":";
+        AppendUInt(conditions.afflictions[i].formId);
+        json_ += ",\"name\":";
+        AppendEscapedString(conditions.afflictions[i].name);
+        json_ += '}';
+    }
+    json_ += "]}";
 }
 
 void StatsJsonWriter::AppendTimedEffects(const std::vector<TimedEffectEntry>& timedEffects)

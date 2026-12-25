@@ -20,6 +20,18 @@ HarmElement GetHarmElement(const RE::ActiveEffect* effect)
     return ClassifyHarm(baseEffect->IsDetrimental(), baseEffect->data.resistVariable, baseEffect->data.primaryAV);
 }
 
+bool IsHiddenBleeding(const RE::ActiveEffect* effect)
+{
+    const auto* baseEffect = effect ? effect->GetBaseObject() : nullptr;
+    if (!baseEffect || effect->magnitude == 0.0f) return false;
+    using Flag = RE::EffectSetting::EffectSettingData::Flag;
+    // With the recover flag the health comes back at the end, so it is not lost.
+    const bool drains = baseEffect->GetArchetype() == RE::EffectSetting::Archetype::kValueModifier
+        && baseEffect->data.flags.none(Flag::kRecover);
+    return IsHiddenBleeding(baseEffect->IsDetrimental(), drains, baseEffect->data.resistVariable, baseEffect->data.primaryAV,
+        effect->duration);
+}
+
 // The vanilla quest script keeps the stage, and the vampire overhauls build on that script.
 static std::uint32_t ReadVampireStage()
 {
@@ -38,6 +50,29 @@ static std::uint32_t ReadVampireStage()
     return status && status->IsInt() ? static_cast<std::uint32_t>(std::clamp(status->GetSInt(), 0, 9)) : 0u;
 }
 
+static bool IsListed(const RE::EffectSetting* baseEffect)
+{
+    return baseEffect->data.flags.none(RE::EffectSetting::EffectSettingData::Flag::kHideInUI);
+}
+
+struct WorkingAbility {
+    const RE::MagicItem* spell;
+    AbilityHarm harm;
+    const char* listedHarm;  // for the few abilities without a name of their own
+};
+
+static std::vector<Affliction> NameAfflictions(const std::vector<WorkingAbility>& abilities)
+{
+    std::vector<Affliction> out;
+    for (const auto& [spell, harm, listedHarm] : abilities) {
+        if (!harm.IsAffliction()) continue;
+        const char* name = spell->GetName();
+        if (!name || name[0] == '\0') name = listedHarm;
+        if (name && name[0] != '\0') out.push_back({ static_cast<std::uint32_t>(spell->GetFormID()), name });
+    }
+    return out;
+}
+
 PlayerConditions CollectPlayerConditions(RE::PlayerCharacter* player)
 {
     PlayerConditions out{};
@@ -46,6 +81,7 @@ PlayerConditions CollectPlayerConditions(RE::PlayerCharacter* player)
     if (!activeEffects) return out;
 
     std::vector<const RE::MagicItem*> diseases;
+    std::vector<WorkingAbility> abilities;
     for (const auto* effect : *activeEffects) {
         if (!IsEffectWorking(effect)) continue;
         switch (GetHarmElement(effect)) {
@@ -55,16 +91,25 @@ PlayerConditions CollectPlayerConditions(RE::PlayerCharacter* player)
         case HarmElement::kShock:
         case HarmElement::kNone: break;
         }
-        // One disease has several effects. Without any in the magic menu the player could not look it up.
         const auto* spell = effect->spell;
-        if (spell && spell->GetSpellType() == RE::MagicSystem::SpellType::kDisease
-            && effect->GetBaseObject()->data.flags.none(RE::EffectSetting::EffectSettingData::Flag::kHideInUI)
+        if (!spell) continue;
+        const auto* baseEffect = effect->GetBaseObject();
+        // One disease has several effects. Without any in the magic menu the player could not look it up.
+        if (spell->GetSpellType() == RE::MagicSystem::SpellType::kDisease && IsListed(baseEffect)
             && std::ranges::find(diseases, spell) == diseases.end()) {
             diseases.push_back(spell);
+        }
+        if (spell->GetSpellType() == RE::MagicSystem::SpellType::kAbility) {
+            auto ability = std::ranges::find(abilities, spell, &WorkingAbility::spell);
+            if (ability == abilities.end()) ability = abilities.insert(ability, { spell, {}, nullptr });
+            const bool harmful = baseEffect->IsDetrimental(), listed = IsListed(baseEffect);
+            ability->harm.Add(harmful, listed, baseEffect->data.primaryAV, effect->magnitude);
+            if (harmful && listed && !ability->listedHarm) ability->listedHarm = baseEffect->GetFullName();
         }
     }
     out.diseases = static_cast<std::uint32_t>(diseases.size());
     out.vampireStage = ReadVampireStage();
+    out.afflictions = NameAfflictions(abilities);
     return out;
 }
 

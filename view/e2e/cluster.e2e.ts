@@ -295,8 +295,8 @@ for (const anchor of ['bottomLeft', 'topRight'] as const) {
     await expect(others).toHaveCount(2);
     const places = () => others.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()));
     const before = await places();
-    await sendStats(page, { conditions: { diseases: 2, vampireStage: 4 } });
-    await expect(page.locator('[data-row=conditions] .cluster-chip')).toHaveCount(2);
+    await sendStats(page, { conditions: { diseases: 2, vampireStage: 4, afflictions: [{ formId: 1, name: '스텐다르의 저주' }] } });
+    await expect(page.locator('[data-row=conditions] .cluster-chip')).toHaveCount(3);
     expect(await places()).toEqual(before);
   });
 }

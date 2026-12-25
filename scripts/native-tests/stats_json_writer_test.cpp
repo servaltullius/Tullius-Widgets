@@ -21,7 +21,8 @@ int main()
     payload.playerInfo.magickaMax = 115.5f;
     payload.playerInfo.staminaMax = 236.0f;
 
-    payload.conditions = { .burning = true, .chilled = false, .poisoned = true, .diseases = 2, .vampireStage = 3 };
+    payload.conditions = { .burning = true, .chilled = false, .poisoned = true, .diseases = 2, .vampireStage = 3,
+        .afflictions = { { 0x200EAB5, "Weakened \"Soul\"" }, { 0x5CEE, "Curse of Stendarr" } } };
     payload.timedEffects.push_back({ 7, "Poison", "Damage Health", 4, 10, true, 1, 2, 3, "health", 5.0f, TulliusWidgets::HarmElement::kPoison });
 
     StatsJsonWriter writer;
@@ -41,6 +42,10 @@ int main()
                 std::string(key).c_str(), std::string(value).c_str(), std::string(actual).c_str());
             return 1;
         }
+    }
+    if (json.find(R"("afflictions":[{"formId":33614517,"name":"Weakened \"Soul\""},{"formId":23790,"name":"Curse of Stendarr"}]})") == std::string::npos) {
+        std::fprintf(stderr, "conditions.afflictions is wrong: %s\n", json.c_str());
+        return 1;
     }
     if (json.find(R"("magnitude":5.00,"element":"poison","spellFormId":3})") == std::string::npos) {
         std::fprintf(stderr, "timedEffects[].element is missing: %s\n", json.c_str());
