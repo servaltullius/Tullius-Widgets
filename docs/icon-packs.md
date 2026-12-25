@@ -71,9 +71,9 @@ Square, transparent PNGs of 96–256px work best. They are drawn small (see the 
 
 ### 수치·시계·날씨 / Stats, clocks, weather
 
-묶음의 자원 바와 레벨 원에는 아이콘 자리가 없습니다. 손별 공격력도 장비 칸의 숫자로 표시합니다. `health.png`, `magicka.png`, `stamina.png`는 해당 분류의 지속 효과에 계속 쓰입니다. 체력을 깎는 독·불·냉기·전격은 `health.png` 대신 `poison.png`, `fire.png`, `frost.png`, `shock.png`를 씁니다. `disease.png`는 묶음의 질병 표시에도 쓰입니다. `level.png`, `rightHandDamage.png`, `leftHandDamage.png`는 자유 배치용입니다.
+묶음의 자원 바와 레벨 원에는 아이콘 자리가 없습니다. 손별 공격력도 장비 칸의 숫자로 표시합니다. `health.png`, `magicka.png`, `stamina.png`는 해당 분류의 지속 효과에 계속 쓰입니다. 체력을 깎는 독·불·냉기·전격은 `health.png` 대신 `poison.png`, `fire.png`, `frost.png`, `shock.png`를 씁니다. 묶음에서 그 밖의 체력 피해와 스태미나 피해는 `effect-wound.png`, `effect-tired.png`를 쓰고, 이 파일이 없으면 묶음의 기본 아이콘을 씁니다. `disease.png`는 묶음의 질병 표시에도 쓰입니다. `level.png`, `rightHandDamage.png`, `leftHandDamage.png`는 자유 배치용입니다.
 
-Cluster resource bars and the level ring have no icon slot. Hand damage appears as numbers in the equipment slots. `health.png`, `magicka.png` and `stamina.png` still apply to timed effects in those categories. Health lost to poison, fire, frost or shock uses `poison.png`, `fire.png`, `frost.png` or `shock.png` instead. `disease.png` also marks diseases on the cluster. `level.png`, `rightHandDamage.png` and `leftHandDamage.png` are for Free placement.
+Cluster resource bars and the level ring have no icon slot. Hand damage appears as numbers in the equipment slots. `health.png`, `magicka.png` and `stamina.png` still apply to timed effects in those categories. Health lost to poison, fire, frost or shock uses `poison.png`, `fire.png`, `frost.png` or `shock.png` instead. On the cluster, other lost health and lost stamina use `effect-wound.png` and `effect-tired.png`, or the cluster's own icons without these files. `disease.png` also marks diseases on the cluster. `level.png`, `rightHandDamage.png` and `leftHandDamage.png` are for Free placement.
 
 | 파일 / file | 쓰이는 곳 / used for |
 |---|---|

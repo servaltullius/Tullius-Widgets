@@ -278,6 +278,14 @@ describe('shield cluster', () => {
     expect(find('.cluster-shield-rim')).toBeTruthy();
     expect(find('.cluster-shield-ailment, .cluster-shield-badge')).toBeNull();
   });
+  it('does not show lost health as healing', async () => {
+    fight();
+    stats.timedEffects = [{ ...effect(1, 9, true), category: 'health', element: 'none' }, { ...effect(2, 20), category: 'health', element: 'none' }];
+    await draw();
+    const icon = (id: string) => find(`[data-event=${id}] svg`)?.innerHTML;
+    expect(icon('e1')).toBeDefined();
+    expect(icon('e1')).not.toBe(icon('e2'));
+  });
   it('shows poison on the axis as poison, not as the health it takes', async () => {
     fight();
     stats.timedEffects = [{ ...effect(1, 9, true), category: 'health', element: 'poison' }, { ...effect(2, 20, true), category: 'health', element: 'none' }];

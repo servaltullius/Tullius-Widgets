@@ -5,7 +5,7 @@ The tables credit each compact cluster icon under its upstream license. [Game-ic
 - [Creative Commons Attribution 3.0 Unported (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/)
 - [CC0 1.0 Universal Public Domain Dedication (CC0)](https://creativecommons.org/publicdomain/zero/1.0/)
 
-Styling changes remove the background and set the foreground fill to `currentColor`. Each SVG preserves the original path geometry and `viewBox`.
+Styling changes remove the background and set the foreground fill to `currentColor`. Each SVG preserves the original path geometry and `viewBox`, except where the table says that the shape is modified too: `effect-wound.svg` is the heart without its plus, broken in two, and `effect-tired.svg` is the battery with one bar left.
 
 ## Icons made by Carl Olsen
 
@@ -85,6 +85,7 @@ Styling changes remove the background and set the foreground fill to `currentCol
 
 | HUD key | File | Original icon | Author | License | Modified | Shared use |
 | --- | --- | --- | --- | --- | --- | --- |
+| `effect-tired` | `effect-tired.svg` | [battery-100](https://game-icons.net/1x1/priorblue/battery-100.html) | PriorBlue | CC BY 3.0 | Yes (styling and shape) | — |
 | `stamina` | `stamina.svg` | [battery-100](https://game-icons.net/1x1/priorblue/battery-100.html) | PriorBlue | CC BY 3.0 | Yes (styling) | — |
 
 ## Icons made by sbed
@@ -110,4 +111,5 @@ Styling changes remove the background and set the foreground fill to `currentCol
 
 | HUD key | File | Original icon | Author | License | Modified | Shared use |
 | --- | --- | --- | --- | --- | --- | --- |
+| `effect-wound` | `effect-wound.svg` | [heart-plus](https://game-icons.net/1x1/zeromancer/heart-plus.html) | Zeromancer | CC0 | Yes (styling and shape) | — |
 | `health` | `health.svg` | [heart-plus](https://game-icons.net/1x1/zeromancer/heart-plus.html) | Zeromancer | CC0 | Yes (styling) | — |
