@@ -256,16 +256,17 @@ test.describe('visual verification', () => {
     await sendSettings(page, clusterFile({ shape: 'shield' }));
     const effects = [
       { isDebuff: true, category: 'fire', element: 'fire', remainingSec: 9 },
+      { isDebuff: true, category: 'frost', element: 'frost', remainingSec: 24 },
       { isDebuff: false, category: 'armor', element: 'none', remainingSec: 24 },
       { isDebuff: true, category: 'poison', element: 'poison', remainingSec: 41 },
       { isDebuff: false, category: 'health', element: 'none', remainingSec: 52 },
     ];
     await sendStats(page, { ...peaceful, isInCombat: true, weaponDrawn: true, alertData: { healthPct: 60, magickaPct: 70, staminaPct: 50 },
       playerInfo: { ...peaceful.playerInfo, magicka: 80, stamina: 116 }, equipped: { ...peaceful.equipped, voiceCooldownSec: 21 },
-      conditions: { burning: true, chilled: false, poisoned: false, diseases: 1, vampireStage: 0 },
-      timedEffects: makeEffects(4).map((effect, i) => ({ ...effect, ...effects[i] })) });
+      conditions: { burning: true, chilled: true, poisoned: true, diseases: 0, vampireStage: 0 },
+      timedEffects: makeEffects(5).map((effect, i) => ({ ...effect, ...effects[i] })) });
     await expect(page.locator('.cluster-shield-ailment canvas')).toBeVisible();
-    await expect(page.locator('.cluster-shield-coin')).toHaveCount(4);
+    await expect(page.locator('.cluster-shield-coin')).toHaveCount(5);
     await capture('shield');
     await sendStats(page, { ...peaceful, conditions: {}, alertData: { healthPct: 100, magickaPct: 100, staminaPct: 100 } });
     await expect(page.locator('.cluster-shield')).toHaveAttribute('data-resting', 'true');
