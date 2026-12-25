@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AILMENTS } from './shieldAilment';
-import { AXIS_END, AXIS_LIFT, AXIS_SPACING, axisX, healthStep } from './shieldGeometry';
+import { AXIS_END, AXIS_HANG, AXIS_ROWS, AXIS_SPACING, axisX, healthStep } from './shieldGeometry';
 import { advanceShield, initialShieldState, isSameScene, keepDrawn, layoutAxis, nextShieldFrame, settleShield, shieldFrame, vitalsDue, type AxisItem, type ShieldFrame, type ShieldSample, type ShieldState, type TimedAxisEvent } from './shieldMotion';
 
 /** Mulberry32: spreads out from the first value on, even for the small seeds used here. */
@@ -205,7 +205,7 @@ describe('shield time axis', () => {
   });
   /** Coins are 26px wide. */
   function touching(frame: ShieldFrame) {
-    const spots = frame.axis.map(({ id, x, lift, harmful }) => ({ id, x, y: AXIS_LIFT * lift * (harmful ? 1 : -1) }));
+    const spots = frame.axis.map(({ id, x, lift, harmful }) => ({ id, x, y: lift * (harmful ? 1 : -1) }));
     return spots.flatMap((a, i) => spots.slice(i + 1).filter(b => Math.hypot(a.x - b.x, a.y - b.y) < 26).map(b => a.id + ' ' + b.id));
   }
   it('never lets icons touch or go back, and lights up once for exactly what ran out, whatever happens', () => {
@@ -228,7 +228,7 @@ describe('shield time axis', () => {
           const last = before.get(item.id);
           check(item.x <= AXIS_END, item.id + ' is past the end');
           if (!last || last.run !== item.run) continue;
-          check(item.x <= last.x && item.foot <= last.foot && item.lift <= last.lift, item.id + ' goes back');
+          check(item.x <= last.x && item.foot <= last.foot && item.lift <= last.lift && item.row === last.row, item.id + ' goes back');
           if (item.remaining > last.remaining) seen.held++;
         }
         for (const { id, run } of drawn.waiting) check(before.get(id)?.run !== run, id + ' leaves the axis to wait again');
@@ -272,12 +272,12 @@ describe('shield time axis', () => {
     expect(Math.min(...Object.values(seen)), JSON.stringify(seen)).toBeGreaterThan(50);
   });
   it('keeps the drawn order when a packet tells two ends apart', () => {
-    let state = initialShieldState(sample({ events: [event('a', 0, 12), event('b', 0, 12)] }), 0);
+    let state = initialShieldState(sample({ events: ['a', 'b', 'c'].map(id => event(id, 0, 12)) }), 0);
     const first = shieldFrame(state, 0);
-    state = advanceShield(state, sample({ events: [event('a', 100, 12), event('b', 100, 11)] }), 100);
-    const places = (axis: readonly AxisItem[]) => axis.map(item => [item.id, item.x]);
-    expect(places(first.axis)).toEqual([['a', 294], ['b', 324]]);
-    expect(places(shieldFrame(state, 100, first.axis).axis)).toEqual([['a', 292], ['b', 322]]);
+    state = advanceShield(state, sample({ events: [event('a', 100, 12), event('b', 100, 12), event('c', 100, 11)] }), 100);
+    const places = (axis: readonly AxisItem[]) => axis.map(item => [item.id, item.row, item.x]);
+    expect(places(first.axis)).toEqual([['a', 0, 294], ['b', 1, 294], ['c', 0, 322]]);
+    expect(places(shieldFrame(state, 100, first.axis).axis)).toEqual([['a', 0, 292], ['b', 1, 292], ['c', 0, 320]]);
   });
   it('holds an icon whose end slips a little, and moves it back when it was renewed', () => {
     const start = initialShieldState(sample({ events: [event('a', 0, 5)] }), 0);
@@ -391,7 +391,7 @@ describe('shield time axis', () => {
     state = advanceShield(state, sample({ voiceSec: 0 }), 2600);
     expect(shieldFrame(state, 2600).voiceGlow).toBeLessThan(0.9);
   });
-  it('keeps new icons apart, near their time and on the bar, lets the first of the rest wait and counts the others', () => {
+  it('keeps new icons apart, near their time and on the bar, lets only what is longer than the bar wait past it and counts the others', () => {
     let crowded = 0;
     for (let seed = 1; seed <= 500; seed++) {
       const random = randomizer(seed);
@@ -406,7 +406,7 @@ describe('shield time axis', () => {
       expect(placed.size + hiddenHelpful + hiddenHarmful).toBe(events.length);
       // Something harmful is never left to the count alone, and a long effect of the player's own always is.
       if (hiddenHarmful) expect([...items, ...waiting].some(i => i.harmful)).toBe(true);
-      expect(waiting.every(i => i.harmful || i.remaining <= 60)).toBe(true);
+      expect(waiting.every(i => i.harmful && i.remaining > 60)).toBe(true);
       // The limit hides nothing while it is not reached: only a lack of room on the bar does.
       if (placed.size < maximum) {
         const free = layoutAxis(events, events.length + 1);
@@ -415,40 +415,74 @@ describe('shield time axis', () => {
       for (const harmful of [true, false]) {
         const first = waiting.filter(i => i.harmful === harmful);
         expect(first.length).toBeLessThanOrEqual(1);
-        if (first.length && maximum >= events.length) expect(events.filter(e => e.harmful === harmful && !placed.has(e.id) && e.remaining <= 60).every(e => e.remaining >= first[0].remaining)).toBe(true);
+        if (first.length && maximum >= events.length) expect(events.filter(e => e.harmful === harmful && !placed.has(e.id) && e.remaining > 60).every(e => e.remaining >= first[0].remaining)).toBe(true);
       }
       for (const harmful of [true, false]) {
-        const row = items.filter(i => i.harmful === harmful);
-        for (let i = 0; i < row.length; i++) {
+        for (const level of AXIS_ROWS.keys()) for (const [i, row] of [items.filter(i => i.harmful === harmful && i.row === level)].flatMap(row => row.map((_, i) => [i, row] as const))) {
           expect(row[i].x).toBeLessThanOrEqual(AXIS_END);
           if (i) expect(row[i].x - row[i - 1].x).toBeGreaterThanOrEqual(AXIS_SPACING);
-          // Ahead of its time by one icon at most, and never in front of one that ends sooner.
-          expect(row[i].x).toBeGreaterThanOrEqual((row[i].lift < 1 ? 0 : axisX(row[i].remaining)) - AXIS_SPACING - 1);
+          // Ahead of its time by two icons at most, and never in front of one that ends sooner.
+          expect(row[i].x).toBeGreaterThanOrEqual((row[i].remaining < 1 ? 0 : axisX(row[i].remaining)) - 2 * AXIS_SPACING - 1);
           if (row[i].x < row[i].foot) expect(row.slice(i + 1).every(later => later.remaining >= row[i].remaining)).toBe(true);
         }
       }
     }
     expect(crowded).toBeGreaterThan(50);
   });
-  it('puts a new icon in front of a drawn one that ends later, and lets few crowd ahead of their time', () => {
+  it('uses the far row for what has no room in the near one, and lets few crowd ahead of their time', () => {
     const at = (id: string, remaining: number) => ({ ...event(id, 0, 1), run: 0, remaining });
-    const places = (axis: readonly AxisItem[]) => axis.map(item => [item.id, item.x]);
+    const places = (axis: readonly AxisItem[]) => axis.map(item => [item.id, item.row, item.x]);
     const drawn = layoutAxis([at('a', 12)], 6).items;
-    expect(places(layoutAxis([at('a', 12), at('b', 10)], 6, drawn).items)).toEqual([['b', 264], ['a', 294]]);
-    const { items, waiting, hiddenHelpful } = layoutAxis(['a', 'b', 'c', 'd', 'e'].map(id => at(id, 60)), 6);
-    expect(items.map(item => item.x)).toEqual([AXIS_END - AXIS_SPACING, AXIS_END]);
-    expect(waiting.map(item => item.id)).toEqual(['c']);
-    expect(hiddenHelpful).toBe(2);
-    // One that ends sooner is not pushed out of the way: the new one waits its turn.
-    expect(places(layoutAxis([at('a', 57), at('b', 60)], 6, layoutAxis([at('a', 57)], 6).items).items)).toEqual([['a', 430]]);
+    expect(places(layoutAxis([at('a', 12), at('b', 10)], 6, drawn).items)).toEqual([['b', 1, 280], ['a', 0, 294]]);
+    // A step aside too small to matter is better than the far row.
+    expect(places(layoutAxis([at('a', 12), at('b', 8.5)], 6, drawn).items)).toEqual([['b', 0, 266], ['a', 0, 294]]);
+    expect(places(layoutAxis([at('a', 57), at('b', 60)], 6, layoutAxis([at('a', 57)], 6).items).items)).toEqual([['a', 0, 430], ['b', 1, AXIS_END]]);
+    const { items, waiting, hiddenHelpful } = layoutAxis(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(id => at(id, 60)), 9);
+    expect(places(items).map(([, row, x]) => [row, x])).toEqual([2, 1, 0].flatMap(ahead => AXIS_ROWS.map((_, row) => [row, AXIS_END - ahead * AXIS_SPACING])));
+    expect(waiting).toEqual([]);
+    expect(hiddenHelpful).toBe(1);
+  });
+  it('gives every effect of the last minute a place on the bar, cast one after another', () => {
+    for (const [gap, count] of [[0, 6], [0.5, 5], [1, 5], [2, 4], [3, 4]]) {
+      let drawn: readonly AxisItem[] = [];
+      for (let now = 0; now < 60 + gap * count; now += 0.1) {
+        const events = Array.from({ length: count }, (_, i) => ({ ...event('e' + i, 0, 1, true), run: 0, remaining: gap * i + 60 - now }))
+          .filter(({ remaining }) => remaining > 0 && remaining <= 60);
+        const { items, waiting, hiddenHarmful } = layoutAxis(events, 6, drawn), when = `${count} effects ${gap} s apart, at ${now.toFixed(1)}`;
+        expect([items.length, waiting.length, hiddenHarmful], when).toEqual([events.length, 0, 0]);
+        for (const item of items) {
+          const last = drawn.find(({ id }) => id === item.id);
+          if (last) expect(item.x <= last.x && item.row === last.row, when).toBe(true);
+        }
+        drawn = items;
+      }
+    }
+  });
+  it('hangs any two effects of one side at their own time, down to their last second', () => {
+    let farthest = 0, missing = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const random = randomizer(seed), first = 1 + random() * 59;
+      // The second one often ends close to the first, and often comes later.
+      const ends = [first, random() < 0.5 ? Math.min(60, first + random() * 3) : 1 + random() * 59], later = random() < 0.5 ? random() * 3 : 0;
+      let drawn: readonly AxisItem[] = [];
+      for (let now = 0; now < Math.max(...ends); now += 0.1) {
+        const events = ends.flatMap((end, i) => i && now < later || end <= now ? [] : [{ ...event('e' + i, 0, 1, true), run: 0, remaining: end - now }]);
+        drawn = layoutAxis(events, 6, drawn).items;
+        missing += events.length - drawn.length;
+        for (const { x, foot } of drawn) farthest = Math.max(farthest, Math.abs(x - foot));
+      }
+    }
+    expect(missing).toBe(0);
+    expect(farthest).toBeLessThanOrEqual(AXIS_HANG);
   });
   it('counts only what is shown against the limit', () => {
-    const at = (remaining: number, harmful = false) => ({ ...event((harmful ? 'bad' : 'mine') + remaining, 0, 1, harmful), run: 0, remaining });
-    const mine = [5, 10, 15, 25].map(remaining => at(remaining)), bad = [57, 60].map(remaining => at(remaining, true));
-    const before = layoutAxis([...mine, ...bad], 6);
-    const after = layoutAxis([...mine, ...bad, at(90, true)], 6, before.items);
-    expect(after.items.map(i => i.id)).toEqual(['mine5', 'mine10', 'mine15', 'mine25', 'bad57']);
-    expect(after).toMatchObject({ waiting: [{ id: 'bad60' }], hiddenHelpful: 0, hiddenHarmful: 1 });
+    const at = (id: string, remaining: number, harmful = false) => ({ ...event(id, 0, 1, harmful), run: 0, remaining });
+    const mine = [5, 10, 15, 25].map(remaining => at('mine' + remaining, remaining)), bad = [56, 57, 60, 90].map(remaining => at('bad' + remaining, remaining, true));
+    expect(layoutAxis([...mine, ...bad], 7)).toMatchObject({ waiting: [{ id: 'bad90' }], hiddenHelpful: 1, hiddenHarmful: 0 });
+    // The seventh gets no place on the bar, and leaves its share to the one that waits.
+    const same = Array.from({ length: 7 }, (_, i) => at('same' + i, 60, true));
+    const { items, waiting, hiddenHarmful } = layoutAxis([...same, at('bad90', 90, true)], 7);
+    expect([items.length, waiting.map(i => i.id), hiddenHarmful]).toEqual([6, ['bad90'], 1]);
   });
   it('leaves an icon on the axis when slow time puts its end past the last minute again', () => {
     let state = initialShieldState(sample({ events: [event('a', 0, 61, true), event('mine', 0, 30)] }), 0), frame = shieldFrame(state, 0);

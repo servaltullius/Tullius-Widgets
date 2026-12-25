@@ -5,7 +5,8 @@
 .cluster-shield[data-right=true] { flex-direction: row-reverse; }
 .cluster-shield[data-up=true] { align-items: flex-end; }
 .tw-compact .cluster-shield svg { filter: none; }
-.cluster-shield-body { position: relative; flex: none; }
+/* The margin is the room that two rows of icons need between the chips. */
+.cluster-shield-body { position: relative; flex: none; margin: 13px 0; }
 .cluster-shield-plate { position: absolute; top: 0; left: 0; width: 176px; height: 176px; transform-origin: 0 0; }
 .cluster-shield-art { position: absolute; display: block; pointer-events: none; }
 .cluster-shield-cell { position: absolute; }
@@ -53,13 +54,15 @@
 .cluster-shield-short.tw-resource-flash { animation-name: cluster-shield-short; }
 @keyframes cluster-shield-short { 50% { opacity: 1; } }
 .cluster-shield-tick { position: absolute; top: 0; left: 0; width: 0; height: 0; }
-.cluster-shield-tick i { position: absolute; transform: translate(-50%, -50%); padding: 0 3.5px; border-radius: 2.5px; background: #17140f; color: #d9d0be; font-size: 13.5px; font-style: normal; font-weight: 600; line-height: 15px; text-shadow: none; }
-.cluster-shield-coin { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; background: #17140f; }
+.cluster-shield-tick i { position: absolute; transform: translate(-50%, -50%); padding: 0 3.5px; border-radius: 2.5px; background: #17140f; color: #d9d0be; font-size: 13.5px; font-style: normal; font-weight: 600; line-height: 14px; text-shadow: none; }
+/* Over the plate of the number, so that the ring stays whole. */
+.cluster-shield-coin { position: absolute; z-index: 1; left: -12px; top: -12px; width: 24px; height: 24px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; background: #17140f; }
 .cluster-shield-event[data-near=true] .cluster-shield-coin { border-color: rgba(12,11,10,.95); }
-.cluster-shield-event b, .cluster-shield-more { font-size: 16px; font-weight: 700; line-height: 16px; }
-.cluster-shield-event b { position: absolute; width: 60px; left: -30px; text-align: center; white-space: nowrap; bottom: 15px; }
-.cluster-shield-event[data-harmful=true] b { bottom: auto; top: 15px; }
-.cluster-shield-more { width: 40px; margin: -8px -20px; text-align: center; }
+.cluster-shield-event b, .cluster-shield-more { font-size: 15px; font-weight: 700; line-height: 12px; }
+/* On a plate: the stem of an icon in the far row passes behind the number of one in the near row. */
+.cluster-shield-event b { position: absolute; left: 0; bottom: 11.75px; padding: 0 2.5px; border-radius: 2.5px; background: #17140f; text-shadow: none; white-space: nowrap; transform: translateX(-50%); }
+.cluster-shield-event[data-harmful=true] b { bottom: auto; top: 11.75px; }
+.cluster-shield-more { width: 40px; margin: -6px -20px; text-align: center; }
 .cluster-shield-more[data-harmful=true] { color: #ff8a70; }
 .cluster-shield-side { align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; margin-left: 9px; }
 /* Wide enough that the numbers in the corners do not read as the first chip of a row. */
@@ -69,8 +72,8 @@
 .cluster-shield[data-right=true][data-resting=false] .cluster-shield-side { margin-right: 24px; }
 .cluster-shield[data-resting=false] [data-row=combat] { margin-top: auto; }
 /* Wrapped chips stack on the side of the axis that is free: the one the cluster grows toward. */
-.cluster-shield .cluster-shield-side[data-stacked=true] { justify-content: flex-start; padding-top: 151px; }
-.cluster-shield[data-up=true] .cluster-shield-side[data-stacked=true] { justify-content: flex-end; padding: 0 0 151px; }
+.cluster-shield .cluster-shield-side[data-stacked=true] { justify-content: flex-start; padding-top: 182px; }
+.cluster-shield[data-up=true] .cluster-shield-side[data-stacked=true] { justify-content: flex-end; padding: 0 0 182px; }
 .cluster-shield .cluster-shield-side[data-stacked=true] [data-row=combat] { margin-top: 0; }
 .cluster-shield .cluster-context { max-width: 400px; gap: 4px; }
 .cluster-shield[data-resting=true] .cluster-context { max-width: 260px; }

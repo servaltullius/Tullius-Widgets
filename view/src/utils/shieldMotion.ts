@@ -1,5 +1,5 @@
 import { AILMENTS, type Ailment, type Ailments } from './shieldAilment';
-import { AXIS_CLASP, AXIS_END, AXIS_LIMIT_SEC, AXIS_SPACING, axisSpeed, axisX, HEALTH_PIECES } from './shieldGeometry';
+import { AXIS_CLASP, AXIS_END, AXIS_LIMIT_SEC, AXIS_ROWS, AXIS_SPACING, axisSpeed, axisX, HEALTH_PIECES } from './shieldGeometry';
 
 // What moves on the shield, as plain data: health pieces coming off and flying back, and timed
 // events sliding along the axis. advanceShield takes each stats packet, shieldFrame says what to
@@ -70,7 +70,9 @@ export interface AxisItem extends UpcomingEvent {
   /** Where the icon is, and where its time is on the bar. */
   x: number;
   foot: number;
-  /** 1 on the axis, falling to LANDED_LIFT as the clasp pulls it in during the last second. */
+  /** The row it hangs in, an index of AXIS_ROWS. An icon stays in its row. */
+  row: number;
+  /** How far it hangs from the bar. In the first row it falls to LANDED_LIFT as the clasp pulls it in during the last second. */
   lift: number;
 }
 
@@ -128,7 +130,9 @@ const AXIS_STEP = 2;
 /** Where the clasp pulls an icon to. */
 const LANDING_X = AXIS_CLASP + 7;
 /** Just high enough for icons landing above and below the bar at once not to touch. */
-const LANDED_LIFT = 0.55;
+const LANDED_LIFT = 14;
+/** A new icon takes the far row once it would stand this much closer to its time there. */
+const FAR_ROW_GAIN = 8;
 
 const NO_FLAKES: readonly Flake[] = [];
 const NO_ITEMS: readonly AxisItem[] = [];
@@ -249,18 +253,45 @@ function axisAim(remaining: number): number {
  * The free place nearest to where a new icon belongs, or null without one. It may stand at most one
  * icon ahead of its time, and not in front of one that ends sooner.
  */
-function freePlace(event: UpcomingEvent, row: readonly AxisItem[]): number | null {
+function freePlace(event: UpcomingEvent, items: readonly AxisItem[]): { row: number; x: number } | null {
   const aim = axisAim(event.remaining);
-  const places = [aim, ...row.flatMap(({ x }) => [x + AXIS_SPACING, x - AXIS_SPACING])].filter(x =>
-    x <= AXIS_END && x >= Math.max(LANDING_X, aim - AXIS_SPACING) && row.every(other =>
-      Math.abs(other.x - x) >= AXIS_SPACING && (x >= aim || other.x < x || other.remaining >= event.remaining)));
-  return places.length ? places.reduce((a, b) => Math.abs(b - aim) < Math.abs(a - aim) ? b : a) : null;
+  const cost = ({ row, x }: { row: number; x: number }) => Math.abs(x - aim) + row * FAR_ROW_GAIN;
+  const places = AXIS_ROWS.flatMap((_, row) => {
+    const others = items.filter(item => item.row === row);
+    return [aim, ...others.flatMap(({ x }) => [x + AXIS_SPACING, x - AXIS_SPACING])].filter(x =>
+      x <= AXIS_END && x >= Math.max(LANDING_X, aim - AXIS_SPACING) && others.every(other =>
+        Math.abs(other.x - x) >= AXIS_SPACING && (x >= aim || other.x < x || other.remaining >= event.remaining))).map(x => ({ row, x }));
+  });
+  return places.length ? places.reduce((a, b) => cost(b) < cost(a) ? b : a) : null;
 }
 
-function axisItem(event: UpcomingEvent, x: number, last?: AxisItem): AxisItem {
-  const { remaining } = event;
-  const lift = Math.min(last?.lift ?? 1, remaining < 1 ? LANDED_LIFT + (1 - LANDED_LIFT) * Math.sqrt(remaining) : 1);
-  return { ...event, x, lift, foot: Math.min(last?.foot ?? Infinity, axisAim(remaining)) };
+/**
+ * Without a free place those that end sooner step toward the shield, so that the new icon still
+ * gets onto the bar. Null where one would stand more than two icons ahead of its time.
+ */
+function makeRoom(event: UpcomingEvent, items: readonly AxisItem[]): AxisItem[] | null {
+  const rooms = AXIS_ROWS.flatMap((_, row) => {
+    const others = items.filter(item => item.row === row).sort((a, b) => b.x - a.x);
+    const sooner = others.findIndex(other => other.remaining <= event.remaining), split = sooner < 0 ? others.length : sooner;
+    const placed: AxisItem[] = [];
+    let limit = split ? others[split - 1].x - AXIS_SPACING : AXIS_END, shift = 0;
+    for (const item of [axisItem(event, { row, x: axisAim(event.remaining) }), ...others.slice(split)]) {
+      const x = Math.min(item.x, limit);
+      if (x < Math.max(LANDING_X, axisAim(item.remaining) - 2 * AXIS_SPACING)) return [];
+      placed.push({ ...item, x });
+      shift += item.x - x;
+      limit = x - AXIS_SPACING;
+    }
+    return [{ shift, items: [...items.filter(item => item.row !== row), ...others.slice(0, split), ...placed] }];
+  });
+  return rooms.length ? rooms.reduce((a, b) => b.shift < a.shift ? b : a).items : null;
+}
+
+function axisItem(event: UpcomingEvent, { row, x }: { row: number; x: number }, last?: AxisItem): AxisItem {
+  const { remaining } = event, hanging = AXIS_ROWS[row];
+  // From the far row it would fall through the icons of the near one.
+  const landing = row === 0 && remaining < 1 ? LANDED_LIFT + (hanging - LANDED_LIFT) * Math.sqrt(remaining) : hanging;
+  return { ...event, row, x, lift: Math.min(last?.lift ?? Infinity, landing), foot: Math.min(last?.foot ?? Infinity, axisAim(remaining)) };
 }
 
 const bySoonest = (a: UpcomingEvent, b: UpcomingEvent) => a.remaining - b.remaining || (a.id < b.id ? -1 : 1);
@@ -269,27 +300,28 @@ const drawnAs = (event: UpcomingEvent, drawn: readonly AxisItem[]) => drawn.find
 
 /**
  * One side of the bar, at most `room` icons of `events`, soonest first. Those already `drawn` keep
- * their order and only move toward the shield, however the packets correct their ends. A new one
- * takes a free place. The first without one waits past the end.
+ * their row and their order in it and only move toward the shield, however the packets correct their
+ * ends. A new one takes a free place. The first harmful one longer than the bar waits past its end.
  */
-function layoutRow(events: readonly UpcomingEvent[], room: number, drawn: readonly AxisItem[]): { row: AxisItem[]; waiting: UpcomingEvent[] } {
+function layoutSide(events: readonly UpcomingEvent[], room: number, drawn: readonly AxisItem[]): { items: AxisItem[]; waiting: UpcomingEvent[] } {
   // Those that get no place leave theirs under the limit to the ones after them.
   for (let candidates = room; ; candidates++) {
-    const chosen = events.slice(0, candidates), row: AxisItem[] = [];
+    const chosen = events.slice(0, candidates);
+    let items: AxisItem[] = [];
     const known = chosen.flatMap(event => { const last = drawnAs(event, drawn); return last ? [{ event, last }] : []; });
-    let nearest = -Infinity;
+    const nearest = AXIS_ROWS.map(() => -Infinity);
     for (const { event, last } of known.sort((a, b) => a.last.x - b.last.x)) {
-      const x = Math.max(nearest, Math.min(last.x, axisAim(event.remaining)));
-      row.push(axisItem(event, x, last));
-      nearest = x + AXIS_SPACING;
+      const x = Math.max(nearest[last.row], Math.min(last.x, axisAim(event.remaining)));
+      items.push(axisItem(event, { row: last.row, x }, last));
+      nearest[last.row] = x + AXIS_SPACING;
     }
     for (const event of chosen) {
-      if (row.length >= room || event.remaining > AXIS_LIMIT_SEC || drawnAs(event, drawn)) continue;
-      const x = freePlace(event, row);
-      if (x !== null) row.push(axisItem(event, x));
+      if (items.length >= room || event.remaining > AXIS_LIMIT_SEC || drawnAs(event, drawn)) continue;
+      const place = freePlace(event, items);
+      items = place ? [...items, axisItem(event, place)] : makeRoom(event, items) ?? items;
     }
-    const waiting = row.length < room ? chosen.filter(event => !row.some(item => item.id === event.id)).slice(0, 1) : [];
-    if (candidates >= events.length || row.length + waiting.length >= room) return { row: row.sort((a, b) => a.x - b.x), waiting };
+    const waiting = items.length < room ? chosen.filter(event => event.remaining > AXIS_LIMIT_SEC && !items.some(item => item.id === event.id)).slice(0, 1) : [];
+    if (candidates >= events.length || items.length + waiting.length >= room) return { items: items.sort((a, b) => a.x - b.x || a.row - b.row), waiting };
   }
 }
 
@@ -299,9 +331,9 @@ export function layoutAxis(events: readonly UpcomingEvent[], maxVisible: number,
   const side = (harmful: boolean) => events.filter(event => event.harmful === harmful
     && (harmful || event.remaining <= AXIS_LIMIT_SEC || drawnAs(event, drawn))).sort(bySoonest);
   // Under a tight limit the harmful ones stay, as in the list.
-  const below = layoutRow(side(true), maxVisible, drawn);
-  const above = layoutRow(side(false), maxVisible - below.row.length - below.waiting.length, drawn);
-  const items = [...above.row, ...below.row], waiting = [...above.waiting, ...below.waiting];
+  const below = layoutSide(side(true), maxVisible, drawn);
+  const above = layoutSide(side(false), maxVisible - below.items.length - below.waiting.length, drawn);
+  const items = [...above.items, ...below.items], waiting = [...above.waiting, ...below.waiting];
   const shown = new Set([...items, ...waiting].map(({ id }) => id));
   const count = (harmful: boolean) => events.filter(event => event.harmful === harmful && !shown.has(event.id)).length;
   return { items, waiting, hiddenHarmful: count(true), hiddenHelpful: count(false) };
@@ -351,7 +383,7 @@ export function shieldFrame(state: ShieldState, now: number, drawn?: readonly Ax
 /** Labels show whole seconds, rounded up. */
 const isSameLabel = (a: UpcomingEvent, b: UpcomingEvent) => a.id === b.id && a.run === b.run && Math.ceil(a.remaining) === Math.ceil(b.remaining)
   && a.color === b.color && a.icon === b.icon && a.packIcon === b.packIcon && a.harmful === b.harmful;
-const isSameItem = (a: AxisItem, b: AxisItem) => isSameLabel(a, b) && a.x === b.x && a.foot === b.foot && a.lift === b.lift;
+const isSameItem = (a: AxisItem, b: AxisItem) => isSameLabel(a, b) && a.x === b.x && a.foot === b.foot && a.lift === b.lift && a.row === b.row;
 
 const isSameAilments = (a: Ailments, b: Ailments) => a.length === b.length && a.every((kind, i) => kind === b[i]);
 

@@ -1,5 +1,5 @@
 import {
-  arrivalArc, AXIS_CLASP, AXIS_END, AXIS_LIFT, BOARDS, dots, FACE_RADIUS, healthArc, healthPiece, healthRim, NAIL_HOLES, poolRim, SHIELD_CENTER, STRAP_BOLTS,
+  arrivalArc, AXIS_CLASP, AXIS_END, AXIS_GROOVES, AXIS_HANG, AXIS_LENGTH, BOARDS, COIN_RADIUS, dots, FACE_RADIUS, healthArc, healthPiece, healthRim, NAIL_HOLES, poolRim, SHIELD_CENTER, STRAP_BOLTS,
   STRAPS, voiceFill, WOOD_GRAIN, WOOD_RADIUS, type Bolts, type Pool,
 } from './shieldGeometry';
 import { BONE, fade, IRON, mix, SOOT, STEEL } from './shieldColors';
@@ -129,23 +129,31 @@ export function looseDrawing(flakes: readonly Flake[], flash: ShieldFrame['flash
   return groups;
 }
 
+const grooves = (long: boolean, reach: number) => AXIS_GROOVES.filter(({ quarter }) => quarter === long).map(({ x }) => `M${x} ${c - reach}V${c + reach}`).join('');
+/** The long grooves have a light core, or the dark would swallow what sticks out of the bar. */
 export const AXIS_BAR: readonly Group[] = [{ shapes: [
   { d: `M${AXIS_CLASP} ${c - 4.6}L${AXIS_END} ${c - 1.6}V${c + 1.6}L${AXIS_CLASP} ${c + 4.6}Z`, fill: IRON, stroke: fade(SOOT, 0.92), width: 2.2 },
   { d: `M${AXIS_CLASP} ${c - 3}L${AXIS_END} ${c - 0.8}`, stroke: fade('#ffffff', 0.5), width: 1.1 },
+  { d: grooves(false, 3.4), stroke: fade(SOOT, 0.92), width: 2 },
+  { d: grooves(true, 7), stroke: fade(SOOT, 0.92), width: 3.8 },
+  { d: grooves(true, 5.9), stroke: '#d9d0be', width: 1.6 },
   { d: `M${AXIS_CLASP - 9} ${c - 9}H${AXIS_CLASP + 5}L${AXIS_CLASP + 9} ${c - 5}V${c + 5}L${AXIS_CLASP + 5} ${c + 9}H${AXIS_CLASP - 9}Z`, fill: IRON, stroke: fade(SOOT, 0.92), width: 1.8 },
   ...bolted({ bases: circle(2.8, AXIS_CLASP), caps: circle(1.4, AXIS_CLASP - 0.8, c - 0.9) }),
 ] }];
 
+/** Upright at the icon's time, from the middle of the bar. An icon farther off is reached around a corner. */
 function stem({ x, foot, lift, harmful, color }: AxisItem): Shape[] {
-  const side = harmful ? 1 : -1, reach = AXIS_LIFT * lift - 12;
-  if (reach < 4) return [];
-  const d = `M${foot} ${c + 6 * side}L${x} ${c + reach * side}`;
+  const side = harmful ? 1 : -1, off = x - foot, inside = COIN_RADIUS - 1;
+  const d = `M${foot} ${c + side}V` + (Math.abs(off) <= AXIS_HANG
+    ? c + side * (lift - Math.sqrt(inside ** 2 - off ** 2))
+    : `${c + side * lift}H${x - Math.sign(off) * inside}`);
   return [{ d, stroke: fade(SOOT, 0.9), width: 4.4 }, { d, stroke: color, width: 2 }];
 }
 
-/** A line from each icon to its time on the bar. */
+/** A line from each icon to its time on the bar. Where several end at once, the icon right there keeps its colour on top. */
 export function stemsDrawing(axis: ShieldFrame['axis']): Group[] {
-  return [{ shapes: axis.flatMap(stem) }];
+  const reach = ({ row, x, foot }: AxisItem) => row * AXIS_LENGTH + Math.abs(x - foot);
+  return [{ shapes: [...axis].sort((a, b) => reach(b) - reach(a)).flatMap(stem) }];
 }
 
 /** The light of what just reached the clasp: a ring around it, and an arc running along the rim. */
