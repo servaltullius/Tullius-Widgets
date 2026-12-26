@@ -1,6 +1,7 @@
 import { t } from '../../i18n/translations';
 import type { ClusterPresentation } from '../../utils/clusterPresentation';
 import { clampPercent, resolveExperienceProgress } from '../../utils/hudPresentation';
+import { ringArc } from '../../utils/ringArc';
 import { CombatChips, ConditionChips, LifeChip, type ChipProps } from './ClusterChips';
 import { ClusterEquipment } from './ClusterEquipment';
 import { useDelta } from './useDelta';
@@ -17,8 +18,7 @@ function Level({ stats, settings, lang }: Pick<Props, 'stats' | 'settings' | 'la
   return <div className="cluster-level" data-part="level" data-pending={levelUpPending}>
     <svg viewBox="0 0 52 52" aria-hidden="true">
       <circle cx="26" cy="26" r="24" fill="var(--c-surface)" stroke="var(--c-line)" strokeWidth="3" />
-      <circle cx="26" cy="26" r="24" fill="none" stroke="var(--c-gold)" strokeWidth="3" strokeLinecap="round"
-        pathLength="100" strokeDasharray={pct + ' 100'} transform="rotate(-90 26 26)" />
+      <path d={ringArc(26, 24, pct)} fill="none" stroke="var(--c-gold)" strokeWidth="3" strokeLinecap="round" />
     </svg>
     <b key={stats.playerInfo.level}>{stats.playerInfo.level}</b>
     {levelUpPending && <small>{t(lang, 'clusterLevelUp')}</small>}
