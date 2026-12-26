@@ -6,6 +6,13 @@ A modern combat HUD and STB Widgets alternative for Skyrim SE/AE, powered by [ur
 New installs start with the [b]Compact Cluster[/b], which groups level and equipment and switches between everyday and combat stats. Existing players keep their layout and those using Compact Free placement can try the cluster from a card in Settings.
 Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display and appearance → Compact layout. Free placement and Classic cards let you move widgets individually. Standard icons are the default, with the Dororong theme available as an option.
 
+[size=3][b]Fixed in v1.15.3[/b][/size]
+
+[list]
+[*]On the cluster (standard shape), the grey track of the level ring could disappear when you quit to the main menu and started another new game. It now stays whole
+[*]The pictures in Settings → Position and size, which show how to edit the layout, were drawn wrong. Nearly every line was dashed, and the check mark for "Apply" did not show. Now only the box that marks the old place is dashed
+[/list]
+
 [size=3][b]Fixed in v1.15.2[/b][/size]
 
 [list]
