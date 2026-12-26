@@ -55,7 +55,7 @@ function resolveItemLayout(
 }
 
 export function App() {
-  const { stats: rawStats, hasLiveStats } = useGameStatsState();
+  const { stats: rawStats, hasLiveStats, gameLoad } = useGameStatsState();
   const iconPacks = useIconPacksBridge();
   const userFonts = useUserFontsBridge();
   const [viewport, setViewport] = useState(() => ({
@@ -128,7 +128,7 @@ export function App() {
     [settings.general.fontPreset, settings.general.hudStyle, userFamily],
   );
   const clustered = usesCluster(settings);
-  const clusterModel = useClusterPresentation(clustered, settings, stats, settingsOpen);
+  const clusterModel = useClusterPresentation(clustered, settings, stats, settingsOpen, gameLoad);
   const canonicalItemLayouts = useMemo<Record<string, WidgetItemLayout>>(() => {
     if (!clustered) return resolveWidgetItemLayouts({ settings, viewportWidth: viewport.width, viewportHeight: viewport.height });
     return Object.fromEntries(CLUSTER_IDS.map(id => {
@@ -258,6 +258,7 @@ export function App() {
   const { visibility, itemPresence } = useAutoHide({
     visible,
     hasLiveStats,
+    gameLoad,
     general: settings.general,
     clusterItemIds: clusterModel?.itemIds,
     attachedEffectsHaveRoom: clustered && settings.cluster.effectsPlacement === 'attached' && settings.cluster.shape !== 'shield' ? attachedEffectsHaveRoom : undefined,
@@ -519,7 +520,9 @@ export function App() {
             : 'none',
         }}
       >
+        {/* The key drops what the widgets remember of the last game, so its values are not compared with these. */}
         <HudWidgetItems
+          key={gameLoad}
           clusterModel={clusterModel}
           shouldShow={visibility.render}
           visibility={visibility}

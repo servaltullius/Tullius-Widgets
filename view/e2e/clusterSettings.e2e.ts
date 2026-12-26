@@ -291,8 +291,6 @@ test('cluster to classic to compact rebuilds the free table with compact default
 
 test("the game's bar stays until this mod can draw its own", async ({ page }) => {
   await page.addInitScript(() => {
-    // Without this the page takes itself for a preview and makes values up.
-    Object.defineProperty(window, 'sendDataToSKSE', { value: () => undefined });
     window.__gameBars = [];
     window.onGameBarsReplaced = bars => window.__gameBars?.push(bars);
   });

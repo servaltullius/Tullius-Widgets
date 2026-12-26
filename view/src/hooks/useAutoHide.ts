@@ -23,8 +23,8 @@ function sameMask(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null):
   return a === b || (a !== null && b !== null && a.size === b.size && [...a].every(id => b.has(id)));
 }
 
-export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpen, itemLayouts, clusterItemIds,
-  attachedEffectsHaveRoom }: HudVisibilityInputs & { attachedEffectsHaveRoom?: () => boolean }): {
+export function useAutoHide({ visible, hasLiveStats, gameLoad, general, stats, settingsOpen, itemLayouts, clusterItemIds,
+  attachedEffectsHaveRoom }: HudVisibilityInputs & { gameLoad: number | null; attachedEffectsHaveRoom?: () => boolean }): {
   visibility: HudVisibility;
   itemPresence: ItemPresenceContext;
 } {
@@ -40,14 +40,15 @@ export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpe
     lastChangeAtByItem: NO_CHANGES,
     nextItemExpiryAt: Number.POSITIVE_INFINITY,
   });
-  const mode = clusterItemIds ? 'cluster' : general.hudStyle;
-  const previousMode = useRef(mode);
+  // Values drawn by another style or read from another game are no baseline for a change.
+  const baseline = `${clusterItemIds ? 'cluster' : general.hudStyle} ${gameLoad}`;
+  const previousBaseline = useRef(baseline);
   useLayoutEffect(() => {
-    if (previousMode.current !== mode) {
+    if (previousBaseline.current !== baseline) {
       previousSignatures.current = null;
       history.current = null;
       lastChangeTimes.current = NO_CHANGES;
-      previousMode.current = mode;
+      previousBaseline.current = baseline;
     }
     const before = previousSignatures.current;
     let lastChangeAtByItem = lastChangeTimes.current;
@@ -106,7 +107,7 @@ export function useAutoHide({ visible, hasLiveStats, general, stats, settingsOpe
 
     evaluate();
     return () => window.clearTimeout(timer);
-  }, [mode, clusterItemIds, attachedEffectsHaveRoom, changeWindowMs, general, hasLiveStats, itemLayouts, itemSignatures, settingsOpen, stats, visible]);
+  }, [baseline, clusterItemIds, attachedEffectsHaveRoom, changeWindowMs, general, hasLiveStats, itemLayouts, itemSignatures, settingsOpen, stats, visible]);
 
   const { visibility, nowMs, lastChangeAtByItem, changeWindowMs: evaluatedWindowMs } = presentation;
   const itemPresence = useMemo(() => ({

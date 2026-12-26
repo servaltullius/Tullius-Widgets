@@ -70,6 +70,7 @@ test.describe('timed effect list growing up', () => {
     // right. Widgets that are off by default (disease resistance) are not saved until shown.
     const corner = { general: { ...COMPACT.general, compactAnchor: 'bottomRight' }, playerInfo: { level: true } };
     await openHud(page, { ...corner, resistances: { disease: true } });
+    await sendStats(page, { timedEffects: [] });
     const disease = widget(page, 'resistance.disease');
     const diseaseInCluster = await boxOf(disease);
 
