@@ -194,6 +194,7 @@
     - 레벨업 직후 엔진이 이전 레벨 threshold를 잠시 유지하는 구간에서 UI stale 보정에 사용
     - 구버전 payload에서는 생략될 수 있으며, UI는 이 경우 `nextLevelTotalXp`만으로 표시를 유지
   - UI 권장 표기: `experience / nextLevelTotalXp`
+  - `nextLevelTotalXp`와 `expToNextLevel`이 모두 `0`이면 게임이 기준값을 잃은 상태입니다. 게임을 끄지 않고 주 메뉴에서 새 캐릭터를 시작해 기본 종족을 그대로 쓰면 생깁니다. 이때 게임은 바로 레벨업을 권하고, 게임 기본 막대는 설정값으로 계산한 기준값을 씁니다. UI도 `experience / expectedLevelThreshold`와 레벨업 표시로 보여 줍니다.
 
 ### `playerInfo` 자원 최대값
 

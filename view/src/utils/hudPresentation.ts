@@ -127,8 +127,16 @@ export function hasMeaningfulDifference(a: number, b: number): boolean {
 // threshold is a level-up the player has not taken yet: progress shows full, like the
 // vanilla bar, instead of being guessed down to the next level (2026-10-13: 565/495 shown
 // as 0/495 on a load order with its own leveling curve).
+// The game zeroes the threshold on the way to the main menu and does not set it again for a
+// new character that keeps the default race. It then offers a level-up at once, and its own
+// bar takes the total from the game settings.
 export function resolveExperienceProgress(playerInfo: PlayerInfo): ExperienceProgress {
   const currentXp = Math.max(0, Math.round(playerInfo.experience));
+  const settingsTotalXp = Math.max(0, Math.round(playerInfo.expectedLevelThreshold));
+  if (playerInfo.nextLevelTotalXp === 0 && playerInfo.expToNextLevel === 0 && settingsTotalXp > 0) {
+    return { currentXp, totalXpForNextLevel: settingsTotalXp, levelUpPending: true };
+  }
+
   const providedTotalXp = Math.max(0, Math.round(playerInfo.nextLevelTotalXp));
   const totalXpForNextLevel = providedTotalXp > 0
     ? providedTotalXp
@@ -192,7 +200,7 @@ function collectItemSignature(itemId: string, stats: CombatStats): string | null
         `pi.level:${stats.playerInfo.level}`,
         `xp.current:${stats.playerInfo.experience}`,
         `xp.toNext:${stats.playerInfo.expToNextLevel}`,
-        `xp.total:${stats.playerInfo.nextLevelTotalXp}`,
+        `xp.total:${resolveExperienceProgress(stats.playerInfo).totalXpForNextLevel}`,
       ].join('|');
     case 'timedEffects.list':
       // Sorted by key: the plugin orders effects by remaining time, so two effects swapping places
