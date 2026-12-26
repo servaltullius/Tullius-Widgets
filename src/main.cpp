@@ -401,7 +401,7 @@ static void SKSEMessageHandler(SKSE::MessagingInterface::Message* message) {
         if (message->type == SKSE::MessagingInterface::kNewGame) {
             TulliusWidgets::StatsCollector::NoteConsumedPotion(0);
         }
-        TulliusWidgets::StatsCollector::ResetPlaytimeTracking();
+        TulliusWidgets::StatsCollector::NoteGameLoaded();
         TulliusWidgets::WidgetBootstrap::SyncOnGameLoaded(bootstrapCallbacks);
         TulliusWidgets::SelfTestRuntime::NoteGameLoaded();
         break;

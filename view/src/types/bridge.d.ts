@@ -28,7 +28,6 @@ declare global {
   }
 
   interface Window {
-    sendDataToSKSE?: unknown;
     TulliusWidgetsBridge?: TulliusWidgetsBridgeNamespace;
 
     updateStats?: (jsonString: string) => void;

@@ -47,7 +47,6 @@ for (const screen of [
     await page.addInitScript(names => {
       window.__pluginCalls = [];
       window.__selfTestReports = [];
-      Object.defineProperty(window, 'sendDataToSKSE', { value: () => undefined, configurable: false });
       for (const name of names) {
         Object.defineProperty(window, name, {
           value: (argument: string) => window.__pluginCalls?.push([name, argument]),
