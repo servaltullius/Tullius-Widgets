@@ -83,4 +83,40 @@ describe('ResistanceWidget', () => {
     expect(widget?.style.getPropertyValue('--tw-icon-color')).toBe('#ff6633');
     expect(widget?.style.getPropertyValue('--tw-icon-tint')).toBe('rgba(255, 102, 51, 0.16)');
   });
+
+  it('draws a changed number in a fresh node and leaves an unchanged one alone', async () => {
+    const show = (value: number, raw: number) => act(async () => {
+      root ??= createRoot(container);
+      root.render(
+        <ResistanceWidget
+          icon="frost"
+          iconColor="#66ccff"
+          label="냉기"
+          value={value}
+          unit="%"
+          visible
+          secondaryValue={raw}
+          secondaryUnit="%"
+          secondaryLabel="원본"
+        />,
+      );
+    });
+    const numbers = () => ['primary', 'secondary']
+      .map(name => container.querySelector(`[data-resistance-${name}="true"]`));
+
+    await show(0, 0);
+    const [firstPrimary, firstSecondary] = numbers();
+
+    await show(50, 50);
+    const [primary, secondary] = numbers();
+    expect(primary?.textContent).toBe('50%');
+    expect(secondary?.textContent).toBe('원본 50%');
+    expect(primary).not.toBe(firstPrimary);
+    expect(secondary).not.toBe(firstSecondary);
+
+    await show(50, 60);
+    expect(numbers()[0]).toBe(primary);
+    expect(numbers()[1]?.textContent).toBe('원본 60%');
+    expect(numbers()[1]).not.toBe(secondary);
+  });
 });
