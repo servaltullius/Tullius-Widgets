@@ -7,6 +7,7 @@ import { normalizeIconPacks } from '../../data/iconPacks';
 import { mockStats } from '../../data/mockStats';
 import { IconPacksContext } from '../../hooks/useIconPacks';
 import { FONTS_READY_EVENT } from '../../utils/fontsReady';
+import { ringArc } from '../../utils/ringArc';
 import { useClusterPresentation } from './useClusterPresentation';
 import { HudWidgetItems } from '../HudWidgetItems';
 
@@ -294,6 +295,13 @@ describe('cluster HUD through the item renderer', () => {
     settings.general.freeCameraDisplay = 'vitals'; stats.freeCamera = true;
     await draw();
     expect(host.querySelector('[data-row=conditions]')).toBeNull();
+  });
+  it('draws the experience as an arc of its own length', async () => {
+    for (const experience of [0, 25, 80, 100]) {
+      stats.playerInfo = { ...stats.playerInfo, experience, nextLevelTotalXp: 100, expToNextLevel: 100 - experience };
+      await draw();
+      expect(host.querySelector('.cluster-level path')?.getAttribute('d')).toBe(ringArc(26, 24, experience));
+    }
   });
   it('limits XP numbers to gains and refreshes a resumed clock immediately', async () => {
     settings.cluster.parts.realTime = true; await draw();

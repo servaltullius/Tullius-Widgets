@@ -23,6 +23,7 @@ import { standardStatIconMap } from '../../data/standardStatIcons';
 import { CompactIconThemeContext, getCompactSlotArt, getCompactStatArt } from './compactIconTheme';
 import type { EquippedItemKind, PotionKind } from '../../types/stats';
 import { formatDeltaMagnitude, formatThousands, isResistanceOverCap } from '../../utils/hudPresentation';
+import { ringArc } from '../../utils/ringArc';
 import { useCooldown } from '../../hooks/useCooldown';
 
 export type CompactTone = 'default' | 'warning' | 'danger' | 'capped' | 'muted';
@@ -240,7 +241,6 @@ interface CompactExperienceRingProps {
 
 const RING_SIZE = 50;
 const RING_RADIUS = 21;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export const CompactExperienceRing = memo(function CompactExperienceRing({
   level,
@@ -253,23 +253,12 @@ export const CompactExperienceRing = memo(function CompactExperienceRing({
   const pct = totalXp > 0 ? Math.max(0, Math.min(1, currentXp / totalXp)) : 0;
   const delta = useValueDelta(currentXp + level * 1e9);
   const xpDelta = delta && Math.abs(delta.delta) < 1e8 ? delta : null;
-  const dash = Math.max(0.001, RING_CIRCUMFERENCE * pct);
   return (
     <div data-compact-item="experience" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
       <div style={{ position: 'relative', width: RING_SIZE, height: RING_SIZE, flex: 'none' }}>
         <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" style={{ filter: 'none' }}>
           <circle cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_RADIUS} fill="rgba(10, 9, 8, 0.5)" stroke="rgba(236, 231, 219, 0.16)" strokeWidth={3} />
-          <circle
-            cx={RING_SIZE / 2}
-            cy={RING_SIZE / 2}
-            r={RING_RADIUS}
-            fill="none"
-            stroke="var(--c-gold)"
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeDasharray={`${dash} ${RING_CIRCUMFERENCE}`}
-            transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
-          />
+          <path d={ringArc(RING_SIZE / 2, RING_RADIUS, pct * 100)} fill="none" stroke="var(--c-gold)" strokeWidth={3} strokeLinecap="round" />
         </svg>
         <span
           key={level}
