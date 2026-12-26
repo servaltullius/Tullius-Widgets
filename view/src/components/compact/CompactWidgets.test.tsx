@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompactEquipSlot, CompactExperienceRing, CompactResistance, CompactStat } from './CompactWidgets';
 import { CompactIconThemeContext } from './compactIconTheme';
 import { normalizeIconPacks } from '../../data/iconPacks';
+import { ringArc } from '../../utils/ringArc';
 
 describe('CompactWidgets', () => {
   let container: HTMLDivElement;
@@ -60,6 +61,11 @@ describe('CompactWidgets', () => {
     render(<CompactExperienceRing level={13} currentXp={447} totalXp={495} xpLabel="경험치" showNumbers={false} />);
     expect(container.querySelector('[data-compact-xp-numbers]')).toBeNull();
     expect(container.textContent).toContain('경험치 90%');
+  });
+
+  it('draws the experience as an arc of its own length', () => {
+    render(<CompactExperienceRing level={13} currentXp={25} totalXp={100} xpLabel="경험치" />);
+    expect(container.querySelector('[data-compact-item="experience"] path')?.getAttribute('d')).toBe(ringArc(25, 21, 25));
   });
 
   it('says that a level-up is waiting instead of a percentage', () => {
