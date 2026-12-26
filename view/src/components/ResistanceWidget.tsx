@@ -124,11 +124,13 @@ export const ResistanceWidget = memo(function ResistanceWidget({
           </span>
         )}
         <div className="tw-resistance-values">
-          <span className="tw-resistance-primary" data-resistance-primary="true">
+          {/* Keyed so each new value is a fresh node: in game, Prisma UI (Ultralight) kept old digits
+              when this text changed in place, and 50% read "0%%". */}
+          <span key={`primary:${primaryDisplayValue}`} className="tw-resistance-primary" data-resistance-primary="true">
             {primaryDisplayValue}
           </span>
           {secondaryDisplayValue && (
-            <span className="tw-resistance-secondary" data-resistance-secondary="true">
+            <span key={`secondary:${secondaryDisplayValue}`} className="tw-resistance-secondary" data-resistance-secondary="true">
               {secondaryLabel ? `${secondaryLabel} ` : ''}{secondaryDisplayValue}
             </span>
           )}
