@@ -318,6 +318,35 @@ describe('hudPresentation', () => {
     expect(resolveExperienceProgress(noTotal)).toEqual({ levelUpPending: false, currentXp: 100, totalXpForNextLevel: 400 });
   });
 
+  it('reads an unset threshold as the game does: the total from the settings, and a level-up to take', () => {
+    for (let level = 1; level <= 80; level++) {
+      const expectedLevelThreshold = 75 + 25 * level;
+      const base: PlayerInfo = { ...cloneStats().playerInfo, level, expectedLevelThreshold };
+      for (const experience of [0, 1, 90, expectedLevelThreshold - 1, expectedLevelThreshold, 5000]) {
+        expect(resolveExperienceProgress({ ...base, experience, expToNextLevel: 0, nextLevelTotalXp: 0 }))
+          .toEqual({ currentXp: experience, totalXpForNextLevel: expectedLevelThreshold, levelUpPending: true });
+        // A threshold the game does hold wins, whatever the settings say.
+        for (const nextLevelTotalXp of [1, 100, 495, 3000]) {
+          expect(resolveExperienceProgress({
+            ...base, experience, nextLevelTotalXp, expToNextLevel: Math.max(0, nextLevelTotalXp - experience),
+          })).toEqual({ currentXp: experience, totalXpForNextLevel: nextLevelTotalXp, levelUpPending: experience >= nextLevelTotalXp });
+        }
+      }
+    }
+  });
+
+  it('takes the experience total that is drawn as the change to show', () => {
+    const signature = (playerInfo: Partial<PlayerInfo>) => {
+      const stats = cloneStats();
+      Object.assign(stats.playerInfo, { level: 1, experience: 90, expToNextLevel: 0, ...playerInfo });
+      return buildItemChangeSignatures(stats, {}, new Set(['experience.progress']))['experience.progress'];
+    };
+    const unset = { nextLevelTotalXp: 0 };
+    expect(signature({ ...unset, expectedLevelThreshold: 125 })).not.toBe(signature({ ...unset, expectedLevelThreshold: 100 }));
+    const held = { nextLevelTotalXp: 100, expToNextLevel: 10 };
+    expect(signature({ ...held, expectedLevelThreshold: 125 })).toBe(signature({ ...held, expectedLevelThreshold: 100 }));
+  });
+
   it('maps runtime and settings sync warnings to translated text', () => {
     expect(getRuntimeWarningText('ko', {
       runtimeVersion: '1.5.97.0',

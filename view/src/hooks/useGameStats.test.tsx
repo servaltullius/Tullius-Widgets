@@ -127,6 +127,32 @@ describe('useGameStats', () => {
     expect(playerInfo.nextLevelTotalXp).toBe(495);
   });
 
+  it('follows a character started from the main menu without restarting the game', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onStats={stats => { latest = stats; }} />);
+    });
+    let seq = 200;
+    const sample = async (playerInfo: Record<string, unknown>) => {
+      await act(async () => window.updateStats?.(JSON.stringify(createStatsPayload({ seq: seq++, playerInfo }))));
+      return resolveExperienceProgress(latest!.playerInfo);
+    };
+    const sampleOnly = async (playerInfo: Record<string, unknown>) => {
+      await act(async () => window.updateStats?.(JSON.stringify({ playerInfo })));
+      return resolveExperienceProgress(latest!.playerInfo);
+    };
+    // 2026-12-26 in-game: the game holds a threshold of 0 and its menu offers a level-up.
+    expect(await sample({ level: 1, experience: 0, expToNextLevel: 0, nextLevelTotalXp: 0, expectedLevelThreshold: 100 }))
+      .toEqual({ currentXp: 0, totalXpForNextLevel: 100, levelUpPending: true });
+    expect(await sample({ level: 1, experience: 90, expToNextLevel: 0, nextLevelTotalXp: 0, expectedLevelThreshold: 100 }))
+      .toEqual({ currentXp: 90, totalXpForNextLevel: 100, levelUpPending: true });
+    // A packet about something else changes nothing.
+    expect(await sampleOnly({ gold: 5 })).toEqual({ currentXp: 90, totalXpForNextLevel: 100, levelUpPending: true });
+    // A threshold the game holds again is used as it is.
+    expect(await sample({ level: 2, experience: 90, expToNextLevel: 35, nextLevelTotalXp: 125, expectedLevelThreshold: 125 }))
+      .toEqual({ currentXp: 90, totalXpForNextLevel: 125, levelUpPending: false });
+  });
+
   it('reconstructs a legacy XP threshold from the current packet at level-up', async () => {
     await act(async () => {
       root = createRoot(container);
@@ -148,6 +174,12 @@ describe('useGameStats', () => {
     expect(await sample({ experience: 565, nextLevelTotalXp: 495 })).toEqual({
       currentXp: 565, totalXpForNextLevel: 495, levelUpPending: true,
     });
+    // An older plugin says nothing about the level-up, so none is claimed.
+    expect(await sample({ expectedLevelThreshold: 400 })).toMatchObject({ totalXpForNextLevel: 495 });
+    expect(await sample({ level: 1, experience: 0, expToNextLevel: 0 })).toEqual({
+      currentXp: 0, totalXpForNextLevel: 0, levelUpPending: false,
+    });
+    await sample({ experience: 565, nextLevelTotalXp: 495 });
     // A packet with no XP sample must not wake the HUD.
     expect((await sample({ gold: 120 })).totalXpForNextLevel).toBe(495);
     for (const nextLevelTotalXp of [0, -100, '500', null]) {

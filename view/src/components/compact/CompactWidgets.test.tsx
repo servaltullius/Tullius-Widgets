@@ -62,6 +62,13 @@ describe('CompactWidgets', () => {
     expect(container.textContent).toContain('경험치 90%');
   });
 
+  it('says that a level-up is waiting instead of a percentage', () => {
+    render(<CompactExperienceRing level={1} currentXp={0} totalXp={100} xpLabel="경험치" levelUpLabel="레벨업" />);
+    expect(container.textContent).toContain('레벨업');
+    expect(container.textContent).not.toContain('%');
+    expect(container.textContent).toContain('0 / 100');
+  });
+
   it('flashes the equipment name for three seconds after a swap in on-change mode', () => {
     vi.useFakeTimers();
     const slot = (name: string) => (

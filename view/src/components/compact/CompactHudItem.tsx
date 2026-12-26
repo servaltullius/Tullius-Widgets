@@ -111,13 +111,14 @@ export function CompactHudItem({ itemId, stats, settings, lang, nowMs, layout }:
 
   switch (itemId) {
     case 'experience.progress': {
-      const { currentXp, totalXpForNextLevel } = resolveExperienceProgress(stats.playerInfo);
+      const { currentXp, totalXpForNextLevel, levelUpPending } = resolveExperienceProgress(stats.playerInfo);
       return (
         <CompactExperienceRing
           level={stats.playerInfo.level}
           currentXp={currentXp}
           totalXp={totalXpForNextLevel}
           xpLabel={t(lang, 'compactXpLabel')}
+          levelUpLabel={levelUpPending ? t(lang, 'clusterLevelUp') : undefined}
           showNumbers={settings.experience.showNumbers}
         />
       );
