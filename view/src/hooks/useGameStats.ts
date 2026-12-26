@@ -4,12 +4,12 @@ import { EFFECT_CATEGORIES, EQUIPPED_ITEM_KINDS, HARM_ELEMENTS, type Affliction,
 import { mockStats } from '../data/mockStats';
 import { isPlainObject, readBoolean, readNumber, readText } from '../utils/normalize';
 import { registerDualBridgeHandler } from '../utils/bridge';
+import { IS_DEV_PREVIEW } from '../utils/devPreview';
 import { SKYRIM_MONTH_NAMES } from '../data/constants';
 
 // Older payloads have no daysPassed; the ceiling only guards against a malformed number.
 const MAX_DAYS_PASSED = 4_000_000_000;
 
-const isDev = !('sendDataToSKSE' in window);
 const STATS_SCHEMA_VERSION = 1;
 
 function quantize2(value: number): number {
@@ -489,9 +489,17 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
   };
 }
 
-export function useGameStatsState(): { stats: CombatStats; hasLiveStats: boolean } {
+export interface GameStatsState {
+  stats: CombatStats;
+  hasLiveStats: boolean;
+  /** Changes when the stats belong to another game than before; null when the plugin does not say. */
+  gameLoad: number | null;
+}
+
+export function useGameStatsState(): GameStatsState {
   const [stats, setStats] = useState<CombatStats>(mockStats);
-  const [hasLiveStats, setHasLiveStats] = useState<boolean>(isDev);
+  const [hasLiveStats, setHasLiveStats] = useState<boolean>(IS_DEV_PREVIEW);
+  const [gameLoad, setGameLoad] = useState<number | null>(null);
   const hasLiveStatsRef = useRef(hasLiveStats);
   const lastAppliedSequenceRef = useRef<number | null>(null);
   const warnedFutureStatsSchemaRef = useRef(false);
@@ -537,6 +545,7 @@ export function useGameStatsState(): { stats: CombatStats; hasLiveStats: boolean
         }
 
         setStats(prev => normalizeCombatStats(parsed, prev));
+        setGameLoad(readSequence(parsed.gameLoad));
         hasLiveStatsRef.current = true;
         setHasLiveStats(true);
       } catch (e) {
@@ -550,7 +559,7 @@ export function useGameStatsState(): { stats: CombatStats; hasLiveStats: boolean
 
     const unregisterUpdateStats = registerDualBridgeHandler(BRIDGE_HANDLERS.updateStats, updateStatsHandler);
 
-    if (isDev) {
+    if (IS_DEV_PREVIEW) {
       console.log('[TulliusWidgets] Dev mode - using mock stats');
     }
 
@@ -559,7 +568,7 @@ export function useGameStatsState(): { stats: CombatStats; hasLiveStats: boolean
     };
   }, []);
 
-  return { stats, hasLiveStats };
+  return { stats, hasLiveStats, gameLoad };
 }
 
 export function useGameStats(): CombatStats {

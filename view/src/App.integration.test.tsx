@@ -52,6 +52,7 @@ vi.mock('./hooks/useSelectedItemLayoutActions', async importOriginal => {
 import { App } from './App';
 import { FONTS_READY_EVENT } from './utils/fontsReady';
 import { defaultSettings } from './data/defaultSettings';
+import { mockStats } from './data/mockStats';
 import { resolveWidgetItemLayouts } from './hooks/useWidgetItemLayouts';
 
 type TestWindow = Window & {
@@ -79,6 +80,11 @@ async function waitForFrame() {
   await new Promise<void>(resolve => {
     window.requestAnimationFrame(() => resolve());
   });
+}
+
+/** The page draws no widget before the game's first stats. */
+function sendFirstStats() {
+  return act(async () => window.updateStats?.(JSON.stringify(mockStats)));
 }
 
 function getDefaultPlayerLevelLayout() {
@@ -300,6 +306,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
     await act(async () => {
       sendSettingsFile(JSON.stringify({
         schemaVersion: 7,
@@ -349,6 +356,7 @@ describe('App quick-edit integration', () => {
         root = createRoot(container);
         root.render(<App />);
       });
+      await sendFirstStats();
       await act(async () => file({ hideGameBars: true }, { parts: { health: true } }));
       expect(replaced()).toBe('health');
       await act(async () => window.toggleWidgetsVisibility?.());
@@ -421,8 +429,7 @@ describe('App quick-edit integration', () => {
     const hud = container.querySelector<HTMLDivElement>('.tw-hud-font-root')!;
     // The plugin sends the saved settings before the first stats.
     await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { onboardingSeen: true } })));
-    // Same values as the stats already shown, so this sample is not a value change.
-    await act(async () => window.updateStats?.(JSON.stringify({ isInCombat: false })));
+    await sendFirstStats();
     // Auto-hide off: F11, the settings panel and the free camera switch without a fade.
     expect(hud.style.opacity).toBe('1');
     expect(hud.style.transition).toBe('none');
@@ -472,6 +479,7 @@ describe('App quick-edit integration', () => {
         root = createRoot(container);
         root.render(<App />);
       });
+      await sendFirstStats();
       const setUserFont = (userFont: string) => sendSettingsFile(JSON.stringify({
         schemaVersion: 7,
         general: { hudStyle: style, userFont, onboardingSeen: true },
@@ -530,6 +538,7 @@ describe('App quick-edit integration', () => {
         root = createRoot(container);
         root.render(<App />);
       });
+      await sendFirstStats();
       await act(async () => window.TulliusWidgetsBridge?.v1?.updateUserFonts?.(JSON.stringify({
         fonts: [{ id: 'HUD Font', files: ['Font-Regular.ttf'] }],
       })));
@@ -563,6 +572,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
 
     const playerLevelLayout = getDefaultPlayerLevelLayout();
 
@@ -642,6 +652,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
 
     const playerLevelLayout = getDefaultPlayerLevelLayout();
 
@@ -751,6 +762,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
 
     const playerLevelLayout = getDefaultPlayerLevelLayout();
 
@@ -817,6 +829,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
 
     const playerLevelLayout = getDefaultPlayerLevelLayout();
 
@@ -887,6 +900,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
 
     const playerLevelLayout = getDefaultPlayerLevelLayout();
 
@@ -957,6 +971,7 @@ describe('App quick-edit integration', () => {
         root = createRoot(container);
         root.render(<App />);
       });
+      await sendFirstStats();
       await act(async () => {
         sendSettingsFile(JSON.stringify({
           itemLayouts: { 'player.level': { ...getDefaultPlayerLevelLayout(), visible: true } },
@@ -1029,6 +1044,7 @@ describe('App quick-edit integration', () => {
         root = createRoot(container);
         root.render(<App />);
       });
+      await sendFirstStats();
       await act(async () => {
         sendSettingsFile(JSON.stringify({
           itemLayouts: { 'player.level': { ...getDefaultPlayerLevelLayout(), visible: true } },
@@ -1098,6 +1114,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
     await act(async () => {
       sendSettingsFile(JSON.stringify({
         general: { hudStyle: 'classic' },
@@ -1135,6 +1152,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
     await act(async () => {
       sendSettingsFile(JSON.stringify({
         itemLayouts: { 'player.level': { ...getDefaultPlayerLevelLayout(), visible: true } },
@@ -1177,6 +1195,7 @@ describe('App quick-edit integration', () => {
       root = createRoot(container);
       root.render(<App />);
     });
+    await sendFirstStats();
     await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 7, general: { hudStyle: 'compact' } })));
 
     await act(async () => {

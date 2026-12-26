@@ -15,6 +15,7 @@
 namespace TulliusWidgets::StatsCollectorInternal {
 
 std::atomic<std::uint32_t> gStatsPayloadSequence{0};
+std::atomic<std::uint32_t> gGameLoads{0};
 
 static float ComputeLevelThreshold(std::int32_t level)
 {
@@ -759,6 +760,7 @@ StatsPayload CollectStatsPayload(RE::PlayerCharacter* player)
 {
     StatsPayload payload{};
     payload.sequence = gStatsPayloadSequence.fetch_add(1, std::memory_order_relaxed) + 1;
+    payload.gameLoad = gGameLoads.load(std::memory_order_relaxed);
     payload.resistances = CollectResistanceSnapshot(player);
     payload.defense = CollectDefenseSnapshot(player);
     payload.offense = CollectOffenseSnapshot(player);
@@ -781,8 +783,9 @@ StatsPayload CollectStatsPayload(RE::PlayerCharacter* player)
 
 namespace TulliusWidgets {
 
-void StatsCollector::ResetPlaytimeTracking()
+void StatsCollector::NoteGameLoaded()
 {
+    StatsCollectorInternal::gGameLoads.fetch_add(1, std::memory_order_relaxed);
     StatsCollectorInternal::g_playtimeResetRequested.store(true);
 }
 

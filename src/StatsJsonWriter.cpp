@@ -92,6 +92,8 @@ void StatsJsonWriter::AppendMeta(const StatsPayload& payload)
     json_ += ',';
     json_ += "\"seq\":";
     AppendUInt(payload.sequence);
+    json_ += ",\"gameLoad\":";
+    AppendUInt(payload.gameLoad);
 }
 
 void StatsJsonWriter::AppendResistances(const StatsPayload& payload)

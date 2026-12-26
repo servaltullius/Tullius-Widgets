@@ -138,6 +138,8 @@ struct PlayerStateSnapshot {
 struct StatsPayload {
     std::uint32_t schemaVersion{kStatsSchemaVersion};
     std::uint32_t sequence{0};
+    // Games loaded or started since launch, so the page can tell a value of another game from a change.
+    std::uint32_t gameLoad{0};
     ResistanceSnapshot resistances{};
     DefenseSnapshot defense{};
     OffenseSnapshot offense{};

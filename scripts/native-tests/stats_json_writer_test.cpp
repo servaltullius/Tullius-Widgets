@@ -13,6 +13,7 @@ using TulliusWidgets::StatsCollectorInternal::StatsPayload;
 int main()
 {
     StatsPayload payload{};
+    payload.gameLoad = 2;
     payload.playerInfo.health = 167.6f;
     payload.playerInfo.magicka = 74.25f;
     payload.playerInfo.stamina = 190.0f;
@@ -29,6 +30,10 @@ int main()
     const auto json = writer.Build(payload);
     if (TryReadUIntMember(json, { "schemaVersion" }) != 1u) {
         std::fprintf(stderr, "Expected stats schema version 1 in valid JSON\n");
+        return 1;
+    }
+    if (TryReadUIntMember(json, { "gameLoad" }) != 2u) {
+        std::fprintf(stderr, "gameLoad is wrong: %s\n", json.c_str());
         return 1;
     }
 
