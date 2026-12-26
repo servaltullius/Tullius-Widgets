@@ -6,6 +6,14 @@ A modern combat HUD and STB Widgets alternative for Skyrim SE/AE, powered by [ur
 New installs start with the [b]Compact Cluster[/b], which groups level and equipment and switches between everyday and combat stats. Existing players keep their layout and those using Compact Free placement can try the cluster from a card in Settings.
 Switch between [b]Cluster[/b] and [b]Free placement[/b] in Settings → Display and appearance → Compact layout. Free placement and Classic cards let you move widgets individually. Standard icons are the default, with the Dororong theme available as an option.
 
+[size=3][b]Fixed in v1.15.4[/b][/size]
+
+[list]
+[*]When you first loaded a game after starting Skyrim, the HUD showed changes that never happened, such as -7,500 gold and "(Empty)" as an equipment name. In Free placement, the hand cells also got a gold frame. The HUD now shows only real changes
+[*]When you loaded another save or started a new game without closing Skyrim, the HUD showed the difference in gold between the two games. It no longer does
+[*]With Auto-hide set to "When values change", the HUD no longer appears just because a game was loaded
+[/list]
+
 [size=3][b]Fixed in v1.15.3[/b][/size]
 
 [list]
