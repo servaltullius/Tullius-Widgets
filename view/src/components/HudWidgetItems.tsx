@@ -273,7 +273,7 @@ function FreeHudWidgetItems({
   }
 
   const compact = settings.general.hudStyle === 'compact';
-  const { currentXp, totalXpForNextLevel } = resolveExperienceProgress(stats.playerInfo);
+  const { currentXp, totalXpForNextLevel, levelUpPending } = resolveExperienceProgress(stats.playerInfo);
   const capLabel = t(lang, 'capLimitLabel');
   const armorLimitLabel = t(lang, 'capArmorLimitLabel');
   const rawLabel = t(lang, 'capRawLabel');
@@ -358,6 +358,7 @@ function FreeHudWidgetItems({
                   currentXp={currentXp}
                   totalXp={totalXpForNextLevel}
                   level={stats.playerInfo.level}
+                  levelUpPending={levelUpPending}
                   visible
                   lang={lang}
                   iconTheme={settings.general.iconTheme}

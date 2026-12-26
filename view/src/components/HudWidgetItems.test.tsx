@@ -291,6 +291,36 @@ describe('HudWidgetItems', () => {
     expect(container.querySelector('[data-widget-item-id="experience.progress"]')).toBeTruthy();
   });
 
+  it.each(['classic', 'compact'] as const)('offers the level-up of a character without a threshold in %s', async hudStyle => {
+    const settings = cloneSettings();
+    settings.general.hudStyle = hudStyle;
+    settings.general.compactLayout = 'free';
+    const stats = cloneStats();
+    Object.assign(stats.playerInfo, { level: 1, experience: 0, expToNextLevel: 0, nextLevelTotalXp: 0, expectedLevelThreshold: 100 });
+    const itemLayouts = resolveWidgetItemLayouts({ settings, viewportWidth: 1920, viewportHeight: 1080 });
+    hideAllItems(itemLayouts);
+    itemLayouts['experience.progress'] = { ...itemLayouts['experience.progress'], visible: true };
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <HudWidgetItems
+          shouldShow
+          stats={stats}
+          settings={settings}
+          settingsOpen={false}
+          lang="ko"
+          itemLayouts={itemLayouts}
+          accentColor="#4fd1c5"
+        />,
+      );
+    });
+
+    const text = getWidget(container, 'experience.progress').textContent;
+    expect(text).toContain('0 / 100');
+    expect(text).toContain('레벨업');
+  });
+
   it('switches carry weight between combined, value-only, and meter-only displays', async () => {
     const settings = cloneSettings();
     const stats = cloneStats();

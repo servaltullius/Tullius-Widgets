@@ -287,6 +287,11 @@
   white-space: nowrap;
 }
 
+.tw-experience-level-label b {
+  margin-left: 6px;
+  color: #e8cf86;
+}
+
 .tw-experience-value {
   overflow: hidden;
   color: var(--tw-hud-text);
