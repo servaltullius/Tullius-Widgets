@@ -9,6 +9,7 @@ interface ExperienceWidgetProps {
   currentXp: number;
   totalXp: number;
   level: number;
+  levelUpPending?: boolean;
   visible: boolean;
   lang: Language;
   iconTheme?: IconTheme;
@@ -23,6 +24,7 @@ export const ExperienceWidget = memo(function ExperienceWidget({
   currentXp,
   totalXp,
   level,
+  levelUpPending = false,
   visible,
   lang,
   iconTheme = 'standard',
@@ -65,6 +67,7 @@ export const ExperienceWidget = memo(function ExperienceWidget({
         <div className="tw-experience-meta">
           <span className="tw-experience-level-label">
             {t(lang, 'level')} {safeLevel}
+            {levelUpPending && <b> {t(lang, 'clusterLevelUp')}</b>}
           </span>
           {showNumbers && (
             <span className="tw-experience-value" data-experience-value="true">

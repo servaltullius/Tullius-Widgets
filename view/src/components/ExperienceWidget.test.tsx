@@ -52,6 +52,18 @@ describe('ExperienceWidget', () => {
     expect(container.querySelector('[data-testid="experience-ring-fill"]')).toBeNull();
   });
 
+  it('says that a level-up is waiting next to the level', async () => {
+    const draw = (levelUpPending: boolean) => act(async () => {
+      root ??= createRoot(container);
+      root.render(<ExperienceWidget currentXp={0} totalXp={100} level={1} levelUpPending={levelUpPending} visible lang="ko" />);
+    });
+    await draw(true);
+    expect(container.querySelector('.tw-experience-level-label')?.textContent).toBe('레벨 1 레벨업');
+    expect(container.querySelector('[data-experience-value="true"]')?.textContent).toBe('0 / 100');
+    await draw(false);
+    expect(container.querySelector('.tw-experience-level-label')?.textContent).toBe('레벨 1');
+  });
+
   it('keeps the Dororong experience image centered inside the level mark', async () => {
     await act(async () => {
       root = createRoot(container);

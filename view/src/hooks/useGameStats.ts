@@ -426,7 +426,13 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
       experience: normalizedExperience,
       expToNextLevel: normalizedExpToNextLevel,
       nextLevelTotalXp: readXpThreshold(rawPlayerInfo, fallback.playerInfo.nextLevelTotalXp),
-      expectedLevelThreshold: quantize2(readNumber(rawPlayerInfo?.expectedLevelThreshold, fallback.playerInfo.expectedLevelThreshold, 0, 999999999)),
+      // An XP sample without it comes from an older plugin; the kept value may be for another level.
+      expectedLevelThreshold: quantize2(readNumber(
+        rawPlayerInfo?.expectedLevelThreshold,
+        (rawPlayerInfo?.experience ?? rawPlayerInfo?.nextLevelTotalXp) === undefined ? fallback.playerInfo.expectedLevelThreshold : 0,
+        0,
+        999999999,
+      )),
       gold: Math.trunc(readNumber(rawPlayerInfo?.gold, fallback.playerInfo.gold, 0, 999999999)),
       carryWeight: readNumber(rawPlayerInfo?.carryWeight, fallback.playerInfo.carryWeight, -100000, 100000),
       maxCarryWeight: readNumber(rawPlayerInfo?.maxCarryWeight, fallback.playerInfo.maxCarryWeight, 1, 100000),

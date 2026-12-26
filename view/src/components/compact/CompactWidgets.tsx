@@ -233,6 +233,8 @@ interface CompactExperienceRingProps {
   currentXp: number;
   totalXp: number;
   xpLabel: string;
+  /** Set while a level-up is waiting to be taken; shown in place of the percentage. */
+  levelUpLabel?: string;
   showNumbers?: boolean;
 }
 
@@ -245,6 +247,7 @@ export const CompactExperienceRing = memo(function CompactExperienceRing({
   currentXp,
   totalXp,
   xpLabel,
+  levelUpLabel,
   showNumbers = true,
 }: CompactExperienceRingProps) {
   const pct = totalXp > 0 ? Math.max(0, Math.min(1, currentXp / totalXp)) : 0;
@@ -277,8 +280,12 @@ export const CompactExperienceRing = memo(function CompactExperienceRing({
         </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span key={Math.floor(pct * 100)} className="tw-compact-label" style={{ position: 'relative' }}>
-          {xpLabel} {Math.floor(pct * 100)}%
+        <span
+          key={levelUpLabel ?? Math.floor(pct * 100)}
+          className="tw-compact-label"
+          style={{ position: 'relative', color: levelUpLabel && 'var(--c-gold)' }}
+        >
+          {levelUpLabel ?? `${xpLabel} ${Math.floor(pct * 100)}%`}
           <DeltaBadge delta={xpDelta} placement="right" />
         </span>
         {showNumbers && (
