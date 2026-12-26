@@ -10,6 +10,7 @@
 {
   "schemaVersion": 1,
   "seq": 101,
+  "gameLoad": 1,
   "resistances": {
     "magic": 85.0,
     "fire": 85.0,
@@ -146,9 +147,10 @@
 
 ### 핵심 규칙
 
-- `schemaVersion`과 `seq`는 선택적 메타 필드입니다.
+- `schemaVersion`, `seq`, `gameLoad`는 선택적 메타 필드입니다.
   - `schemaVersion`: payload 스키마 버전(현재 `1`)
   - `seq`: 단조 증가 시퀀스 번호(역순/중복 payload 드롭에 사용 가능)
+  - `gameLoad`: 게임을 켠 뒤 세이브를 불러오거나 새 게임을 시작한 횟수. 이 값이 바뀌면 UI는 그 payload를 새 기준으로 삼고, 이전 게임의 값과 비교한 변화를 표시하지 않습니다.
 - `resistances`, `offense.critChance`, `defense.damageReduction`는 **실효 표시값**입니다.
 - 원본 계산값은 `calcMeta.rawResistances`, `calcMeta.rawCritChance`, `calcMeta.rawDamageReduction`에 전달됩니다.
 - 피해 감소율 원본값은 `방어도 × 0.12 + armorPieceBonus`입니다. `armorPieceBonus`는 엔진의 착용 부위 보너스(머리·몸통·손·발·방패 부위당 3%, `Actor::GetArmorBaseFactorSum`)이고, `armorCapForMaxReduction`은 이 보너스를 반영해 상한에 도달하는 방어도입니다.

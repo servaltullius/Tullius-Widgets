@@ -24,6 +24,7 @@ import {
   mergeWithDefaults,
   warnFutureSettingsSchemaVersion,
 } from './settingsSchema';
+import { IS_DEV_PREVIEW } from '../utils/devPreview';
 import { isEscapeKey } from '../utils/escapeOwners';
 import { useSettingsBridge } from './useSettingsBridge';
 import { useSettingsSync } from './useSettingsSync';
@@ -347,7 +348,7 @@ export function useSettings() {
     const tryRequest = () => {
       if (baseGen.current !== null) return;
       const sent = requestSettings();
-      if (!sent && import.meta.env.DEV && import.meta.env.MODE === 'development') {
+      if (!sent && IS_DEV_PREVIEW) {
         receiveSettingsState({ gen: 1, kind: 'missing', external: false });
       }
     };
