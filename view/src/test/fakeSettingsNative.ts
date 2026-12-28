@@ -107,6 +107,8 @@ export class FakeSettingsNative {
   readonly replacements: Array<{ gen: number; old: string | null; current: string }> = [];
   readonly outcomes: Array<{ save: Save; result: SettingsResult }> = [];
   readonly violations: string[] = [];
+  /** What the plugin would log, for the view that is connected. */
+  loadFailures: Array<{ gen: number; reason: string }> = [];
   applied = nativeBindings(null);
   locked = false;
   writeProtected = false;
@@ -188,6 +190,7 @@ export class FakeSettingsNative {
 
   connect() {
     this.listener = true;
+    window.onSettingsLoadFailed = failure => this.loadFailures.push(JSON.parse(failure));
     window.requestSettings = () => {
       if (this.selfTest) {
         this.packets.push({
@@ -213,6 +216,8 @@ export class FakeSettingsNative {
 
   detachView() {
     this.received.clear();
+    this.loadFailures = [];
+    delete window.onSettingsLoadFailed;
     delete window.requestSettings;
     delete window.onSettingsChanged;
     this.listener = false;

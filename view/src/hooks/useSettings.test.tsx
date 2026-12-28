@@ -650,6 +650,26 @@ describe('useSettings', () => {
     expect(latest!.general.iconTheme).toBe(defaultSettings.general.iconTheme);
   });
 
+  // Prisma UI adds the plugin's functions when the page has finished loading. The settings can arrive before that.
+  it.each([0, 90, 1_700, 60_000])('still tells the plugin once about each file it could not read when it can listen %i ms later', async late => {
+    vi.useFakeTimers();
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness onSettings={settings => { latest = settings; }} />);
+    });
+    await act(async () => window.settingsState?.(JSON.stringify({ gen: 1, kind: 'file', body: '{"general":', external: false })));
+    await act(async () => window.settingsState?.(JSON.stringify({ gen: 2, kind: 'notSendable', external: true })));
+    await act(async () => vi.advanceTimersByTimeAsync(late));
+
+    const onSettingsLoadFailed = vi.fn();
+    window.onSettingsLoadFailed = onSettingsLoadFailed;
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(onSettingsLoadFailed.mock.calls.map(([failure]) => JSON.parse(failure))).toEqual([
+      { gen: 1, reason: expect.stringMatching(/^JSON parse error: /) },
+      { gen: 2, reason: 'notSendable' },
+    ]);
+  });
+
   it('does not report a failed preset import as a saved-settings load failure', async () => {
     const onSettingsLoadFailed = vi.fn();
     window.onSettingsLoadFailed = onSettingsLoadFailed;

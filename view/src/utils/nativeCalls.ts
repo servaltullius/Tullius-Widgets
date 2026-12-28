@@ -33,6 +33,20 @@ export function callNative(name: NativeCallName, argument: string): boolean {
   return true;
 }
 
+const RETRY_MS = 100;
+
+/**
+ * For a call nothing sends again. Prisma UI adds the plugin's functions when the page has finished
+ * loading, and what the plugin sends can arrive before that. Returns a function that stops waiting.
+ */
+export function callNativeWhenReady(name: NativeCallName, argument: string): () => void {
+  if (callNative(name, argument)) return () => {};
+  const retry = window.setInterval(() => {
+    if (callNative(name, argument)) window.clearInterval(retry);
+  }, RETRY_MS);
+  return () => window.clearInterval(retry);
+}
+
 /** Holds every call to the plugin until the returned function is called. One holder at a time. */
 export function interceptNativeCalls(handler: Interceptor): () => void {
   if (interceptor) {

@@ -1,7 +1,7 @@
 import { prepareFreeLayout } from './freeLayoutMigration';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { BRIDGE_CALLBACKS } from '../constants/bridge';
-import { callNative } from '../utils/nativeCalls';
+import { callNative, callNativeWhenReady } from '../utils/nativeCalls';
 import type {
   UpdateSettingFn,
   CompactLayout,
@@ -161,6 +161,15 @@ export function useSettings() {
     baseGen, settingsRevisionRef, loadedSettingsFileRef, automaticSaveAllowed, onSave: noteSavedSettings,
   });
 
+  const waitingReports = useRef<Array<() => void>>([]);
+  useEffect(() => {
+    const waiting = waitingReports.current;
+    return () => waiting.forEach(stop => stop());
+  }, []);
+  const reportLoadFailure = useCallback((gen: number | null, reason: string) => {
+    waitingReports.current.push(callNativeWhenReady(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({ gen, reason })));
+  }, []);
+
   const showSettingsLoadFailure = useCallback(() => {
     const retained = retainedSettings.current;
     setOnboardingBlocked(true);
@@ -217,13 +226,12 @@ export function useSettings() {
       console.error('Failed to apply settings:', error);
       if (!persist) {
         showSettingsLoadFailure();
-        callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({
-          gen: baseGen.current, reason: `${error instanceof SyntaxError ? 'JSON parse error: ' : ''}${error instanceof Error ? error.message : String(error)} (${jsonString.length} chars)`,
-        }));
+        const kind = error instanceof SyntaxError ? 'JSON parse error: ' : '';
+        reportLoadFailure(baseGen.current, `${kind}${error instanceof Error ? error.message : String(error)} (${jsonString.length} chars)`);
       }
       return false;
     }
-  }, [notifySettingsChanged, showSettingsLoadFailure, setAllowNoticeActions, setOnboardingBlocked, setNoticeUndo]);
+  }, [notifySettingsChanged, reportLoadFailure, showSettingsLoadFailure, setAllowNoticeActions, setOnboardingBlocked, setNoticeUndo]);
 
   const receiveSettingsState = useCallback((message: SettingsStateMessage) => {
     const first = baseGen.current === null;
@@ -278,10 +286,10 @@ export function useSettings() {
       setSettingsFileNotice(message.external ? { kind: 'external' } : null);
     } else {
       showSettingsLoadFailure();
-      callNative(BRIDGE_CALLBACKS.onSettingsLoadFailed, JSON.stringify({ gen: message.gen, reason: message.kind }));
+      reportLoadFailure(message.gen, message.kind);
     }
     if (failedRevision !== undefined) noteAdoption(failedRevision);
-  }, [applyIncomingSettings, noticeActionsRef, discardPendingSave, hasLocalSave, noteAdoption, confirmCommit, recoverSave, resumeAutomaticSave, setAllowNoticeActions, setNoticeUndo, setOnboardingBlocked, showSettingsLoadFailure]);
+  }, [applyIncomingSettings, noticeActionsRef, discardPendingSave, hasLocalSave, noteAdoption, confirmCommit, recoverSave, reportLoadFailure, resumeAutomaticSave, setAllowNoticeActions, setNoticeUndo, setOnboardingBlocked, showSettingsLoadFailure]);
 
   const updateSettings = useCallback((body: string) => {
     receiveSettingsState({ gen: 0, kind: 'file', body, external: false });
