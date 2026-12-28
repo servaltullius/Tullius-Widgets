@@ -144,6 +144,7 @@ describe('settings generation protocol through the real hook', () => {
     }
     if (!disk) {
       expect(api.settingsFileNotice?.kind).toBe('loadFailed');
+      expect(native.loadFailures.map(({ gen }) => gen), 'the plugin hears of the file nobody could read').toContain(native.state.gen);
       return;
     }
     for (const field of ['settingsHotkey', 'visibilityHotkey', 'freeCameraDisplay'] as const) {
@@ -767,7 +768,7 @@ describe('settings generation protocol through the real hook', () => {
   type Edit = { expected: number | boolean | undefined; externalVersion: number; awaitingExternal: boolean };
   type Start = {
     label: string; raw: string | null; locked?: boolean; loseFirst?: boolean; ready?: boolean;
-    writeProtected?: boolean; twoPackets?: boolean;
+    writeProtected?: boolean; twoPackets?: boolean; lateListener?: boolean;
   };
   type TraceState = {
     edits: Partial<Record<Field, Edit>>; seenGen: number; retained: boolean; protectedOpening?: number;
@@ -781,6 +782,7 @@ describe('settings generation protocol through the real hook', () => {
     { label: 'initial lock', raw: a, locked: true },
     { label: 'missing', raw: null },
     { label: 'corrupt', raw: corrupt },
+    { label: 'corrupt, read before the listener exists', raw: corrupt, lateListener: true },
     { label: 'zero bytes', raw: '' },
     { label: 'over limit', raw: oversize },
     { label: 'future', raw: future },
@@ -797,6 +799,11 @@ describe('settings generation protocol through the real hook', () => {
       native.read('Send');
       native.takeRead();
       native.deliver(0, false, true); // The unsolicited first state is also lost.
+      return;
+    }
+    if (scenario.lateListener) {
+      native.read('Send');
+      await deliver();
       return;
     }
     native.connect();
@@ -854,7 +861,9 @@ describe('settings generation protocol through the real hook', () => {
   }
 
   function startTrace(): TraceState {
-    return { edits: {}, seenGen: api.settingsReady ? native.state.gen : -1, retained: api.settingsReady };
+    // A first file that could not be read leaves nothing to keep.
+    const retained = api.settingsReady && api.settingsFileNotice?.kind !== 'loadFailed';
+    return { edits: {}, seenGen: api.settingsReady ? native.state.gen : -1, retained };
   }
 
   async function runTrace(trace: Event[], state = startTrace()) {
