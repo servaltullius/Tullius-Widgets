@@ -157,18 +157,45 @@ describe.each(['classic', 'cluster', 'shield', 'free'] as const)('the values of 
     }
   });
 
-  it("do not bring the game's own bars back while the next game loads", async () => {
+  it("do not decide whether the game's own bars are shown: they are gone before any game speaks, and stay so through the next load", async () => {
     const report = vi.fn();
     vi.stubGlobal('onGameBarsReplaced', report);
     // The shield has its bars on from the start.
     const bars = { cluster: { cluster: { parts: { health: true } } }, shield: {}, free: { playerInfo: { health: true } }, classic: { playerInfo: { health: true } } }[layout];
     await use({ hideGameBars: true }, bars);
-    await send(5000, 'Iron Sword');
     expect(report.mock.lastCall?.[0]).toContain('health');
     report.mockClear();
+    await send(5000, 'Iron Sword');
     await clearStats();
     await use({ hideGameBars: true }, bars);
     await send(0, 'Iron Sword', 2);
     expect(report).not.toHaveBeenCalled();
+  });
+});
+
+// Prisma UI puts them on the page when it has finished loading. The settings are sent once the DOM is ready, 1.7 s earlier in one game.
+describe("the plugin's functions that come onto the page after the settings", () => {
+  it.each([0, 90, 1700, 60_000])("still hear once which of the game's bars the widgets stand in for, %i ms later", async late => {
+    await settings('shield', { hideGameBars: false });
+    await settings('shield', { hideGameBars: true });
+    await act(async () => vi.advanceTimersByTimeAsync(late));
+    const report = vi.fn();
+    vi.stubGlobal('onGameBarsReplaced', report);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(report.mock.calls).toEqual([['health,magicka,stamina']]);
+
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    await act(async () => window.toggleWidgetsVisibility?.());
+    expect(report.mock.calls).toEqual([['health,magicka,stamina'], ['']]);
+  });
+
+  it('hear it no later than the widgets are drawn, also when the first stats come right behind them', async () => {
+    await settings('shield', { hideGameBars: true });
+    await act(async () => vi.advanceTimersByTimeAsync(5));
+    const report = vi.fn();
+    vi.stubGlobal('onGameBarsReplaced', report);
+    await send(300, 'Iron Sword');
+    expect(widgets()).toBeGreaterThan(0);
+    expect(report.mock.calls).toEqual([['health,magicka,stamina']]);
   });
 });

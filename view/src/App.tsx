@@ -20,7 +20,7 @@ import { t } from './i18n/translations';
 import { BRIDGE_CALLBACKS } from './constants/bridge';
 import { replacedGameBars } from './utils/gameBars';
 import { formatHotkey } from './utils/hotkeys';
-import { callNative } from './utils/nativeCalls';
+import { callNativeWhenReady } from './utils/nativeCalls';
 import { registerResourceFlash } from './utils/resourceFlash';
 import { applyTimedEffectFilter } from './utils/timedEffectFilter';
 import { measureWidgetBounds, measureWidgetBoundsMap } from './utils/widgetBounds';
@@ -267,12 +267,9 @@ export function App() {
     itemLayouts,
   });
 
-  // While another game loads the last answer stands, or the game's bars would flash before its first stats.
-  const hasHadStats = hasLiveStats || gameLoad !== null;
-  const replacedBars = replacedGameBars(settings, settingsReady && hasHadStats && visible);
-  useEffect(() => {
-    callNative(BRIDGE_CALLBACKS.onGameBarsReplaced, replacedBars);
-  }, [replacedBars]);
+  // Does not wait for stats: the plugin has to know before it shows the widgets, or the game's bars would flash at a load.
+  const replacedBars = replacedGameBars(settings, settingsReady && visible);
+  useEffect(() => callNativeWhenReady(BRIDGE_CALLBACKS.onGameBarsReplaced, replacedBars), [replacedBars]);
   useEffect(() => registerResourceFlash(), []);
 
   const measureSelectedItemBounds = useCallback(
