@@ -403,9 +403,11 @@ static void SKSEMessageHandler(SKSE::MessagingInterface::Message* message) {
     }
     case SKSE::MessagingInterface::kPostLoadGame:
     case SKSE::MessagingInterface::kNewGame: {
-        if (message->type == SKSE::MessagingInterface::kNewGame) {
+        const bool newGame = message->type == SKSE::MessagingInterface::kNewGame;
+        if (newGame) {
             TulliusWidgets::StatsCollector::NoteConsumedPotion(0);
         }
+        TulliusWidgets::WidgetRuntime::HoldStatsUntilInWorld(newGame);
         TulliusWidgets::StatsCollector::NoteGameLoaded();
         TulliusWidgets::WidgetBootstrap::SyncOnGameLoaded(bootstrapCallbacks);
         TulliusWidgets::SelfTestRuntime::NoteGameLoaded();

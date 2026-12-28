@@ -21,6 +21,8 @@ struct Callbacks {
 void Initialize(const Callbacks& callbacks);
 bool IsGameLoaded();
 void SetGameLoaded(bool loaded);
+/** With true, no stats are sent until the player stands in the world of the new game. */
+void HoldStatsUntilInWorld(bool hold);
 void ScheduleStatsUpdateAfter(std::chrono::milliseconds delay);
 void RequestStatsDispatch(bool force);
 void RequestVisibilityCheck();

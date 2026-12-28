@@ -282,3 +282,20 @@ test('a loaded game clears the stats of the last one before the view is shown', 
   assert.ok(sync.indexOf('callbacks.clearStats()') > 0);
   assert.ok(sync.indexOf('callbacks.clearStats()') < sync.indexOf('callbacks.showView()'));
 });
+
+test('a new game sends no stats until the player is in its world', () => {
+  assert.match(mainText, /const bool newGame = message->type == SKSE::MessagingInterface::kNewGame;/);
+  // Set for a new game and taken back for a loaded save, before the first stats are asked for.
+  const hold = mainText.indexOf('WidgetRuntime::HoldStatsUntilInWorld(newGame)');
+  assert.ok(hold > 0);
+  assert.ok(hold < mainText.indexOf('WidgetBootstrap::SyncOnGameLoaded(bootstrapCallbacks)'));
+  const send = widgetRuntimeText.match(/void SendStatsToView\(bool force\)[\s\S]*?\n\}/)?.[0] ?? '';
+  // Held stats are asked for again; a forced dispatch does not get around the wait.
+  assert.match(send, /if \(IsWaitingForWorld\(\)\) \{\s*ScheduleStatsUpdateAfter\(kPausedRetryDelay\);\s*return;/);
+  assert.ok(send.indexOf('IsWaitingForWorld()') < send.indexOf('collectStatsJson()'));
+  // Only a held game waits, until the player's 3D is loaded, and then no more.
+  const wait = widgetRuntimeText.match(/bool IsWaitingForWorld\(\)[\s\S]*?\n\}/)?.[0] ?? '';
+  assert.match(wait, /if \(!g_state\.waitingForWorld\.load\([^)]*\)\) \{\s*return false;\s*\}/);
+  assert.match(wait, /if \(!player \|\| !player->Is3DLoaded\(\)\) \{\s*return true;\s*\}\s*g_state\.waitingForWorld\.store\(false,[^)]*\);\s*return false;/);
+  assert.match(widgetRuntimeText, /void HoldStatsUntilInWorld\(bool hold\)\s*\{\s*g_state\.waitingForWorld\.store\(hold,/);
+});
