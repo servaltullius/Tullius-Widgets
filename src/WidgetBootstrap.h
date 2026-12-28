@@ -9,6 +9,7 @@ struct Callbacks {
     void (*setViewDomReady)(bool) = nullptr;
     void (*setGameLoaded)(bool) = nullptr;
     bool (*isViewReady)() = nullptr;
+    void (*clearStats)() = nullptr;
     bool (*showView)() = nullptr;
     void (*hideView)() = nullptr;
     void (*sendRuntimeDiagnostics)() = nullptr;

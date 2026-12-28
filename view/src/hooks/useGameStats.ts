@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { BRIDGE_HANDLERS } from '../constants/bridge';
 import { EFFECT_CATEGORIES, EQUIPPED_ITEM_KINDS, HARM_ELEMENTS, type Affliction, type CombatStats, type EffectCategory, type EquippedItemKind, type EquippedVoiceType, type GameTimeInfo, type PlayerConditions, type TimedEffect, type WeatherKind } from '../types/stats';
 import { mockStats } from '../data/mockStats';
@@ -491,6 +492,7 @@ function normalizeCombatStats(value: unknown, fallback: CombatStats): CombatStat
 
 export interface GameStatsState {
   stats: CombatStats;
+  /** False before the first stats, and from a load until the stats of the loaded game arrive. */
   hasLiveStats: boolean;
   /** Changes when the stats belong to another game than before; null when the plugin does not say. */
   gameLoad: number | null;
@@ -558,6 +560,11 @@ export function useGameStatsState(): GameStatsState {
     };
 
     const unregisterUpdateStats = registerDualBridgeHandler(BRIDGE_HANDLERS.updateStats, updateStatsHandler);
+    // The plugin shows the page right after this call, and the frame drawn then must not hold the last
+    // game's values. Without flushSync React would take them off one frame later.
+    const unregisterClearStats = registerDualBridgeHandler(BRIDGE_HANDLERS.clearStats, () => {
+      flushSync(() => setHasLiveStats(false));
+    });
 
     if (IS_DEV_PREVIEW) {
       console.log('[TulliusWidgets] Dev mode - using mock stats');
@@ -565,6 +572,7 @@ export function useGameStatsState(): GameStatsState {
 
     return () => {
       unregisterUpdateStats();
+      unregisterClearStats();
     };
   }, []);
 
