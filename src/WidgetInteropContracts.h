@@ -33,6 +33,7 @@ inline constexpr char kOnSettingsSyncResult[] = "onSettingsSyncResult";
 
 inline constexpr char kToggleSettingsScript[] = "toggleSettings()";
 inline constexpr char kCloseSettingsScript[] = "closeSettings()";
+inline constexpr char kClearStatsScript[] = "clearStats()";
 inline constexpr char kHandleEscapeScript[] = "handleEscape()";
 inline constexpr char kToggleWidgetsVisibilityScript[] = "toggleWidgetsVisibility()";
 inline constexpr char kEnterSelfTestSessionScript[] = "enterSelfTestSession()";

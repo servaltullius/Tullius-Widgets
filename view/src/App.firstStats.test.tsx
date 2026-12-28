@@ -47,9 +47,9 @@ const send = async (gold: number, rightHand: string, gameLoad = 1, state: object
   })));
   await settle();
 };
-const settings = async (layout: keyof typeof LAYOUTS, general: object = {}) => {
+const settings = async (layout: keyof typeof LAYOUTS, general: object = {}, rest: object = {}) => {
   const base = LAYOUTS[layout];
-  await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 8, equipped: { nameDisplay: 'onChange' }, ...base,
+  await act(async () => sendSettingsFile(JSON.stringify({ schemaVersion: 8, equipped: { nameDisplay: 'onChange' }, ...base, ...rest,
     general: { onboardingSeen: true, language: 'ko', ...base.general, ...general } })));
   await settle();
 };
@@ -123,5 +123,52 @@ describe.each(Object.keys(LAYOUTS) as Array<keyof typeof LAYOUTS>)('the first st
     expect(hud.style.opacity).toBe('0');
     await send(50, 'Steel Axe', 2);
     expect(hud.style.opacity).toBe('1');
+  });
+});
+
+describe.each(['classic', 'cluster', 'shield', 'free'] as const)('the values of a game that was left in the %s layout', layout => {
+  const use = (general: object = {}, rest: object = {}) => layout === 'classic'
+    ? settings('free', { hudStyle: 'classic', ...general }, rest)
+    : settings(layout, general, rest);
+  // The game may draw its next frame before React gets to run again, so what counts is what the call leaves behind.
+  const clearStats = async () => {
+    let left = -1;
+    await act(async () => {
+      window.clearStats?.();
+      left = widgets();
+    });
+    return left;
+  };
+
+  it('are off the page before the call that clears them returns, and stay off until the next game speaks', async () => {
+    await use();
+    for (const [index, gold] of GOLD.entries()) {
+      await send(gold + 50, 'Steel Axe', index + 1, index % 2 ? { weaponDrawn: true, isInCombat: true } : {});
+      expect(widgets()).toBeGreaterThan(0);
+
+      expect(await clearStats(), `after gold ${gold + 50}`).toBe(0);
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      await use();
+      expect(widgets(), 'settings that arrive with a load bring nothing back').toBe(0);
+
+      await send(gold, 'Iron Sword', index + 2);
+      expect(widgets()).toBeGreaterThan(0);
+      expect(changes()).toEqual([]);
+    }
+  });
+
+  it("do not bring the game's own bars back while the next game loads", async () => {
+    const report = vi.fn();
+    vi.stubGlobal('onGameBarsReplaced', report);
+    // The shield has its bars on from the start.
+    const bars = { cluster: { cluster: { parts: { health: true } } }, shield: {}, free: { playerInfo: { health: true } }, classic: { playerInfo: { health: true } } }[layout];
+    await use({ hideGameBars: true }, bars);
+    await send(5000, 'Iron Sword');
+    expect(report.mock.lastCall?.[0]).toContain('health');
+    report.mockClear();
+    await clearStats();
+    await use({ hideGameBars: true }, bars);
+    await send(0, 'Iron Sword', 2);
+    expect(report).not.toHaveBeenCalled();
   });
 });

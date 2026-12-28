@@ -1,5 +1,6 @@
 export const BRIDGE_HANDLERS = {
   updateStats: 'updateStats',
+  clearStats: 'clearStats',
   updateSettings: 'updateSettings',
   settingsState: 'settingsState',
   updateRuntimeStatus: 'updateRuntimeStatus',
