@@ -108,6 +108,12 @@ void SyncOnGameLoaded(const Callbacks& callbacks)
         callbacks.setGameLoaded(true);
     }
 
+    // The page still holds the values of the game that was left, and the first stats of this one wait
+    // until the menus are gone.
+    if (callbacks.clearStats) {
+        callbacks.clearStats();
+    }
+
     const bool shown = callbacks.showView && callbacks.showView();
     if (shown) {
         if (callbacks.sendRuntimeDiagnostics) {

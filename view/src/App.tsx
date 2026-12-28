@@ -267,7 +267,9 @@ export function App() {
     itemLayouts,
   });
 
-  const replacedBars = replacedGameBars(settings, settingsReady && hasLiveStats && visible);
+  // While another game loads the last answer stands, or the game's bars would flash before its first stats.
+  const hasHadStats = hasLiveStats || gameLoad !== null;
+  const replacedBars = replacedGameBars(settings, settingsReady && hasHadStats && visible);
   useEffect(() => {
     callNative(BRIDGE_CALLBACKS.onGameBarsReplaced, replacedBars);
   }, [replacedBars]);
