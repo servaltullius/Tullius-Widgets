@@ -5,6 +5,7 @@ export {};
 declare global {
   interface TulliusWidgetsBridgeV1 {
     updateStats?: (jsonString: string) => void;
+    clearStats?: () => void;
     updateSettings?: (jsonString: string) => void;
     settingsState?: (message: string) => void;
     updateRuntimeStatus?: (jsonString: string) => void;
@@ -31,6 +32,7 @@ declare global {
     TulliusWidgetsBridge?: TulliusWidgetsBridgeNamespace;
 
     updateStats?: (jsonString: string) => void;
+    clearStats?: () => void;
     updateSettings?: (jsonString: string) => void;
     settingsState?: (message: string) => void;
     updateRuntimeStatus?: (jsonString: string) => void;

@@ -270,3 +270,15 @@ test("the page's word on the game's bars reaches the HUD movie, and hiding the v
   // The HUD movie belongs to the interface: touch it only from there.
   assert.match(gameBarsText, /AddUITask\(/);
 });
+
+test('a loaded game clears the stats of the last one before the view is shown', () => {
+  const bridgeText = readFileSync(new URL('../view/src/constants/bridge.ts', import.meta.url), 'utf8');
+  const name = interopContractsText.match(/kClearStatsScript\[] = "(\w+)\(\)"/)?.[1];
+  assert.ok(name);
+  assert.match(bridgeText, new RegExp(`'${name}'`));
+  assert.match(mainText, /callbacks\.clearStats = &ClearStatsOnView;/);
+  assert.match(mainText, /static void ClearStatsOnView\(\) \{[\s\S]{0,200}?TryInvoke\([^)]*kClearStatsScript\)/);
+  const sync = bootstrapText.match(/void SyncOnGameLoaded\([\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(sync.indexOf('callbacks.clearStats()') > 0);
+  assert.ok(sync.indexOf('callbacks.clearStats()') < sync.indexOf('callbacks.showView()'));
+});

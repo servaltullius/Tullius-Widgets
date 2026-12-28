@@ -186,6 +186,10 @@ static void SendSettingsToView(bool gameLoad) {
         });
 }
 
+static void ClearStatsOnView() {
+    (void)TryInvoke(TulliusWidgets::WidgetInteropContracts::kClearStatsScript);
+}
+
 static void SendRuntimeDiagnosticsToView() {
     if (!IsInteropReady()) return;
     const auto json = TulliusWidgets::RuntimeDiagnostics::BuildJson(g.runtimeDiagnostics);
@@ -367,6 +371,7 @@ static TulliusWidgets::WidgetBootstrap::Callbacks BuildWidgetBootstrapCallbacks(
     callbacks.setViewDomReady = &SetViewDomReady;
     callbacks.setGameLoaded = &SetGameLoaded;
     callbacks.isViewReady = &IsViewReady;
+    callbacks.clearStats = &ClearStatsOnView;
     callbacks.showView = &TryShowView;
     callbacks.hideView = &HideViewIfReady;
     callbacks.sendRuntimeDiagnostics = &SendRuntimeDiagnosticsToView;
