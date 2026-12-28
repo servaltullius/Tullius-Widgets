@@ -21,6 +21,7 @@ constexpr auto kPausedRetryDelay = std::chrono::milliseconds(100);
 
 struct RuntimeState {
     std::atomic<bool> gameLoaded{ false };
+    std::atomic<bool> waitingForWorld{ false };
     std::atomic<bool> heartbeatStarted{ false };
     std::atomic<std::int64_t> scheduledStatsDueMs{ 0 };
     std::chrono::steady_clock::time_point lastFastUpdateTime{};
@@ -120,6 +121,21 @@ StatsDispatchMode SelectStatsDispatchMode(bool force)
     return StatsDispatchMode::kReady;
 }
 
+// SKSE announces a new game before its first cell is loaded. Until then the player can still lack the
+// health lost in the game that was left. That happens after leaving it hurt with a Fortify Health effect.
+bool IsWaitingForWorld()
+{
+    if (!g_state.waitingForWorld.load(std::memory_order_acquire)) {
+        return false;
+    }
+    const auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !player->Is3DLoaded()) {
+        return true;
+    }
+    g_state.waitingForWorld.store(false, std::memory_order_release);
+    return false;
+}
+
 void SendStatsToView(bool force)
 {
     if (!IsInteropReady() || !g_state.gameLoaded.load(std::memory_order_acquire)) {
@@ -134,6 +150,10 @@ void SendStatsToView(bool force)
     // A hidden view needs no stats. When the free camera ends, the visibility check shows the
     // view again and forces a dispatch, so the page learns the camera state at that point.
     if (WidgetVisibilityState::IsBlockingUiState(ui, HasViewFocus())) {
+        ScheduleStatsUpdateAfter(kPausedRetryDelay);
+        return;
+    }
+    if (IsWaitingForWorld()) {
         ScheduleStatsUpdateAfter(kPausedRetryDelay);
         return;
     }
@@ -173,6 +193,11 @@ void SetGameLoaded(bool loaded)
         g_state.statsDispatchPending.store(false, std::memory_order_release);
         g_state.statsDispatchForcePending.store(false, std::memory_order_release);
     }
+}
+
+void HoldStatsUntilInWorld(bool hold)
+{
+    g_state.waitingForWorld.store(hold, std::memory_order_release);
 }
 
 void RequestStatsDispatch(bool force)
