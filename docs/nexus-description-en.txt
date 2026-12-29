@@ -295,6 +295,7 @@ If some translation keys are missing, the UI falls back to the bundled [b]Englis
 [*][url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url] by StarkMP
 [*][url=https://github.com/CharmedBaryon/CommonLibSSE-NG]CommonLib-NG[/url] by CharmedBaryon
 [*][url=https://lucide.dev/]Lucide Icons[/url]
+[*]Standard icons: [url=https://game-icons.net/]game-icons.net[/url], by Lorc, Delapouite, sbed, Skoll, Carl Olsen, Caro Asercion and PriorBlue ([url=https://creativecommons.org/licenses/by/3.0/]CC BY 3.0[/url]), and Zeromancer ([url=https://creativecommons.org/publicdomain/zero/1.0/]CC0[/url]). Modified.
 [*]Font: Pretendard (SIL Open Font License 1.1)
 [*]The Dororong (Doro) icons are an unofficial fan-made theme. Original: GODDESS OF VICTORY: NIKKE / SHIFT UP. This mod is not affiliated with, made or endorsed by SHIFT UP. The icons were made with AI image generation.
 [/list]

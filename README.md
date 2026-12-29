@@ -313,9 +313,11 @@ python3 scripts/install_hooks.py --force
 
 ## License
 
-MIT
+MIT. 아이콘과 글꼴 같은 외부 자료는 각자의 라이선스를 따릅니다(아래 Credits). 도로롱 캐릭터의 권리는 이 라이선스에 들어 있지 않습니다.
 
 ## Credits
 
 - 도로롱(Doro) 아이콘은 비공식 팬 제작 테마입니다. 원작: 《승리의 여신: 니케》 / SHIFT UP. 이 모드는 SHIFT UP과 관련이 없으며 공식 제작·후원물이 아닙니다. 아이콘은 AI 이미지 생성으로 제작했습니다.
+- 표준 아이콘: [game-icons.net](https://game-icons.net/). 제작자는 Lorc, Delapouite, sbed, Skoll, Carl Olsen, Caro Asercion, PriorBlue ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))와 Zeromancer ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))이며, 고쳐서 사용했습니다. 아이콘별 출처는 [CREDITS-icons.md](view/public/CREDITS-icons.md)에 있습니다.
+- 그 밖의 아이콘: [Lucide](https://lucide.dev/) (ISC License)
 - 글꼴: Pretendard (SIL Open Font License 1.1)
