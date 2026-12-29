@@ -295,6 +295,7 @@ Data/PrismaUI/views/TulliusWidgets/i18n/
 [*][url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url] by StarkMP
 [*][url=https://github.com/CharmedBaryon/CommonLibSSE-NG]CommonLib-NG[/url] by CharmedBaryon
 [*][url=https://lucide.dev/]Lucide Icons[/url]
+[*]표준 아이콘: [url=https://game-icons.net/]game-icons.net[/url]. 제작자는 Lorc, Delapouite, sbed, Skoll, Carl Olsen, Caro Asercion, PriorBlue ([url=https://creativecommons.org/licenses/by/3.0/]CC BY 3.0[/url])와 Zeromancer ([url=https://creativecommons.org/publicdomain/zero/1.0/]CC0[/url])이며, 고쳐서 사용했습니다.
 [*]글꼴: Pretendard (SIL Open Font License 1.1)
 [*]도로롱(Doro) 아이콘은 비공식 팬 제작 테마입니다. 원작: 《승리의 여신: 니케》 / SHIFT UP. 이 모드는 SHIFT UP과 관련이 없으며 공식 제작·후원물이 아닙니다. 아이콘은 AI 이미지 생성으로 제작했습니다.
 [/list]
